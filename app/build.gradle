@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'com.claytopia.adventure'
+ compileSdk 36
+ buildToolsVersion "36.0.0"
+ defaultConfig {
+  applicationId 'com.claytopia.adventure'
+  minSdk 26
+  targetSdk 36
+  versionCode 3
+  versionName '1.1.1'
+  manifestPlaceholders = [admobAppId: 'ca-app-pub-3940256099942544~3347511713']
+ }
+ signingConfigs {
+  release {
+   storeFile file(System.getenv('CLAYTOPIA_UPLOAD_KEY') ?: 'upload-key.jks')
+   storePassword System.getenv('CLAYTOPIA_UPLOAD_PASSWORD') ?: ''
+   keyAlias 'claytopia-upload'
+   keyPassword System.getenv('CLAYTOPIA_UPLOAD_PASSWORD') ?: ''
+  }
+ }
+ buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+ implementation 'com.google.android.gms:play-services-ads:25.6.0'
+ implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+ implementation 'com.android.billingclient:billing:8.3.0'
+}
