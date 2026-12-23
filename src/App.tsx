@@ -1,0 +1,156 @@
+import { useEffect, useRef, useState } from 'react';
+import { GameHud } from './components/GameHud';
+import { ModalOverlay } from './components/ModalOverlay';
+import { ShopModal } from './components/ShopModal';
+import { WardrobeModal } from './components/WardrobeModal';
+import { DEFAULT_WARDROBE, WEAPON_INFO } from './game/constants';
+import { ClaytopiaEngine } from './game/engine';
+import { INITIAL_STORE_STATE } from './game/store';
+import type { HudSnapshot, StoreState, WardrobeState } from './game/types';
+
+const INITIAL_HUD: HudSnapshot = {
+  stage: 1,
+  stageName: 'Golden Sprout Meadow',
+  score: 0,
+  totalCoins: 18,
+  health: 3,
+  canFight: false,
+  hasBoss: false,
+  bossAwake: false,
+  bossDefeated: false,
+  bossName: 'Mushroom King',
+  bossPhase: 'Approaching',
+  bossHP: 5,
+  bossMaxHP: 5,
+  goal: 'Collect every golden coin to open the garden gate.',
+  progressCount: 0,
+  totalStages: 25,
+  completedStages: [],
+  stageNames: ['Golden Sprout Meadow'],
+  powerStatus: '',
+  dodgeReadyText: 'Dodge',
+  wideView: false,
+  muted: false,
+  menuMode: 'menu',
+  paused: true,
+  won: false,
+  modalIcon: '🌱',
+  modalTitle: 'Claytopia Adventure',
+  modalText:
+    'Restore the Shattered Heart across five chapters and 25 clay worlds.',
+  resumeLabel: 'Start campaign',
+  newGameLabel: 'Free play',
+  overlayVisible: true,
+  wardrobeVisible: false,
+  shopVisible: false,
+  toastMessage: '',
+  toastVisible: false,
+  wardrobe: DEFAULT_WARDROBE,
+  weaponLabel: WEAPON_INFO.sword.name,
+  errorMessage: '',
+};
+
+export function App() {
+  const worldRef = useRef<HTMLElement | null>(null);
+  const engineRef = useRef<ClaytopiaEngine | null>(null);
+  const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [storeState, setStoreState] = useState<StoreState>(INITIAL_STORE_STATE);
+  const [fatalError, setFatalError] = useState('');
+
+  useEffect(() => {
+    const container = worldRef.current;
+    if (!container) return;
+
+    let instance: ClaytopiaEngine | null = null;
+    try {
+      instance = new ClaytopiaEngine(container, {
+        onHudChange: (snapshot) => setHud(snapshot),
+        onStoreChange: (state) => setStoreState(state),
+        onError: (message) => setFatalError(message),
+      });
+      engineRef.current = instance;
+    } catch {
+      setFatalError(
+        'This game needs WebGL. Enable hardware acceleration or try another browser.',
+      );
+    }
+
+    return () => {
+      instance?.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const handleWardrobeChange = <K extends keyof WardrobeState>(
+    key: K,
+    value: WardrobeState[K],
+  ) => {
+    engineRef.current?.updateWardrobe(key, value);
+  };
+
+  const errorText = fatalError || hud.errorMessage;
+  const isCompat = new URLSearchParams(window.location.search).get('compat') === '1';
+
+  return (
+    <>
+      <main id="world" ref={worldRef} aria-label="Claytopia 3D game" />
+      <GameHud
+        hud={hud}
+        onSelectStage={(s) => engineRef.current?.selectStageFromDropdown(s)}
+        onOpenShop={() => engineRef.current?.openShop()}
+        onOpenWardrobe={() => engineRef.current?.showWardrobe()}
+        onToggleView={() => engineRef.current?.toggleView()}
+        onToggleSound={() => engineRef.current?.toggleSound()}
+        onReset={() => engineRef.current?.restartCurrentLevel()}
+        onPause={() => engineRef.current?.pause()}
+        onTouchKey={(k, pressed, trigger) =>
+          engineRef.current?.setTouchKey(k, pressed, trigger)
+        }
+        onJoystickMove={(x, z) => engineRef.current?.setJoystickVector(x, z)}
+      />
+      <ModalOverlay
+        hud={hud}
+        onResume={() => engineRef.current?.handleResumeAction()}
+        onOpenWardrobe={() => engineRef.current?.showWardrobe()}
+        onOpenShop={() => engineRef.current?.openShop()}
+        onSecondary={() => engineRef.current?.handleSecondaryModalAction()}
+      />
+      <WardrobeModal
+        visible={hud.wardrobeVisible}
+        wardrobe={hud.wardrobe}
+        weaponLabel={hud.weaponLabel}
+        storeState={storeState}
+        onClose={() => engineRef.current?.hideWardrobe()}
+        onChange={handleWardrobeChange}
+      />
+      <ShopModal
+        visible={hud.shopVisible}
+        storeState={storeState}
+        won={hud.won}
+        menuMode={hud.menuMode}
+        onClose={() => engineRef.current?.closeShop()}
+      />
+      <div id="error" className="error">
+        {errorText ? (
+          <div>
+            <p>{errorText}</p>
+            {!isCompat && (
+              <button
+                className="primary"
+                onClick={() => {
+                  const url = new URL(window.location.href);
+                  url.searchParams.set('compat', '1');
+                  window.location.href = url.toString();
+                }}
+              >
+                Retry compatibility mode
+              </button>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+export default App;

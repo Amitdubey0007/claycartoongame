@@ -1,0 +1,4194 @@
+import * as T from 'three';
+import {
+  COAT_COLORS,
+  COAT_OPTIONS,
+  DEFAULT_WARDROBE,
+  HAT_COLORS,
+  HAT_OPTIONS,
+  POWER_LABELS,
+  STORY_FIRST,
+  STORY_TITLES,
+  WEAPON_INFO,
+  WEAPON_OPTIONS,
+  createWorldSpecs,
+} from './constants';
+import {
+  INITIAL_STORE_STATE,
+  notifyLevelFinished,
+  requestStoreRefresh,
+} from './store';
+import type {
+  HudSnapshot,
+  MenuMode,
+  StoreProductId,
+  StoreState,
+  WardrobeState,
+  WorldSpec,
+} from './types';
+
+interface PlatformFloor {
+  x: number;
+  z: number;
+  r: number;
+  rz: number;
+  h: number;
+}
+
+interface SimplePlatform {
+  x: number;
+  z: number;
+  r: number;
+  h: number;
+}
+
+interface CoinItem {
+  g: T.Group;
+  y: number;
+  collected: boolean;
+}
+
+interface PowerupItem {
+  g: T.Group;
+  h: number;
+  kind: 'heal' | 'speed' | 'shield' | 'power';
+  taken: boolean;
+}
+
+interface MovingPlatform {
+  g: T.Group;
+  x: number;
+  z: number;
+  h: number;
+  r: number;
+  phase: number;
+  baseX?: number;
+  baseZ?: number;
+}
+
+interface CritterEnemy {
+  g: T.Group;
+  b: T.Group;
+  x: number;
+  z: number;
+  phase: number;
+  alive: boolean;
+  hp?: number;
+  state?: 'patrol' | 'chase' | 'windup' | 'lunge' | 'recover';
+  timer?: number;
+  angle?: number;
+}
+
+interface WorldEnemy {
+  g: T.Group;
+  b: T.Group;
+  x: number;
+  z: number;
+  h: number;
+  hp: number;
+  t: number;
+  cool: number;
+  alive: boolean;
+}
+
+interface FrostHazard {
+  g: T.Group;
+  z: number;
+  h: number;
+  phase: number;
+}
+
+interface WorldHazard {
+  g: T.Group;
+  x: number;
+  z: number;
+  h: number;
+  amp: number;
+  phase: number;
+  kind: 'sweep' | 'roll' | 'spitter';
+  cool: number;
+}
+
+interface ExitArch {
+  g: T.Group;
+  ring: T.Mesh;
+  x: number;
+  z: number;
+  h: number;
+}
+
+interface BossFight {
+  g: T.Group;
+  b: T.Group;
+  arms: T.Group[];
+  stars: T.Group[];
+  ring: T.Mesh;
+  max: number;
+  name: string;
+  base: number;
+  kind: 'spore' | 'ice';
+  x: number;
+  z: number;
+  arena?: PlatformFloor;
+}
+
+interface StageEntry {
+  name: string;
+  world: T.Group | null;
+  coins: CoinItem[];
+  spawn: [number, number, number];
+  sky: number;
+  water: number;
+  goal?: string;
+  lore?: string;
+  floors?: PlatformFloor[];
+  moving?: MovingPlatform[];
+  hazards?: WorldHazard[];
+  enemies?: WorldEnemy[];
+  exit?: ExitArch;
+  fight?: BossFight | null;
+  powerups?: PowerupItem[];
+  theme?: WorldSpec['theme'];
+  boss?: [string, number];
+  hazard?: 'sweep' | 'roll' | 'spitter';
+  path?: Array<[number, number, number, number]>;
+  ferries?: Array<[number, number, number, number]>;
+  top?: number;
+  base?: number;
+  accent?: number;
+}
+
+interface Particle {
+  m: T.Mesh;
+  v: T.Vector3;
+  life: number;
+}
+
+interface Projectile {
+  m: T.Mesh;
+  vx: number;
+  vz: number;
+  life: number;
+  kind: 'spore' | 'ice';
+}
+
+export interface EngineCallbacks {
+  onHudChange: (snapshot: HudSnapshot) => void;
+  onStoreChange: (store: StoreState) => void;
+  onError: (message: string) => void;
+}
+
+export class ClaytopiaEngine {
+  private container: HTMLElement;
+  private callbacks: EngineCallbacks;
+  private compatibilityMode: boolean;
+  private renderer: T.WebGLRenderer;
+  private scene: T.Scene;
+  private camera: T.PerspectiveCamera;
+  private sea!: T.Mesh<T.PlaneGeometry, T.MeshStandardMaterial>;
+
+  private rafId = 0;
+  private disposed = false;
+  private prev = performance.now();
+  private lastHudEmit = 0;
+  private toastTimer: number | undefined;
+  private ac: AudioContext | null = null;
+  private seed = 341;
+
+  private bump!: T.CanvasTexture;
+  private pigment!: T.CanvasTexture;
+  private grass!: T.MeshStandardMaterial;
+  private grass2!: T.MeshStandardMaterial;
+  private soil!: T.MeshStandardMaterial;
+  private sand!: T.MeshStandardMaterial;
+  private leaf!: T.MeshStandardMaterial;
+  private leaf2!: T.MeshStandardMaterial;
+  private bark!: T.MeshStandardMaterial;
+  private red!: T.MeshStandardMaterial;
+  private pink!: T.MeshStandardMaterial;
+  private cream!: T.MeshStandardMaterial;
+  private blue!: T.MeshStandardMaterial;
+  private white!: T.MeshStandardMaterial;
+  private dark!: T.MeshStandardMaterial;
+  private yellow!: T.MeshStandardMaterial;
+  private orange!: T.MeshStandardMaterial;
+  private stone!: T.MeshStandardMaterial;
+  private violet!: T.MeshStandardMaterial;
+  private gold!: T.MeshStandardMaterial;
+  private inset!: T.MeshStandardMaterial;
+  private gleam!: T.MeshStandardMaterial;
+  private teal!: T.MeshStandardMaterial;
+  private hatMat!: T.MeshStandardMaterial;
+  private ice!: T.MeshStandardMaterial;
+  private pickupMaterials!: Record<string, T.MeshStandardMaterial>;
+  private warningMat!: T.MeshBasicMaterial;
+
+  private sphere!: T.SphereGeometry;
+  private roundedRim!: T.LatheGeometry;
+  private cyl!: T.CylinderGeometry;
+  private cone!: T.ConeGeometry;
+  private torus!: T.TorusGeometry;
+
+  private player!: T.Group;
+  private body!: T.Group;
+  private sprout!: T.Mesh;
+  private arms: T.Group[] = [];
+  private legs: T.Group[] = [];
+  private scarf!: T.Group;
+  private goggles!: T.Group;
+  private swipe!: T.Mesh;
+  private contact!: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
+  private equipMeshes: Record<string, T.Group> = {};
+
+  private gateFace!: T.Group;
+  private portal!: T.Mesh;
+  private snail!: T.Group;
+  private bees: T.Group[] = [];
+  private coins: CoinItem[] = [];
+  private platforms: SimplePlatform[] = [];
+
+  private ferries: MovingPlatform[] = [];
+  private reefCoins: CoinItem[] = [];
+  private critters: CritterEnemy[] = [];
+  private mushroomFight!: BossFight;
+
+  private canyonFloors: PlatformFloor[] = [];
+  private canyonCoins: CoinItem[] = [];
+  private canyonExit!: ExitArch;
+
+  private frostFloors: PlatformFloor[] = [];
+  private frostCoins: CoinItem[] = [];
+  private frostHazards: FrostHazard[] = [];
+  private iceFloes: MovingPlatform[] = [];
+  private iceFight!: BossFight;
+  private frostExit!: ExitArch;
+
+  private chargeWarning!: T.Mesh;
+  private projectiles: Projectile[] = [];
+  private particles: Particle[] = [];
+
+  private worldSpecs: WorldSpec[] = [];
+  private stageInfo: Array<StageEntry | null> = [null];
+
+  private keys: Record<string, boolean> = {};
+  private jumpQueued = false;
+  private attackQueued = false;
+  private dodgeQueued = false;
+  private paused = false;
+  private won = false;
+  private muted = false;
+  private score = 0;
+  private reefScore = 0;
+  private extraScore = 0;
+  private vy = 0;
+  private grounded = true;
+  private time = 0;
+  private stage = 1;
+  private health = 3;
+  private bossHP = 5;
+  private bossDefeated = false;
+  private bossAwake = false;
+  private bossStunned = false;
+  private bossPhaseText = 'Approaching';
+  private dodgeCooldown = 0;
+  private dodgeTime = 0;
+  private dodgeX = 0;
+  private dodgeZ = 0;
+  private checkpoint = 0;
+  private immunity = 0;
+  private strike = 0;
+  private walkPhase = 0;
+  private walkBlend = 0;
+  private velX = 0;
+  private velZ = 0;
+  private landSpring = 0;
+  private speedTime = 0;
+  private shieldTime = 0;
+  private powerTime = 0;
+  private mobileX = 0;
+  private mobileZ = 0;
+  private menuMode: MenuMode = 'menu';
+  private resumeAfterWardrobe = false;
+  private shopResume = false;
+  private storyMode = true;
+  private wardrobeVisible = false;
+  private shopVisible = false;
+  private overlayVisible = false;
+  private modalIcon = '🌱';
+  private modalTitle = 'Claytopia Adventure';
+  private modalText = '';
+  private resumeLabel = 'Keep exploring';
+  private newGameLabel = 'Free play';
+  private toastMessage = '';
+  private toastVisible = false;
+  private errorMessage = '';
+
+  private wideView = false;
+  private orbitYaw = 0;
+  private orbitYawTarget = 0;
+  private orbitPitch = 0.48;
+  private orbitPitchTarget = 0.48;
+  private orbitDistance = 8.3;
+  private orbitZoom = 8.3;
+  private orbitSnap = true;
+  private cameraShake = 0;
+  private pointer: number | null = null;
+  private dragX = 0;
+  private dragY = 0;
+
+  private battleState = {
+    phase: 'approach' as 'approach' | 'windup' | 'attack' | 'stunned',
+    elapsed: 0,
+    round: 0,
+    mode: 0,
+    heading: 0,
+    hit: false,
+  };
+
+  private wardrobe: WardrobeState = { ...DEFAULT_WARDROBE };
+  private completed = new Set<number>();
+  private storeState: StoreState = {
+    ...INITIAL_STORE_STATE,
+    items: { ...INITIAL_STORE_STATE.items },
+  };
+  private storeSynced = false;
+
+  private readonly target = new T.Vector3();
+  private readonly look = new T.Vector3();
+  private readonly desired = new T.Vector3();
+  private readonly focus = new T.Vector3();
+
+  private cleanupFns: Array<() => void> = [];
+
+  constructor(container: HTMLElement, callbacks: EngineCallbacks) {
+    this.container = container;
+    this.callbacks = callbacks;
+    this.compatibilityMode =
+      new URLSearchParams(window.location.search).get('compat') === '1';
+
+    try {
+      this.renderer = new T.WebGLRenderer({
+        antialias: !this.compatibilityMode,
+        powerPreference: this.compatibilityMode ? 'low-power' : 'default',
+      });
+    } catch (e) {
+      const msg =
+        'This game needs WebGL. Enable hardware acceleration or try another browser.';
+      this.errorMessage = msg;
+      this.callbacks.onError(msg);
+      window.ClayStore?.graphicsFailed?.();
+      throw e;
+    }
+
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, this.compatibilityMode ? 1 : 1.5),
+    );
+    this.renderer.shadowMap.enabled = !this.compatibilityMode;
+    this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = T.SRGBColorSpace;
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.container.appendChild(this.renderer.domElement);
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      this.errorMessage =
+        'Graphics connection lost. Restarting in compatibility mode.';
+      this.callbacks.onError(this.errorMessage);
+      this.emitHud(true);
+      window.ClayStore?.graphicsFailed?.();
+    };
+    this.renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    this.cleanupFns.push(() =>
+      this.renderer.domElement.removeEventListener(
+        'webglcontextlost',
+        onContextLost,
+      ),
+    );
+
+    this.scene = new T.Scene();
+    this.scene.background = new T.Color(0xbce7ea);
+    this.scene.fog = new T.FogExp2(0xbce7ea, 0.013);
+    this.camera = new T.PerspectiveCamera(
+      41,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      180,
+    );
+    this.camera.position.set(0, 19, 29);
+
+    this.initStorage();
+    this.initLightsAndMaterials();
+    this.initWorlds();
+    this.initBindings();
+    this.resize();
+    this.applyWardrobe();
+    this.mainMenu();
+    this.callbacks.onStoreChange({ ...this.storeState });
+    this.emitHud(true);
+    this.rafId = window.requestAnimationFrame(this.frame);
+  }
+
+  private rand = (): number => {
+    this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
+    return this.seed / 4294967296;
+  };
+
+  private range = (a: number, b: number): number => a + (b - a) * this.rand();
+
+  private initStorage(): void {
+    try {
+      const savedWardrobe = JSON.parse(
+        localStorage.getItem('claytopia.wardrobe') || '{}',
+      );
+      Object.assign(this.wardrobe, savedWardrobe);
+    } catch {
+      // Ignore invalid localStorage payload
+    }
+    try {
+      const savedCompleted = JSON.parse(
+        localStorage.getItem('claytopia.completed') || '[]',
+      );
+      if (Array.isArray(savedCompleted)) {
+        for (const v of savedCompleted) {
+          if (Number.isInteger(v) && v >= 1 && v <= 25) this.completed.add(v);
+        }
+      }
+    } catch {
+      // Ignore invalid localStorage payload
+    }
+  }
+
+  private mat(color: number, b = 0.035): T.MeshStandardMaterial {
+    return new T.MeshStandardMaterial({
+      color,
+      roughness: 0.72,
+      metalness: 0,
+      map: this.pigment,
+      bumpMap: this.bump,
+      bumpScale: b * 0.88,
+      envMapIntensity: 0.3,
+    });
+  }
+
+  private mesh<G extends T.BufferGeometry, M extends T.Material>(
+    g: G,
+    m: M,
+    x: number,
+    y: number,
+    z: number,
+    sx = 1,
+    sy = 1,
+    sz = 1,
+    parent: T.Object3D = this.scene,
+  ): T.Mesh<G, M> {
+    const o = new T.Mesh(g, m);
+    o.position.set(x, y, z);
+    o.scale.set(sx, sy, sz);
+    o.castShadow = true;
+    o.receiveShadow = true;
+    parent.add(o);
+    return o;
+  }
+
+  private blob(
+    m: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    p: T.Object3D = this.scene,
+  ): T.Mesh {
+    return this.mesh(this.sphere, m, x, y, z, sx, sy, sz, p);
+  }
+
+  private disk(
+    m: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    h: number,
+    p: T.Object3D = this.scene,
+  ): T.Mesh {
+    return this.mesh(this.cyl, m, x, y, z, r, h, r, p);
+  }
+
+  private group(
+    x: number,
+    y: number,
+    z: number,
+    parent: T.Object3D = this.scene,
+  ): T.Group {
+    const g = new T.Group();
+    g.position.set(x, y, z);
+    parent.add(g);
+    return g;
+  }
+
+  private initLightsAndMaterials(): void {
+    const hemi = new T.HemisphereLight(0xfff3d4, 0x65778c, 1.55);
+    this.scene.add(hemi);
+    const sun = new T.DirectionalLight(0xffe5bd, 3.1);
+    sun.position.set(-11, 17, 10);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(
+      this.compatibilityMode ? 512 : 1024,
+      this.compatibilityMode ? 512 : 1024,
+    );
+    Object.assign(sun.shadow.camera, {
+      left: -19,
+      right: 19,
+      top: 19,
+      bottom: -19,
+      near: 1,
+      far: 65,
+    });
+    sun.shadow.bias = -0.0007;
+    sun.shadow.normalBias = 0.025;
+    sun.shadow.radius = 4;
+    this.scene.add(sun);
+    const fill = new T.DirectionalLight(0xbdefff, 0.9);
+    fill.position.set(12, 9, -15);
+    this.scene.add(fill);
+
+    // Handmade plasticine bump & mottled pigment canvas textures.
+    const tex = document.createElement('canvas');
+    tex.width = tex.height = 512;
+    const cx = tex.getContext('2d')!;
+    cx.fillStyle = '#858585';
+    cx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 25000; i++) {
+      const v = Math.floor(this.range(105, 166));
+      cx.fillStyle = `rgb(${v},${v},${v})`;
+      cx.fillRect(
+        this.rand() * 512,
+        this.rand() * 512,
+        this.range(0.6, 2.8),
+        this.range(0.6, 2.8),
+      );
+    }
+    for (let i = 0; i < 38; i++) {
+      const x = this.range(0, 512);
+      const y = this.range(0, 512);
+      const ang = this.range(0, 6.28);
+      for (let j = 1; j < 13; j++) {
+        cx.strokeStyle =
+          j % 2 ? 'rgba(51,51,51,.12)' : 'rgba(230,230,230,.09)';
+        cx.lineWidth = this.range(0.7, 1.4);
+        cx.beginPath();
+        cx.ellipse(x, y, j * 3.6, j * 5.3, ang, 0.2, Math.PI * 1.45);
+        cx.stroke();
+      }
+    }
+    for (let i = 0; i < 180; i++) {
+      const x = this.range(0, 512);
+      const y = this.range(0, 512);
+      const r = this.range(0.8, 3.5);
+      cx.strokeStyle = 'rgba(50,50,50,.10)';
+      cx.lineWidth = 0.8;
+      cx.beginPath();
+      cx.ellipse(x, y, r, r * 0.66, this.range(0, 6.28), 0, Math.PI * 1.65);
+      cx.stroke();
+    }
+    this.bump = new T.CanvasTexture(tex);
+    this.bump.wrapS = this.bump.wrapT = T.RepeatWrapping;
+    this.bump.anisotropy = 8;
+
+    const tintTex = document.createElement('canvas');
+    tintTex.width = tintTex.height = 256;
+    const tx = tintTex.getContext('2d')!;
+    tx.fillStyle = '#f0f0f0';
+    tx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 75; i++) {
+      const x = this.range(0, 256);
+      const y = this.range(0, 256);
+      const r = this.range(8, 55);
+      const grad = tx.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, 'rgba(115,115,115,.06)');
+      grad.addColorStop(1, 'rgba(115,115,115,0)');
+      tx.fillStyle = grad;
+      tx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    this.pigment = new T.CanvasTexture(tintTex);
+    this.pigment.colorSpace = T.SRGBColorSpace;
+
+    this.grass = this.mat(0x8acb64, 0.065);
+    this.grass2 = this.mat(0xb5d975);
+    this.soil = this.mat(0xbf8260, 0.07);
+    this.sand = this.mat(0xf1ce8a);
+    this.leaf = this.mat(0x51a95e);
+    this.leaf2 = this.mat(0x79c471);
+    this.bark = this.mat(0xa36c4e);
+    this.red = this.mat(0xe87860);
+    this.pink = this.mat(0xe990a5);
+    this.cream = this.mat(0xffebbb);
+    this.blue = this.mat(0x6daec8);
+    this.white = this.mat(0xfff8df);
+    this.dark = this.mat(0x3d3840, 0.005);
+    this.yellow = this.mat(0xf7bd44);
+    this.orange = this.mat(0xf29145);
+    this.stone = this.mat(0x9e9ba3);
+    this.violet = this.mat(0xa494cf);
+    this.teal = this.mat(0x53a9a0);
+    this.hatMat = this.mat(0xe9aa4e);
+    this.ice = this.mat(0xc6e7e7);
+    this.gold = new T.MeshStandardMaterial({
+      color: 0xffc34d,
+      roughness: 0.53,
+      metalness: 0.12,
+      bumpMap: this.bump,
+      bumpScale: 0.02,
+    });
+    this.inset = this.mat(0xf3a62c);
+    this.gleam = this.mat(0xffe387);
+    this.pickupMaterials = {
+      heal: this.mat(0xe97e81),
+      speed: this.mat(0xf6c34e),
+      shield: this.mat(0x75b4d7),
+      power: this.mat(0xb794d7),
+    };
+    this.warningMat = new T.MeshBasicMaterial({
+      color: 0xff774a,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+      side: T.DoubleSide,
+    });
+
+    this.sphere = new T.SphereGeometry(1, 36, 24);
+    const arr = this.sphere.attributes.position;
+    for (let i = 0; i < arr.count; i++) {
+      const x = arr.getX(i);
+      const y = arr.getY(i);
+      const z = arr.getZ(i);
+      const n =
+        1 +
+        0.018 * Math.sin(x * 5 + y * 4) * Math.sin(z * 6 - y * 5) +
+        0.008 * Math.sin(x * 15 + z * 11 + y * 13);
+      arr.setXYZ(i, x * n, y * n, z * n);
+    }
+    this.sphere.computeVertexNormals();
+    this.roundedRim = new T.LatheGeometry(
+      [
+        new T.Vector2(0, -0.24),
+        new T.Vector2(0.88, -0.24),
+        new T.Vector2(0.97, -0.18),
+        new T.Vector2(1, -0.08),
+        new T.Vector2(1, 0.1),
+        new T.Vector2(0.98, 0.2),
+        new T.Vector2(0.94, 0.24),
+        new T.Vector2(0, 0.24),
+      ],
+      96,
+    );
+    this.cyl = new T.CylinderGeometry(1, 1, 1, 40);
+    this.cone = new T.ConeGeometry(1, 1, 40);
+    this.torus = new T.TorusGeometry(1, 0.13, 12, 40);
+  }
+
+  private tree(
+    x: number,
+    z: number,
+    scale = 1,
+    tint: T.Material = this.leaf,
+  ): T.Group {
+    const g = this.group(x, 0, z);
+    g.scale.setScalar(scale);
+    const trunk = this.blob(this.bark, 0, 0.8, 0, 0.32, 1.04, 0.34, g);
+    trunk.rotation.z = 0.1;
+    this.blob(this.bark, 0.3, 1.35, 0.05, 0.19, 0.65, 0.18, g).rotation.z =
+      -0.55;
+    this.blob(tint, 0, 2.22, 0, 0.98, 0.98, 0.9, g);
+    this.blob(this.leaf2, -0.62, 1.97, 0.13, 0.66, 0.72, 0.63, g);
+    this.blob(tint, 0.65, 2.13, 0.07, 0.72, 0.73, 0.73, g);
+    this.blob(this.leaf2, 0.14, 2.81, -0.1, 0.6, 0.52, 0.62, g);
+    for (let i = 0; i < 4; i++) {
+      const fx = this.range(-0.65, 0.65);
+      const fy = this.range(1.8, 2.65);
+      const fz = this.range(0.64, 0.77);
+      this.blob(this.red, fx, fy, fz, 0.145, 0.16, 0.14, g);
+      this.blob(this.leaf2, fx + 0.05, fy + 0.15, fz, 0.1, 0.035, 0.065, g)
+        .rotation.z = 0.5;
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.256;
+      const ridge = this.blob(
+        this.soil,
+        Math.cos(a) * 0.27,
+        0.72,
+        Math.sin(a) * 0.27,
+        0.045,
+        0.65,
+        0.045,
+        g,
+      );
+      ridge.rotation.z = 0.06;
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.5;
+      this.blob(
+        tint,
+        Math.cos(a) * 0.72,
+        2.14 + Math.sin(a * 2) * 0.25,
+        Math.sin(a) * 0.67,
+        0.42,
+        0.38,
+        0.42,
+        g,
+      );
+    }
+    return g;
+  }
+
+  private mushroom(x: number, z: number, s: number, m: T.Material): void {
+    const g = this.group(x, 0, z);
+    g.scale.setScalar(s);
+    this.blob(this.cream, 0, 0.31, 0, 0.19, 0.43, 0.19, g);
+    this.blob(m, 0, 0.68, 0, 0.51, 0.25, 0.49, g);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.25;
+      this.blob(
+        this.cream,
+        Math.cos(a) * 0.29,
+        0.84,
+        Math.sin(a) * 0.29,
+        0.095,
+        0.035,
+        0.085,
+        g,
+      );
+    }
+  }
+
+  private flower(x: number, z: number, m: T.Material, s = 1): void {
+    const g = this.group(x, 0, z);
+    g.scale.setScalar(s);
+    this.blob(this.leaf, 0, 0.16, 0, 0.045, 0.19, 0.045, g);
+    this.blob(this.leaf, 0.09, 0.12, 0, 0.13, 0.045, 0.08, g).rotation.z = 0.4;
+    for (let i = 0; i < 5; i++) {
+      const a = (i * 6.28) / 5;
+      this.blob(
+        m,
+        Math.cos(a) * 0.13,
+        0.37 + Math.sin(a) * 0.13,
+        0,
+        0.095,
+        0.095,
+        0.055,
+        g,
+      );
+    }
+    this.blob(this.yellow, 0, 0.37, 0.06, 0.085, 0.085, 0.065, g);
+    g.rotation.y = this.range(-0.8, 0.8);
+  }
+
+  private makeCoin(
+    parent: T.Object3D,
+    list: CoinItem[],
+    x: number,
+    z: number,
+    h: number,
+  ): T.Group {
+    const g = this.group(x, h + 1, z, parent);
+    const c = this.mesh(this.cyl, this.gold, 0, 0, 0, 0.42, 0.13, 0.42, g);
+    c.rotation.x = Math.PI / 2;
+    this.mesh(this.torus, this.gleam, 0, 0, 0.075, 0.32, 0.32, 0.24, g);
+    this.mesh(this.torus, this.inset, 0, 0, -0.075, 0.32, 0.32, 0.24, g);
+    for (const d of [-1, 1]) {
+      this.blob(this.gleam, 0, 0, d * 0.08, 0.09, 0.23, 0.025, g);
+      this.blob(this.gleam, 0.09, 0.1, d * 0.08, 0.12, 0.045, 0.025, g);
+    }
+    list.push({ g, y: h + 1, collected: false });
+    return g;
+  }
+
+  private roundMesa(
+    parent: T.Object3D,
+    list: PlatformFloor[],
+    x: number,
+    z: number,
+    r: number,
+    h: number,
+    top: T.Material,
+    base: T.Material,
+    rz = r,
+  ): T.Group {
+    const g = this.group(x, h, z, parent);
+    this.mesh(
+      this.roundedRim,
+      base,
+      0,
+      -(h + 0.55) / 2 - 0.16,
+      0,
+      r * 0.98,
+      (h + 0.55) / 0.48,
+      rz * 0.98,
+      g,
+    );
+    this.mesh(this.roundedRim, top, 0, -0.24, 0, r, 1, rz, g);
+    this.blob(base, 0, -0.45, 0, r * 1.005, 0.16, rz * 1.005, g);
+    list.push({ x, z, r, rz, h });
+    return g;
+  }
+
+  private finishArch(
+    parent: T.Object3D,
+    x: number,
+    z: number,
+    h: number,
+    color: T.Material,
+  ): ExitArch {
+    const g = this.group(x, h, z, parent);
+    for (const u of [-1.0, 1.0]) {
+      this.blob(color, u, 0.85, 0, 0.25, 0.87, 0.3, g);
+      this.blob(this.cream, u, 1.69, 0, 0.32, 0.22, 0.32, g);
+    }
+    this.mesh(this.torus, color, 0, 1.35, 0, 1.08, 1.08, 0.8, g);
+    const ring = this.mesh(
+      this.torus,
+      this.yellow,
+      0,
+      0.95,
+      0.05,
+      0.79,
+      0.79,
+      0.6,
+      g,
+    );
+    ring.visible = false;
+    for (let i = 0; i < 4; i++) {
+      this.blob(this.yellow, (i - 1.5) * 0.29, 2.15, 0.05, 0.11, 0.09, 0.09, g);
+    }
+    return { g, ring, x, z, h };
+  }
+
+  private groundRing(
+    parent: T.Object3D,
+    r: number,
+    color: T.Material = this.warningMat,
+  ): T.Mesh {
+    const o = this.mesh(
+      new T.RingGeometry(r * 0.93, r, 64),
+      color,
+      0,
+      0.045,
+      0,
+      1,
+      1,
+      1,
+      parent,
+    );
+    o.rotation.x = -Math.PI / 2;
+    o.castShadow = false;
+    o.visible = false;
+    return o;
+  }
+
+  private batchStatic(root: T.Object3D, excluded: Set<T.Object3D>): void {
+    root.updateMatrixWorld(true);
+    const sets = new Map<string, T.Mesh[]>();
+    root.traverse((o) => {
+      if (!(o instanceof T.Mesh)) return;
+      for (let a: T.Object3D | null = o; a && a !== root; a = a.parent) {
+        if (excluded.has(a)) return;
+      }
+      const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+      const k = `${o.geometry.uuid}:${mat.uuid}:${o.castShadow}`;
+      const list = sets.get(k) || [];
+      list.push(o);
+      sets.set(k, list);
+    });
+    for (const a of sets.values()) {
+      if (a.length < 3) continue;
+      const f = a[0];
+      const inst = new T.InstancedMesh(f.geometry, f.material, a.length);
+      inst.castShadow = f.castShadow;
+      inst.receiveShadow = true;
+      for (let i = 0; i < a.length; i++) {
+        inst.setMatrixAt(i, a[i].matrixWorld);
+        a[i].removeFromParent();
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      root.add(inst);
+    }
+  }
+
+  private initWorlds(): void {
+    this.sea = new T.Mesh(
+      new T.PlaneGeometry(500, 500),
+      new T.MeshStandardMaterial({
+        color: 0x68bec4,
+        roughness: 0.58,
+        bumpMap: this.bump,
+        bumpScale: 0.025,
+      }),
+    );
+    this.sea.rotation.x = -Math.PI / 2;
+    this.sea.position.y = -1.05;
+    this.sea.receiveShadow = true;
+    this.scene.add(this.sea);
+
+    // Stage 1: Golden Sprout Meadow
+    const makeIsland = (x: number, z: number, r: number, rz: number, h = 0) => {
+      this.mesh(
+        this.roundedRim,
+        this.soil,
+        x,
+        -0.62 + h,
+        z,
+        r * 0.99,
+        1.55,
+        rz * 0.99,
+      );
+      const g = this.mesh(this.roundedRim, this.grass, x, h - 0.24, z, r, 1, rz);
+      this.blob(this.sand, x, h - 0.49, z, r * 1.015, 0.19, rz * 1.012);
+      return g;
+    };
+    makeIsland(0, 0, 12.4, 12.1);
+
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.4;
+      const r = this.range(15, 42);
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      const rad = this.range(1.4, 3.5);
+      this.blob(this.sand, x, -1, z, rad, 0.28, rad * 0.7);
+      this.blob(this.grass2, x, -0.84, z, rad * 0.93, 0.27, rad * 0.65);
+      if (i % 2 === 0) {
+        this.blob(this.leaf, x, 0.2, z, 0.85, 1.4, 0.85);
+        this.blob(this.leaf2, x + 0.5, 0.1, z, 0.8, 1.05, 0.7);
+      }
+    }
+    const waveMat = new T.MeshStandardMaterial({
+      color: 0xc3e9df,
+      roughness: 0.8,
+    });
+    for (let i = 0; i < 36; i++) {
+      const a = this.range(0, Math.PI * 2);
+      const r = this.range(13.5, 38);
+      const wave = this.blob(
+        waveMat,
+        Math.cos(a) * r,
+        -1.025,
+        Math.sin(a) * r,
+        this.range(0.4, 1.5),
+        0.025,
+        0.045,
+      );
+      wave.castShadow = false;
+      wave.rotation.y = this.range(-0.6, 0.6);
+    }
+
+    const addPlatform = (
+      x: number,
+      z: number,
+      r: number,
+      h: number,
+      m: T.Material = this.grass2,
+    ) => {
+      this.mesh(
+        this.roundedRim,
+        this.soil,
+        x,
+        h * 0.4 - 0.03,
+        z,
+        r * 0.98,
+        (h + 0.2) / 0.48,
+        r * 0.98,
+      );
+      this.disk(m, x, h - 0.15, z, r, 0.3);
+      this.blob(m, x, h - 0.2, z, r * 1.025, 0.21, r * 1.025);
+      this.platforms.push({ x, z, r, h });
+    };
+    addPlatform(4.7, 2.5, 1.65, 0.85);
+    addPlatform(6.8, -0.35, 1.45, 1.65);
+    addPlatform(4.5, -3, 1.55, 2.45);
+    addPlatform(1.8, -4.8, 1.4, 1.65);
+    addPlatform(-5, -2.4, 1.7, 0.8);
+    addPlatform(-6.8, -5.3, 1.4, 1.6);
+
+    const avoid = (x: number, z: number) =>
+      this.platforms.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 0.7);
+
+    for (const [x, z, s] of [
+      [-9, 4, 1.05],
+      [-10.1, 0.1, 0.92],
+      [-8.5, -4.1, 0.9],
+      [-4.8, -8.7, 1.08],
+      [6.6, -8.3, 1.18],
+      [9.4, -4.7, 0.9],
+      [10, 2.5, 0.95],
+      [8, 7.4, 1.0],
+      [-5.9, 8.1, 0.9],
+      [1.2, -10.4, 0.7],
+    ]) {
+      this.tree(x, z, s);
+    }
+    for (let i = 0; i < 25; i++) {
+      const a = this.range(0, 6.28);
+      const r = this.range(8, 11.2);
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (!avoid(x, z)) {
+        this.mushroom(x, z, this.range(0.55, 1.1), i % 2 ? this.red : this.violet);
+      }
+    }
+    for (let i = 0; i < 91; i++) {
+      const x = this.range(-11, 11);
+      const z = this.range(-11, 11);
+      if (x * x + z * z > 120 || avoid(x, z) || Math.abs(x) < 1.7) continue;
+      const palette = [this.pink, this.cream, this.violet, this.red];
+      this.flower(x, z, palette[i % 4], this.range(0.6, 1.25));
+    }
+    for (let i = 0; i < 65; i++) {
+      const a = this.rand() * 6.28;
+      const r = this.range(9.8, 11.9);
+      this.blob(
+        i % 2 ? this.stone : this.sand,
+        Math.cos(a) * r,
+        0.03,
+        Math.sin(a) * r,
+        this.range(0.12, 0.36),
+        this.range(0.065, 0.13),
+        this.range(0.15, 0.35),
+      );
+    }
+    for (let i = 0; i < 15; i++) {
+      const z = 8.8 - i * 1.12;
+      const x = Math.sin(z * 0.43) * 0.45;
+      this.blob(this.sand, x, 0.015, z, 0.66, 0.055, 0.42).rotation.y =
+        this.range(-0.45, 0.45);
+    }
+
+    // Cottage
+    const house = this.group(-5, 0, 2.9);
+    this.blob(this.cream, 0, 0.77, 0, 1.22, 0.98, 1.03, house);
+    this.mesh(this.cone, this.red, 0, 1.85, 0, 1.53, 1.4, 1.35, house);
+    this.blob(this.red, 0, 1.14, 0, 1.54, 0.17, 1.36, house);
+    this.blob(this.bark, 0, 0.45, 1.005, 0.36, 0.63, 0.11, house);
+    this.blob(this.yellow, 0.19, 0.52, 1.11, 0.06, 0.06, 0.06, house);
+    this.blob(this.blue, -0.75, 0.86, 0.83, 0.25, 0.25, 0.09, house);
+    this.blob(this.blue, 0.75, 0.86, 0.83, 0.25, 0.25, 0.09, house);
+    this.mesh(this.cyl, this.soil, 0.65, 2.09, -0.33, 0.19, 0.8, 0.19, house);
+    for (let row = 0; row < 4; row++) {
+      const rr = 1.4 - row * 0.29;
+      for (let j = 0; j < 12; j++) {
+        const a = (j * Math.PI) / 6 + row * 0.16;
+        const tile = this.blob(
+          row % 2 ? this.orange : this.red,
+          Math.cos(a) * rr,
+          1.23 + row * 0.24,
+          Math.sin(a) * rr * 0.89,
+          0.28,
+          0.1,
+          0.3,
+          house,
+        );
+        tile.rotation.y = -a;
+      }
+    }
+    for (const x of [-0.75, 0.75]) {
+      this.mesh(this.torus, this.cream, x, 0.86, 0.93, 0.26, 0.27, 0.19, house);
+      this.blob(this.cream, x, 0.86, 0.97, 0.025, 0.25, 0.025, house);
+      this.blob(this.cream, x, 0.86, 0.97, 0.24, 0.025, 0.025, house);
+    }
+    for (let i = 0; i < 6; i++) {
+      this.blob(this.bark, (i - 2.5) * 0.1, 0.43, 1.095, 0.025, 0.45, 0.018, house);
+    }
+    this.blob(this.sand, 0, 0.04, 1.35, 0.66, 0.09, 0.3, house);
+
+    for (let i = 0; i < 100; i++) {
+      const a = this.rand() * Math.PI * 2;
+      const r = this.range(10.1, 11.9);
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      for (let j = 0; j < 3; j++) {
+        const tuft = this.blob(
+          j % 2 ? this.leaf2 : this.leaf,
+          x + j * 0.07,
+          0.11,
+          z,
+          0.06,
+          0.16 + this.rand() * 0.08,
+          0.06,
+        );
+        tuft.rotation.z = (j - 1) * 0.36;
+      }
+    }
+
+    // Batch repeated static sculpted props on meadow.
+    this.scene.updateMatrixWorld(true);
+    const batches = new Map<string, T.Mesh[]>();
+    this.scene.traverse((o) => {
+      if (!(o instanceof T.Mesh)) return;
+      const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+      const key = `${o.geometry.uuid}:${mat.uuid}:${o.castShadow}:${o.receiveShadow}`;
+      const a = batches.get(key) || [];
+      a.push(o);
+      batches.set(key, a);
+    });
+    for (const list of batches.values()) {
+      if (list.length < 3) continue;
+      const first = list[0];
+      const inst = new T.InstancedMesh(
+        first.geometry,
+        first.material,
+        list.length,
+      );
+      inst.castShadow = first.castShadow;
+      inst.receiveShadow = first.receiveShadow;
+      for (let i = 0; i < list.length; i++) {
+        inst.setMatrixAt(i, list[i].matrixWorld);
+        list[i].removeFromParent();
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      this.scene.add(inst);
+    }
+
+    // Garden Gate
+    const gate = this.group(0, 0, -9.1);
+    for (const x of [-1.15, 1.15]) {
+      this.blob(this.bark, x, 1.13, 0, 0.34, 1.17, 0.34, gate);
+      this.blob(this.leaf2, x, 2.22, 0, 0.53, 0.42, 0.5, gate);
+    }
+    this.mesh(this.torus, this.leaf, 0, 1.64, 0, 1.22, 1.2, 1.25, gate);
+    for (let i = 0; i < 7; i++) {
+      const a = (i * Math.PI) / 6;
+      this.blob(
+        this.pink,
+        Math.cos(a) * 1.22,
+        1.64 + Math.sin(a) * 1.2,
+        0.14,
+        0.15,
+        0.15,
+        0.13,
+        gate,
+      );
+    }
+    this.gateFace = this.group(0, 1.12, 0.19, gate);
+    const gateMat = this.mat(0xb98253);
+    for (let i = 0; i < 6; i++) {
+      this.blob(gateMat, (i - 2.5) * 0.35, 0, 0, 0.18, 0.94, 0.12, this.gateFace);
+    }
+    const plaque = document.createElement('canvas');
+    plaque.width = 256;
+    plaque.height = 128;
+    const pc = plaque.getContext('2d')!;
+    pc.fillStyle = '#f9dc86';
+    pc.fillRect(0, 0, 256, 128);
+    pc.fillStyle = '#745333';
+    pc.font = 'bold 34px Trebuchet MS';
+    pc.textAlign = 'center';
+    pc.fillText('GARDEN', 128, 52);
+    pc.fillText('GATE', 128, 92);
+    const placetex = new T.CanvasTexture(plaque);
+    placetex.colorSpace = T.SRGBColorSpace;
+    this.mesh(
+      new T.PlaneGeometry(1.05, 0.52),
+      new T.MeshStandardMaterial({ map: placetex }),
+      0,
+      2.53,
+      0.19,
+      1,
+      1,
+      1,
+      gate,
+    );
+    this.portal = this.mesh(this.torus, this.yellow, 0, 1.1, 0, 0.9, 0.95, 0.9, gate);
+    this.portal.visible = false;
+
+    // Player character (Pip)
+    this.player = this.group(0, 0, 8);
+    this.body = this.group(0, 0, 0, this.player);
+    const skin = this.mat(0xf8ca93);
+    const boots = this.mat(0x9b634a);
+    const trouser = this.mat(0x64898b);
+    this.blob(this.teal, 0, 0.69, 0, 0.39, 0.45, 0.29, this.body);
+    this.blob(skin, 0, 1.34, 0, 0.49, 0.48, 0.45, this.body);
+    this.blob(this.hatMat, 0, 1.63, -0.035, 0.59, 0.2, 0.52, this.body);
+    this.blob(this.hatMat, 0, 1.81, -0.04, 0.43, 0.24, 0.42, this.body);
+    this.blob(this.leaf, 0, 2.03, -0.04, 0.075, 0.17, 0.075, this.body);
+    this.sprout = this.blob(
+      this.leaf2,
+      0.14,
+      2.16,
+      -0.035,
+      0.23,
+      0.085,
+      0.1,
+      this.body,
+    );
+    this.sprout.rotation.z = 0.5;
+    this.blob(skin, -0.47, 1.32, 0, 0.12, 0.15, 0.13, this.body);
+    this.blob(skin, 0.47, 1.32, 0, 0.12, 0.15, 0.13, this.body);
+    for (const x of [-0.16, 0.16]) {
+      this.blob(this.dark, x, 1.38, 0.412, 0.056, 0.08, 0.034, this.body);
+      this.blob(this.white, x - 0.012, 1.404, 0.443, 0.016, 0.022, 0.01, this.body);
+      this.blob(this.pink, x * 2, 1.26, 0.36, 0.092, 0.045, 0.024, this.body);
+    }
+    this.blob(skin, 0, 1.28, 0.446, 0.1, 0.075, 0.08, this.body);
+    this.blob(this.dark, 0, 1.16, 0.417, 0.075, 0.025, 0.018, this.body);
+    const hair = this.mat(0x875d42);
+    const hatBand = this.mat(0xb97b44);
+    const stitch = this.mat(0xead6a2);
+    for (let i = 0; i < 9; i++) {
+      const a = (i * Math.PI) / 4.5;
+      this.blob(
+        hair,
+        Math.cos(a) * 0.42,
+        1.55,
+        Math.sin(a) * 0.37,
+        0.105,
+        0.1,
+        0.105,
+        this.body,
+      );
+    }
+    const brim = this.mesh(
+      this.torus,
+      hatBand,
+      0,
+      1.69,
+      -0.035,
+      0.47,
+      0.47,
+      0.46,
+      this.body,
+    );
+    brim.rotation.x = Math.PI / 2;
+    brim.scale.z = 0.44;
+    for (const x of [-0.16, 0.16]) {
+      const b = this.blob(hair, x, 1.505, 0.407, 0.105, 0.025, 0.029, this.body);
+      b.rotation.z = x * 0.6;
+      this.blob(skin, x * 3, 1.32, 0.08, 0.05, 0.075, 0.05, this.body);
+    }
+    for (const x of [-0.12, 0.12]) {
+      this.blob(this.yellow, x, 0.89, 0.266, 0.049, 0.053, 0.026, this.body);
+      this.blob(stitch, x, 0.61, 0.278, 0.025, 0.025, 0.017, this.body);
+    }
+    this.blob(this.teal, 0, 0.54, 0.273, 0.19, 0.14, 0.04, this.body);
+    this.blob(stitch, 0, 0.46, 0.306, 0.15, 0.018, 0.016, this.body);
+    for (let i = 0; i < 5; i++) {
+      this.blob(stitch, -0.16 + i * 0.08, 0.46, 0.309, 0.014, 0.027, 0.014, this.body);
+    }
+    for (const s of [-1, 1]) {
+      const a = this.group(s * 0.36, 0.86, 0, this.body);
+      this.blob(this.teal, s * 0.08, -0.14, 0, 0.13, 0.24, 0.13, a);
+      this.blob(skin, s * 0.11, -0.33, 0, 0.12, 0.13, 0.12, a);
+      a.rotation.z = s * 0.15;
+      this.arms.push(a);
+      const l = this.group(s * 0.19, 0.43, 0, this.body);
+      this.blob(trouser, 0, -0.15, 0, 0.128, 0.24, 0.13, l);
+      this.blob(boots, 0, -0.34, 0.09, 0.16, 0.11, 0.23, l);
+      this.legs.push(l);
+    }
+    for (const l of this.legs) {
+      this.blob(this.dark, 0, -0.405, 0.09, 0.173, 0.04, 0.239, l);
+      for (let i = 0; i < 3; i++) {
+        this.blob(stitch, 0, -0.275, 0.21 - i * 0.06, 0.085, 0.017, 0.021, l);
+      }
+    }
+    for (const a of this.arms) {
+      this.blob(stitch, 0, -0.255, 0.02, 0.14, 0.026, 0.14, a);
+      this.blob(skin, 0.07, -0.31, 0.075, 0.07, 0.08, 0.08, a);
+    }
+    this.blob(boots, 0, 0.76, -0.31, 0.29, 0.32, 0.16, this.body);
+    this.blob(hatBand, 0, 0.92, -0.42, 0.28, 0.13, 0.06, this.body);
+    for (const x of [-0.2, 0.2]) {
+      this.blob(stitch, x, 0.72, -0.445, 0.026, 0.17, 0.018, this.body);
+      this.blob(this.yellow, x, 0.78, -0.47, 0.035, 0.035, 0.018, this.body);
+    }
+    this.blob(this.yellow, 0, 0.74, -0.44, 0.1, 0.07, 0.035, this.body);
+    this.blob(boots, 0, 0.75, 0.28, 0.055, 0.42, 0.035, this.body).rotation.z =
+      0.6;
+
+    // Accessories & weapons
+    this.scarf = this.group(0, 0, 0, this.body);
+    this.blob(this.red, 0, 1.045, 0, 0.36, 0.105, 0.31, this.scarf);
+    this.blob(this.red, 0.29, 0.9, -0.22, 0.13, 0.29, 0.06, this.scarf).rotation.z =
+      0.4;
+    this.goggles = this.group(0, 0, 0, this.body);
+    for (const side of [-1, 1]) {
+      this.mesh(
+        this.torus,
+        this.bark,
+        side * 0.16,
+        1.41,
+        0.46,
+        0.14,
+        0.13,
+        0.09,
+        this.goggles,
+      );
+      this.blob(
+        this.blue,
+        side * 0.16,
+        1.41,
+        0.48,
+        0.105,
+        0.1,
+        0.025,
+        this.goggles,
+      );
+    }
+    this.blob(this.bark, 0, 1.4, 0.47, 0.09, 0.035, 0.035, this.goggles);
+
+    const hand = this.group(0.1, -0.37, 0.11, this.arms[1]);
+    const sword = this.group(0, 0, 0, hand);
+    this.blob(this.bark, 0, -0.13, 0, 0.075, 0.15, 0.075, sword);
+    this.blob(this.yellow, 0, -0.26, 0, 0.18, 0.055, 0.07, sword);
+    this.blob(this.leaf2, 0, -0.58, 0, 0.11, 0.32, 0.055, sword);
+    this.blob(this.cream, 0, -0.87, 0, 0.08, 0.09, 0.04, sword);
+
+    const hammer = this.group(0, 0, 0, hand);
+    this.blob(this.bark, 0, -0.3, 0, 0.07, 0.34, 0.07, hammer);
+    this.blob(this.stone, 0, -0.62, 0, 0.26, 0.17, 0.19, hammer);
+    this.blob(this.yellow, -0.24, -0.62, 0, 0.07, 0.18, 0.18, hammer);
+    this.blob(this.yellow, 0.24, -0.62, 0, 0.07, 0.18, 0.18, hammer);
+
+    const wand = this.group(0, 0, 0, hand);
+    this.blob(this.violet, 0, -0.33, 0, 0.065, 0.37, 0.065, wand);
+    for (let j = 0; j < 5; j++) {
+      const a = j * 1.256;
+      this.blob(
+        this.yellow,
+        Math.sin(a) * 0.16,
+        -0.72 + Math.cos(a) * 0.15,
+        0,
+        0.09,
+        0.12,
+        0.055,
+        wand,
+      );
+    }
+    this.blob(this.cream, 0, -0.72, 0.045, 0.1, 0.1, 0.035, wand);
+
+    const crystal = this.group(0, 0, 0, hand);
+    this.blob(this.bark, 0, -0.13, 0, 0.075, 0.15, 0.075, crystal);
+    this.blob(this.yellow, 0, -0.28, 0, 0.22, 0.065, 0.09, crystal);
+    this.blob(this.blue, 0, -0.59, 0, 0.14, 0.36, 0.075, crystal);
+    this.blob(this.cream, 0, -0.64, 0.055, 0.035, 0.26, 0.025, crystal);
+    this.blob(this.violet, 0, -0.96, 0, 0.09, 0.11, 0.055, crystal);
+
+    const sunstaff = this.group(0, 0, 0, hand);
+    this.blob(this.bark, 0, -0.35, 0, 0.07, 0.42, 0.07, sunstaff);
+    this.blob(this.yellow, 0, -0.81, 0, 0.22, 0.19, 0.09, sunstaff);
+    for (let j = 0; j < 8; j++) {
+      const a = (j * Math.PI) / 4;
+      this.blob(
+        this.yellow,
+        Math.sin(a) * 0.25,
+        -0.81 + Math.cos(a) * 0.25,
+        0,
+        0.07,
+        0.085,
+        0.045,
+        sunstaff,
+      );
+    }
+    this.blob(this.cream, 0, -0.81, 0.075, 0.12, 0.12, 0.035, sunstaff);
+    this.equipMeshes = { sword, hammer, wand, crystal, sunstaff };
+
+    // Snail & bees
+    this.snail = this.group(-3.4, 0, 6);
+    this.blob(this.cream, 0, 0.2, 0, 0.6, 0.23, 0.29, this.snail);
+    this.blob(this.cream, 0.43, 0.42, 0, 0.22, 0.38, 0.23, this.snail);
+    this.blob(this.pink, -0.18, 0.58, 0, 0.39, 0.4, 0.36, this.snail);
+    this.mesh(this.torus, this.red, -0.18, 0.58, 0.3, 0.22, 0.22, 0.22, this.snail);
+    for (const z of [-0.13, 0.13]) {
+      this.blob(this.cream, 0.53, 0.73, z, 0.045, 0.19, 0.045, this.snail);
+      this.blob(this.dark, 0.54, 0.88, z, 0.07, 0.08, 0.07, this.snail);
+    }
+    for (let i = 0; i < 3; i++) {
+      const b = this.group(0, 0, 0);
+      this.blob(this.yellow, 0, 0, 0, 0.22, 0.17, 0.17, b);
+      this.blob(this.dark, 0, 0, 0, 0.062, 0.18, 0.18, b);
+      this.blob(this.cream, -0.08, 0.16, 0, 0.12, 0.085, 0.19, b);
+      this.blob(this.cream, 0.1, 0.15, 0, 0.12, 0.085, 0.19, b);
+      this.blob(this.dark, 0.18, 0.02, 0.09, 0.035, 0.045, 0.035, b);
+      this.bees.push(b);
+    }
+
+    // Meadow coins
+    const coinPositions: Array<[number, number, number]> = [
+      [0, 6.3, 0],
+      [0, 4.5, 0],
+      [1.8, 2.9, 0],
+      [3.8, 5, 0],
+      [4.7, 2.5, 0.85],
+      [6.8, -0.35, 1.65],
+      [4.5, -3, 2.45],
+      [1.8, -4.8, 1.65],
+      [-0.8, -5.2, 0],
+      [-3, -6.7, 0],
+      [-6.8, -5.3, 1.6],
+      [-5, -2.4, 0.8],
+      [-7, 0, 0],
+      [-8, 3.3, 0],
+      [-2.8, 1.1, 0],
+      [-2.4, -1.9, 0],
+      [7.8, 5.3, 0],
+      [5.4, -6.7, 0],
+    ];
+    for (const [x, z, h] of coinPositions) {
+      const g = this.group(x, h + 1, z);
+      const c = this.mesh(this.cyl, this.gold, 0, 0, 0, 0.42, 0.13, 0.42, g);
+      c.rotation.x = Math.PI / 2;
+      this.mesh(this.torus, this.gleam, 0, 0, 0.074, 0.32, 0.32, 0.24, g);
+      this.mesh(this.torus, this.inset, 0, 0, -0.074, 0.32, 0.32, 0.24, g);
+      for (const d of [-1, 1]) {
+        this.blob(this.gleam, 0, -0.04, d * 0.082, 0.075, 0.19, 0.022, g);
+        const m = this.blob(
+          this.gleam,
+          0.085,
+          0.08,
+          d * 0.082,
+          0.12,
+          0.055,
+          0.023,
+          g,
+        );
+        m.rotation.z = 0.65;
+      }
+      this.coins.push({ g, y: h + 1, collected: false });
+    }
+
+    const meadow = this.group(0, 0, 0);
+    for (const o of [...this.scene.children]) {
+      if (o !== meadow && o !== this.player && o !== this.sea && !(o instanceof T.Light)) {
+        meadow.add(o);
+      }
+    }
+
+    // Stage 2: Mushroom Reef
+    const reef = this.group(0, 0, 0);
+    const violetGrass = this.mat(0x9acbad, 0.065);
+    const mauveSoil = this.mat(0xb87e9b, 0.07);
+    const coral = this.mat(0xe68e78);
+    const lilac = this.mat(0xb79adb);
+    const reefIsland = (x: number, z: number, rx: number, rz: number) => {
+      this.mesh(
+        this.roundedRim,
+        mauveSoil,
+        x,
+        -0.62,
+        z,
+        rx * 0.99,
+        1.55,
+        rz * 0.99,
+        reef,
+      );
+      this.mesh(this.roundedRim, violetGrass, x, -0.24, z, rx, 1, rz, reef);
+      this.blob(this.sand, x, -0.49, z, rx * 1.015, 0.19, rz * 1.012, reef);
+    };
+    reefIsland(0, 9, 9.1, 5.25);
+    reefIsland(0, -9, 9.1, 5.25);
+
+    const beforeReefProps = new Set(this.scene.children);
+    for (const [x, z, s] of [
+      [-6, 9, 1.1],
+      [6.4, 9, 1],
+      [7.2, -10, 1.15],
+      [-7.3, -9, 1],
+      [-3.7, 12, 0.85],
+      [4.7, -12, 0.9],
+    ]) {
+      this.tree(x, z, s, this.leaf);
+    }
+    for (const [x, z, s] of [
+      [-4.9, 6, 2],
+      [5.6, 6.5, 1.8],
+      [-5, -6, 2],
+      [6, -7.5, 1.7],
+      [-2, -12.4, 1.5],
+      [3.4, 12, 1.2],
+    ]) {
+      this.mushroom(x, z, s, lilac);
+    }
+    for (let i = 0; i < 48; i++) {
+      const z = (i % 2 ? 1 : -1) * this.range(6.3, 12);
+      const x = this.range(-7, 7);
+      if ((x / 8.4) ** 2 + ((Math.abs(z) - 9) / 4.8) ** 2 < 1) {
+        this.flower(
+          x,
+          z,
+          [this.pink, this.cream, this.violet][i % 3],
+          this.range(0.8, 1.2),
+        );
+      }
+    }
+    for (const o of [...this.scene.children]) {
+      if (!beforeReefProps.has(o)) reef.add(o);
+    }
+    for (let i = 0; i < 18; i++) {
+      const side = i % 2 ? 1 : -1;
+      const z = side * this.range(7, 12.4);
+      const x = side * this.range(5.7, 8.1);
+      if ((x / 8.8) ** 2 + ((Math.abs(z) - 9) / 5) ** 2 < 1) {
+        this.blob(this.stone, x, 0.12, z, 0.3, 0.22, 0.37, reef);
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      const g = this.group(i ? 3.4 : 0, 0, 0, reef);
+      this.blob(this.bark, 0, -0.16, 0, 1.48, 0.28, 1.49, g);
+      this.disk(this.orange, 0, 0.11, 0, 1.42, 0.26, g);
+      this.blob(this.yellow, 0, 0.18, 0, 1.39, 0.12, 1.39, g);
+      for (let j = 0; j < 5; j++) {
+        this.blob(this.cream, (j - 2) * 0.42, 0.28, 0, 0.032, 0.022, 1.03, g);
+      }
+      this.ferries.push({ g, x: g.position.x, z: 0, r: 1.38, h: 0.3, phase: i * Math.PI });
+    }
+    for (const [x, z] of [
+      [0, 11],
+      [-3, 8],
+      [3, 8],
+      [0, 5.1],
+      [-3, -6],
+      [3, -6],
+      [-3.5, -10],
+      [3.5, -10],
+    ]) {
+      const g = this.group(x, 1, z, reef);
+      const c = this.mesh(this.cyl, this.gold, 0, 0, 0, 0.42, 0.13, 0.42, g);
+      c.rotation.x = Math.PI / 2;
+      this.mesh(this.torus, this.gleam, 0, 0, 0.074, 0.32, 0.32, 0.24, g);
+      this.mesh(this.torus, this.inset, 0, 0, -0.074, 0.32, 0.32, 0.24, g);
+      this.blob(this.gleam, 0, 0, 0.09, 0.08, 0.24, 0.025, g);
+      this.reefCoins.push({ g, y: 1, collected: false });
+    }
+
+    const makeSlime = (x: number, z: number, phase: number): CritterEnemy => {
+      const g = this.group(x, 0, z, reef);
+      const b = this.group(0, 0, 0, g);
+      this.blob(lilac, 0, 0.54, 0, 0.61, 0.58, 0.53, b);
+      this.blob(this.violet, 0, 0.22, 0, 0.67, 0.21, 0.55, b);
+      for (let k = -1; k <= 1; k += 2) {
+        this.blob(this.cream, k * 0.2, 0.63, 0.46, 0.13, 0.16, 0.07, b);
+        this.blob(this.dark, k * 0.2, 0.61, 0.518, 0.066, 0.085, 0.032, b);
+        this.blob(this.pink, k * 0.38, 0.45, 0.43, 0.09, 0.06, 0.035, b);
+      }
+      this.blob(this.dark, 0, 0.42, 0.5, 0.09, 0.025, 0.02, b);
+      return { g, b, x, z, phase, alive: true };
+    };
+    this.critters = [
+      makeSlime(-3.8, 9, 0),
+      makeSlime(3.6, 7, 2),
+      makeSlime(-4.8, -8, 4),
+      makeSlime(4.1, -8.8, 6),
+    ];
+
+    const boss = this.group(0, 0, -10, reef);
+    const bossBody = this.group(0, 0, 0, boss);
+    const bossCap = this.group(0, 0, 0, bossBody);
+    this.blob(this.cream, 0, 1.2, 0, 1.1, 1.25, 0.93, bossBody);
+    this.blob(coral, 0, 2.32, 0, 1.86, 0.85, 1.49, bossCap);
+    this.blob(this.red, 0, 1.9, 0, 1.89, 0.21, 1.48, bossCap);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      this.blob(
+        this.cream,
+        Math.cos(a) * 1.19,
+        2.65 + Math.sin(i * 4) * 0.09,
+        Math.sin(a) * 0.9,
+        0.27,
+        0.14,
+        0.26,
+        bossCap,
+      );
+    }
+    for (const x of [-0.4, 0.4]) {
+      this.blob(this.white, x, 1.39, 0.82, 0.25, 0.32, 0.16, bossBody);
+      this.blob(this.dark, x, 1.36, 0.957, 0.112, 0.17, 0.055, bossBody);
+      this.blob(this.pink, x * 1.5, 1.05, 0.77, 0.2, 0.1, 0.065, bossBody);
+      this.blob(this.cream, x * 2, 0.67, 0.1, 0.38, 0.25, 0.52, bossBody);
+    }
+    this.blob(this.dark, 0, 0.99, 0.87, 0.16, 0.06, 0.035, bossBody);
+    const bossArms: T.Group[] = [];
+    for (const s of [-1, 1]) {
+      const a = this.group(s * 0.95, 1.05, 0, bossBody);
+      this.blob(this.cream, s * 0.3, -0.13, 0, 0.4, 0.31, 0.37, a);
+      bossArms.push(a);
+    }
+    const dangerMat = new T.MeshBasicMaterial({
+      color: 0xff6c51,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: T.DoubleSide,
+    });
+    const danger = this.mesh(
+      new T.RingGeometry(2.6, 2.82, 64),
+      dangerMat,
+      0,
+      0.045,
+      0,
+      1,
+      1,
+      1,
+      boss,
+    );
+    danger.rotation.x = -Math.PI / 2;
+    danger.castShadow = false;
+    danger.visible = false;
+    const stunStars: T.Group[] = [];
+    for (let i = 0; i < 3; i++) {
+      const g = this.group(0, 3.35, 0, boss);
+      this.blob(this.yellow, 0, 0, 0, 0.16, 0.16, 0.16, g);
+      g.visible = false;
+      stunStars.push(g);
+    }
+    this.mushroomFight = {
+      g: boss,
+      b: bossBody,
+      arms: bossArms,
+      stars: stunStars,
+      ring: danger,
+      max: 5,
+      name: 'Mushroom King',
+      base: 0,
+      kind: 'spore',
+      x: 0,
+      z: -10,
+    };
+
+    // Contact shadow & attack swipe
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = shadowCanvas.height = 128;
+    const sc = shadowCanvas.getContext('2d')!;
+    const grad = sc.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(24,38,30,.45)');
+    grad.addColorStop(0.5, 'rgba(24,38,30,.19)');
+    grad.addColorStop(1, 'rgba(24,38,30,0)');
+    sc.fillStyle = grad;
+    sc.fillRect(0, 0, 128, 128);
+    const shadowMap = new T.CanvasTexture(shadowCanvas);
+    this.contact = new T.Mesh(
+      new T.PlaneGeometry(1.7, 1.7),
+      new T.MeshBasicMaterial({
+        map: shadowMap,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    this.contact.rotation.x = -Math.PI / 2;
+    this.scene.add(this.contact);
+
+    this.swipe = this.mesh(
+      new T.TorusGeometry(0.95, 0.055, 8, 32, Math.PI * 1.35),
+      new T.MeshBasicMaterial({
+        color: 0xffe49a,
+        transparent: true,
+        opacity: 0.9,
+      }),
+      0,
+      0.8,
+      0,
+      1,
+      1,
+      1,
+      this.player,
+    );
+    this.swipe.rotation.x = Math.PI / 2;
+    this.swipe.castShadow = false;
+    this.swipe.visible = false;
+    reef.visible = false;
+
+    // Stages 3 & 4: Terracotta Canyon & Frosted Peaks
+    const canyon = this.group(0, 0, 0);
+    const frost = this.group(0, 0, 0);
+    const clayRed = this.mat(0xc77d55, 0.065);
+    const clayLight = this.mat(0xf4b477, 0.055);
+    const clayDark = this.mat(0x99604d);
+    const clayGold = this.mat(0xe6b75a);
+    const cactusMat = this.mat(0x489e86);
+    const iceBlue = this.mat(0x6daacb);
+    const snow = this.mat(0xf5f5e9, 0.025);
+    const pine = this.mat(0x397d89);
+
+    const makeCactus = (x: number, z: number, h: number, s: number) => {
+      const g = this.group(x, h, z, canyon);
+      g.scale.setScalar(s);
+      this.blob(cactusMat, 0, 0.66, 0, 0.27, 0.74, 0.27, g);
+      for (const d of [-1, 1]) {
+        const a = this.blob(cactusMat, d * 0.25, 0.64, 0, 0.15, 0.43, 0.15, g);
+        a.rotation.z = -d * 0.85;
+        this.blob(cactusMat, d * 0.42, 0.88, 0, 0.13, 0.34, 0.13, g);
+      }
+      for (let i = 0; i < 10; i++) {
+        const a = i * 1.7;
+        this.blob(
+          this.cream,
+          Math.cos(a) * 0.24,
+          0.3 + (i % 5) * 0.22,
+          Math.sin(a) * 0.24,
+          0.025,
+          0.055,
+          0.025,
+          g,
+        );
+      }
+      this.blob(this.pink, 0, 1.4, 0, 0.14, 0.09, 0.13, g);
+    };
+
+    const canyonPath = [
+      [0, 9, 4.1, 0],
+      [-1.5, 4.4, 2.15, 0.65],
+      [2, 1, 2.3, 1.25],
+      [-1.5, -2.7, 2.3, 1.85],
+      [2, -6.1, 2.2, 2.45],
+      [0, -10.2, 3.4, 3.05],
+    ];
+    for (let i = 0; i < canyonPath.length; i++) {
+      const [x, z, r, h] = canyonPath[i];
+      const g = this.roundMesa(canyon, this.canyonFloors, x, z, r, h, clayLight, clayRed);
+      if (h > 0) {
+        for (let j = 0; j < Math.floor(h / 0.5); j++) {
+          this.blob(
+            j % 2 ? clayGold : clayDark,
+            0,
+            -0.65 - j * 0.48,
+            0,
+            r * 0.93,
+            0.1,
+            r * 0.93,
+            g,
+          );
+        }
+      }
+      this.makeCoin(canyon, this.canyonCoins, x, z, h);
+      if (i === 0 || i === 5) {
+        this.makeCoin(canyon, this.canyonCoins, x + 1.7, z + 0.9, h);
+        this.makeCoin(canyon, this.canyonCoins, x - 1.7, z - 0.8, h);
+      }
+      makeCactus(x - r * 0.7, z, h, 0.8 + (i % 3) * 0.15);
+      for (let j = 0; j < 9; j++) {
+        const a = j * 2.4;
+        const r2 = r * 0.77;
+        this.blob(
+          j % 2 ? clayGold : clayRed,
+          x + Math.cos(a) * r2,
+          h + 0.055,
+          z + Math.sin(a) * r2,
+          0.18,
+          0.095,
+          0.16,
+          canyon,
+        );
+      }
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.4;
+      const x = Math.cos(a) * this.range(12, 18);
+      const z = Math.sin(a) * this.range(12, 20);
+      this.blob(
+        clayRed,
+        x,
+        -0.2,
+        z,
+        this.range(0.7, 1.8),
+        this.range(1, 3.5),
+        this.range(0.7, 1.7),
+        canyon,
+      );
+      this.blob(clayLight, x, 1, z, 0.6, 0.2, 0.6, canyon);
+    }
+    this.canyonExit = this.finishArch(canyon, 0.25, -11.7, 3.05, clayDark);
+
+    const snowPath = [
+      [0, 9, 5.5, 0, 4.15],
+      [0, 0, 4.3, 0.35, 3.15],
+      [0, -9, 5.6, 0.7, 4.2],
+    ];
+    for (const [x, z, r, h, rz] of snowPath) {
+      this.roundMesa(frost, this.frostFloors, x, z, r, h, snow, iceBlue, rz);
+      for (let i = 0; i < 18; i++) {
+        const a = i * 2.4;
+        this.blob(
+          this.ice,
+          x + Math.cos(a) * r * 0.86,
+          h + 0.05,
+          z + Math.sin(a) * rz * 0.86,
+          0.27,
+          0.12,
+          0.22,
+          frost,
+        );
+      }
+    }
+    const snowyTree = (x: number, z: number, h: number, s: number) => {
+      const g = this.group(x, h, z, frost);
+      g.scale.setScalar(s);
+      this.blob(this.bark, 0, 0.66, 0, 0.18, 0.74, 0.17, g);
+      for (let i = 0; i < 3; i++) {
+        const y = 0.75 + i * 0.52;
+        const r = 0.75 - i * 0.16;
+        this.mesh(this.cone, pine, 0, y, 0, r, 1.25, r, g);
+        this.blob(snow, 0, y + 0.31, 0, r * 0.76, 0.2, r * 0.76, g);
+      }
+    };
+    for (const [x, z, h, s] of [
+      [-3.7, 9, 0, 1.0],
+      [4, 9, 0, 0.85],
+      [-3, 0, 0.35, 0.8],
+      [3.1, 0, 0.35, 0.9],
+      [-4, -9, 0.7, 1.1],
+      [3.7, -10, 0.7, 0.95],
+    ]) {
+      snowyTree(x, z, h, s);
+    }
+    for (const [x, z, h] of [
+      [0, 10, 0],
+      [-2.7, 8, 0],
+      [2.6, 8, 0],
+      [0, 5.85, 0],
+      [0, 1.2, 0.35],
+      [-1.9, -0.6, 0.35],
+      [2.1, -0.6, 0.35],
+      [0, -7, 0.7],
+      [-2.8, -8.5, 0.7],
+      [2.6, -10, 0.7],
+    ]) {
+      this.makeCoin(frost, this.frostCoins, x, z, h);
+    }
+    for (let i = 0; i < 2; i++) {
+      const z = i ? -4.5 : 4.5;
+      const h = i ? 0.52 : 0.18;
+      const g = this.group(0, h, z, frost);
+      this.blob(iceBlue, 0, -0.23, 0, 1.58, 0.3, 1.58, g);
+      this.mesh(this.roundedRim, this.ice, 0, -0.24, 0, 1.57, 1, 1.57, g);
+      this.blob(snow, 0.34, 0.025, 0.3, 0.55, 0.035, 0.46, g);
+      this.iceFloes.push({ g, x: 0, z, h, r: 1.52, phase: z });
+    }
+    for (const [z, h, phase] of [
+      [8.3, 0, 0],
+      [0, 0.35, 2],
+      [-8.2, 0.7, 4],
+    ]) {
+      const g = this.group(0, h + 0.54, z, frost);
+      this.blob(snow, 0, 0, 0, 0.57, 0.57, 0.57, g);
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4;
+        this.blob(
+          this.ice,
+          Math.cos(a) * 0.31,
+          Math.sin(a * 3) * 0.35,
+          Math.sin(a) * 0.31,
+          0.2,
+          0.18,
+          0.21,
+          g,
+        );
+      }
+      this.frostHazards.push({ g, z, h, phase });
+    }
+    this.frostExit = this.finishArch(frost, 0, -11.7, 0.7, iceBlue);
+
+    // Frost Boss
+    const frostBoss = this.group(0, 0.7, -9.6, frost);
+    const frostBody = this.group(0, 0, 0, frostBoss);
+    const frostArms: T.Group[] = [];
+    const frostBossMat = this.mat(0x9ad4e7, 0.07);
+    const frostBossDark = this.mat(0x629db9, 0.05);
+    this.blob(frostBossMat, 0, 1.1, 0, 1.06, 1.17, 0.85, frostBody);
+    this.blob(snow, 0, 2.08, 0, 0.94, 0.81, 0.83, frostBody);
+    for (const side of [-1, 1]) {
+      this.blob(frostBossDark, side * 0.64, 2.68, 0, 0.3, 0.39, 0.25, frostBody);
+      this.blob(this.ice, side * 0.64, 2.73, 0.15, 0.21, 0.27, 0.16, frostBody);
+      this.blob(this.white, side * 0.35, 2.17, 0.74, 0.2, 0.24, 0.12, frostBody);
+      this.blob(this.dark, side * 0.35, 2.15, 0.85, 0.085, 0.115, 0.045, frostBody);
+      this.blob(frostBossDark, side * 0.69, 1.91, 0.65, 0.16, 0.085, 0.06, frostBody);
+      this.blob(frostBossDark, side * 0.49, 0.19, 0.22, 0.45, 0.23, 0.5, frostBody);
+      const a = this.group(side * 0.88, 1.43, 0, frostBody);
+      this.blob(frostBossMat, side * 0.27, -0.24, 0, 0.45, 0.55, 0.43, a);
+      this.blob(this.ice, side * 0.45, -0.55, 0.07, 0.38, 0.35, 0.37, a);
+      frostArms.push(a);
+    }
+    this.blob(iceBlue, 0, 1.96, 0.83, 0.18, 0.14, 0.13, frostBody);
+    this.blob(this.dark, 0, 1.72, 0.73, 0.18, 0.065, 0.035, frostBody);
+    for (let i = 0; i < 5; i++) {
+      const a = (i - 2) * 0.28;
+      this.blob(
+        this.white,
+        Math.sin(a) * 0.82,
+        1.02 + Math.abs(i - 2) * 0.09,
+        0.79,
+        0.12,
+        0.11,
+        0.08,
+        frostBody,
+      );
+    }
+    const iceCrown = this.group(0, 2.76, 0, frostBody);
+    for (let i = 0; i < 5; i++) {
+      const x = (i - 2) * 0.17;
+      const spike = this.mesh(
+        this.cone,
+        iceBlue,
+        x,
+        0.15,
+        0,
+        0.15,
+        0.42 + (2 - Math.abs(i - 2)) * 0.12,
+        0.15,
+        iceCrown,
+      );
+      spike.rotation.z = -(i - 2) * 0.2;
+    }
+    const frostStars: T.Group[] = [];
+    for (let i = 0; i < 3; i++) {
+      const q = this.group(0, 3.25, 0, frostBoss);
+      this.blob(this.gleam, 0, 0, 0, 0.13, 0.13, 0.13, q);
+      q.visible = false;
+      frostStars.push(q);
+    }
+    const frostRing = this.groundRing(frostBoss, 3.0);
+    this.iceFight = {
+      g: frostBoss,
+      b: frostBody,
+      arms: frostArms,
+      stars: frostStars,
+      ring: frostRing,
+      max: 4,
+      name: 'Frost Guardian',
+      base: 0.7,
+      kind: 'ice',
+      x: 0,
+      z: -9.6,
+    };
+
+    this.chargeWarning = this.mesh(
+      new T.PlaneGeometry(1.6, 4.7),
+      new T.MeshBasicMaterial({
+        color: 0xff8753,
+        transparent: true,
+        opacity: 0.36,
+        side: T.DoubleSide,
+        depthWrite: false,
+      }),
+      0,
+      0.04,
+      0,
+    );
+    this.chargeWarning.rotation.x = -Math.PI / 2;
+    this.chargeWarning.castShadow = false;
+    this.chargeWarning.visible = false;
+
+    this.stageInfo = [
+      null,
+      {
+        name: 'Golden Sprout Meadow',
+        world: meadow,
+        coins: this.coins,
+        spawn: [0, 0, 8],
+        sky: 0xbce7ea,
+        water: 0x68bec4,
+      },
+      {
+        name: 'Mushroom Reef',
+        world: reef,
+        coins: this.reefCoins,
+        spawn: [0, 0, 12],
+        sky: 0xd7e7d9,
+        water: 0x76bcb9,
+      },
+      {
+        name: 'Terracotta Canyon',
+        world: canyon,
+        coins: this.canyonCoins,
+        spawn: [0, 0, 10],
+        sky: 0xf1d4b9,
+        water: 0xca9b81,
+      },
+      {
+        name: 'Frosted Peaks',
+        world: frost,
+        coins: this.frostCoins,
+        spawn: [0, 0, 11],
+        sky: 0xd0e3f0,
+        water: 0x86b9d0,
+      },
+    ];
+
+    this.batchStatic(
+      reef,
+      new Set([
+        ...this.ferries.map((f) => f.g),
+        ...this.reefCoins.map((c) => c.g),
+        ...this.critters.map((c) => c.g),
+        boss,
+      ]),
+    );
+    this.batchStatic(
+      canyon,
+      new Set([...this.canyonCoins.map((c) => c.g), this.canyonExit.g]),
+    );
+    this.batchStatic(
+      frost,
+      new Set([
+        ...this.frostCoins.map((c) => c.g),
+        ...this.iceFloes.map((f) => f.g),
+        ...this.frostHazards.map((h) => h.g),
+        this.frostExit.g,
+      ]),
+    );
+    canyon.visible = false;
+    frost.visible = false;
+
+    // Decorative clouds
+    const cloudMaterial = new T.MeshStandardMaterial({
+      color: 0xfff4da,
+      roughness: 0.92,
+      bumpMap: this.bump,
+      bumpScale: 0.015,
+    });
+    for (let i = 0; i < 7; i++) {
+      const a = (i * Math.PI * 2) / 7;
+      const dist = 29 + this.rand() * 16;
+      const c = this.group(
+        Math.sin(a) * dist,
+        8 + this.rand() * 5,
+        Math.cos(a) * dist,
+      );
+      c.rotation.y = a;
+      for (let j = 0; j < 5; j++) {
+        const cloud = this.blob(
+          cloudMaterial,
+          (j - 2) * 1.25,
+          Math.sin(j * 2) * 0.25,
+          0,
+          1.55,
+          this.range(0.65, 0.95),
+          1.1,
+          c,
+        );
+        cloud.castShadow = false;
+        cloud.receiveShadow = false;
+      }
+    }
+
+    this.worldSpecs = createWorldSpecs();
+    for (const spec of this.worldSpecs) {
+      this.stageInfo.push({
+        ...spec,
+        world: null,
+        coins: [],
+        spawn: [0, 0, 12],
+      });
+    }
+
+    for (let i = 1; i <= 4; i++) {
+      const info = this.stageInfo[i];
+      if (info) this.addPowerups(info);
+    }
+  }
+
+  private addPowerups(info: StageEntry): void {
+    if (info.powerups || !info.world) return;
+    info.powerups = [];
+    const floors =
+      info.floors ||
+      (info.name === 'Frosted Peaks'
+        ? this.frostFloors
+        : info.name === 'Terracotta Canyon'
+          ? this.canyonFloors
+          : null);
+    const spots: Array<[number, number, number]> = floors
+      ? floors
+          .filter(
+            (_, i) =>
+              i === 0 ||
+              i === Math.floor(floors.length / 2) ||
+              i === floors.length - 1,
+          )
+          .map((p, i) => [p.x + (i % 2 ? -0.95 : 0.95), p.h, p.z + 1.15])
+      : info.name === 'Mushroom Reef'
+        ? [
+            [2, 0, 11],
+            [-2, 0, -7],
+            [2, 0, -10],
+          ]
+        : [
+            [2, 0, 7],
+            [-2, 0, 0],
+            [2, 0, -7],
+          ];
+    const kinds: Array<PowerupItem['kind']> = ['heal', 'speed', 'shield', 'power'];
+    const idx = this.stageInfo.indexOf(info);
+    for (let i = 0; i < spots.length; i++) {
+      const [x, h, z] = spots[i];
+      const kind = kinds[(i + idx + 4) % 4];
+      const g = this.group(x, h + 0.75, z, info.world);
+      const m = this.pickupMaterials[kind];
+      this.mesh(new T.OctahedronGeometry(1, 0), m, 0, 0, 0, 0.26, 0.39, 0.26, g);
+      this.mesh(this.torus, this.cream, 0, 0, 0, 0.38, 0.38, 0.38, g).rotation.x =
+        Math.PI / 2;
+      info.powerups.push({ g, h, kind, taken: false });
+    }
+  }
+
+  private newGuardian(
+    root: T.Group,
+    spec: WorldSpec,
+    arena: PlatformFloor,
+    matMain: T.Material,
+    matAccent: T.Material,
+    matBase: T.Material,
+  ): BossFight {
+    const g = this.group(arena.x, arena.h, arena.z - 0.6, root);
+    const b = this.group(0, 0, 0, g);
+    const arms: T.Group[] = [];
+    const stars: T.Group[] = [];
+    this.blob(matMain, 0, 1.1, 0, 1.02, 1.16, 0.84, b);
+    this.blob(matBase, 0, 0.64, 0, 0.94, 0.42, 0.86, b);
+    this.blob(matMain, 0, 2.05, 0, 0.91, 0.78, 0.8, b);
+    for (const side of [-1, 1]) {
+      this.blob(matAccent, side * 0.73, 2.57, 0, 0.32, 0.4, 0.28, b);
+      this.blob(this.cream, side * 0.31, 2.12, 0.71, 0.22, 0.26, 0.14, b);
+      this.blob(this.dark, side * 0.31, 2.09, 0.84, 0.087, 0.12, 0.045, b);
+      this.blob(matBase, side * 0.47, 0.19, 0.17, 0.44, 0.24, 0.47, b);
+      const a = this.group(side * 0.92, 1.35, 0, b);
+      this.blob(matMain, side * 0.28, -0.2, 0, 0.42, 0.57, 0.4, a);
+      this.blob(matAccent, side * 0.46, -0.52, 0.05, 0.36, 0.32, 0.37, a);
+      arms.push(a);
+    }
+    this.blob(matAccent, 0, 1.83, 0.78, 0.17, 0.13, 0.13, b);
+    this.blob(this.dark, 0, 1.6, 0.7, 0.17, 0.055, 0.04, b);
+    for (let i = 0; i < 5; i++) {
+      const x = (i - 2) * 0.24;
+      const c = this.mesh(this.cone, matAccent, x, 2.78, 0, 0.16, 0.48, 0.17, b);
+      c.rotation.z = -(i - 2) * 0.18;
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = this.group(0, 3.25, 0, g);
+      this.blob(this.gleam, 0, 0, 0, 0.14, 0.14, 0.14, a);
+      a.visible = false;
+      stars.push(a);
+    }
+    const r = this.groundRing(g, 3.05);
+    return {
+      g,
+      b,
+      arms,
+      stars,
+      ring: r,
+      max: spec.boss![1],
+      name: spec.boss![0],
+      base: arena.h,
+      kind: spec.theme === 'crystal' ? 'ice' : 'spore',
+      x: arena.x,
+      z: arena.z - 0.6,
+      arena,
+    };
+  }
+
+  private decorateNew(
+    root: T.Group,
+    p: PlatformFloor,
+    style: WorldSpec['theme'],
+    accent: T.Material,
+    top: T.Material,
+    base: T.Material,
+  ): void {
+    const x = p.x + p.r * 0.64;
+    const z = p.z + 0.12;
+    const h = p.h;
+    const g = this.group(x, h, z, root);
+    if (style === 'forest') {
+      this.blob(this.bark, 0, 0.78, 0, 0.25, 0.86, 0.27, g);
+      for (let i = 0; i < 5; i++) {
+        const a = i * 2.4;
+        this.blob(
+          i % 2 ? this.leaf : this.leaf2,
+          Math.cos(a) * 0.45,
+          1.7 + Math.sin(a) * 0.22,
+          Math.sin(a) * 0.43,
+          0.77,
+          0.79,
+          0.75,
+          g,
+        );
+      }
+      for (let i = 0; i < 4; i++) {
+        this.blob(
+          this.red,
+          0.35 * Math.cos(i * 1.6),
+          1.8,
+          0.6 * Math.sin(i * 1.6),
+          0.13,
+          0.14,
+          0.12,
+          g,
+        );
+      }
+    } else if (style === 'lava') {
+      for (let i = 0; i < 3; i++) {
+        const a = this.mesh(
+          this.cone,
+          i === 1 ? accent : base,
+          (i - 1) * 0.32,
+          0.5 + i * 0.12,
+          0,
+          0.32,
+          1 + i * 0.5,
+          0.32,
+          g,
+        );
+        a.rotation.z = (i - 1) * 0.14;
+      }
+      this.blob(this.orange, 0, 0.1, 0, 0.65, 0.1, 0.6, g);
+    } else if (style === 'candy') {
+      this.blob(this.cream, 0, 0.75, 0, 0.12, 0.85, 0.12, g);
+      this.blob(accent, 0, 1.63, 0, 0.7, 0.7, 0.25, g);
+      for (let i = 0; i < 7; i++) {
+        const a = (i * Math.PI * 2) / 7;
+        this.blob(
+          this.cream,
+          Math.sin(a) * 0.38,
+          1.63 + Math.cos(a) * 0.38,
+          0.23,
+          0.19,
+          0.12,
+          0.04,
+          g,
+        ).rotation.z = -a;
+      }
+    } else if (style === 'crystal') {
+      for (let i = 0; i < 4; i++) {
+        const a = i * 1.8;
+        const m = this.mesh(
+          new T.OctahedronGeometry(1, 0),
+          accent,
+          Math.sin(a) * 0.4,
+          0.74 + (i % 2) * 0.18,
+          Math.cos(a) * 0.3,
+          0.32,
+          0.85,
+          0.31,
+          g,
+        );
+        m.rotation.z = Math.sin(a) * 0.27;
+      }
+    } else if (style === 'sky') {
+      this.blob(this.cream, 0, 0.45, 0, 0.85, 0.46, 0.6, g);
+      this.blob(this.white, -0.45, 0.63, 0, 0.49, 0.4, 0.49, g);
+      this.blob(this.white, 0.45, 0.63, 0, 0.49, 0.4, 0.49, g);
+      this.blob(this.sand, 0, 0.83, 0.05, 0.46, 0.11, 0.44, g);
+    } else {
+      this.mesh(this.roundedRim, base, 0, 0.7, 0, 0.52, 3.4, 0.52, g);
+      this.disk(top, 0, 1.58, 0, 0.65, 0.25, g);
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        this.blob(
+          accent,
+          Math.sin(a) * 0.43,
+          1.84,
+          Math.cos(a) * 0.43,
+          0.17,
+          0.24,
+          0.18,
+          g,
+        );
+      }
+    }
+  }
+
+  private buildWorld(k: number): void {
+    const spec = this.worldSpecs[k];
+    const root = this.group(0, 0, 0);
+    const floors: PlatformFloor[] = [];
+    const cc: CoinItem[] = [];
+    const moving: MovingPlatform[] = [];
+    const hazards: WorldHazard[] = [];
+    const enemies: WorldEnemy[] = [];
+    const top = this.mat(spec.top, 0.055);
+    const base = this.mat(spec.base, 0.065);
+    const accent = this.mat(spec.accent, 0.035);
+
+    for (let i = 0; i < spec.path.length; i++) {
+      const [x, z, r, h] = spec.path[i];
+      this.roundMesa(root, floors, x, z, r, h, top, base);
+      const p = floors[floors.length - 1];
+      this.makeCoin(root, cc, x, z, h);
+      if (i === 0 || i === spec.path.length - 1) {
+        this.makeCoin(root, cc, x - 1.45, z + 0.6, h);
+        this.makeCoin(root, cc, x + 1.45, z - 0.6, h);
+      }
+      if (i > 0 && i < spec.path.length - 1 && k % 2 === 0) {
+        this.makeCoin(root, cc, x - 0.65, z + 0.95, h);
+      }
+      this.decorateNew(root, p, spec.theme, accent, top, base);
+      for (let j = 0; j < 7; j++) {
+        const a = j * 2.4;
+        this.blob(
+          j % 2 ? accent : base,
+          x + Math.cos(a) * r * 0.8,
+          h + 0.03,
+          z + Math.sin(a) * r * 0.8,
+          0.16,
+          0.085,
+          0.15,
+          root,
+        );
+      }
+      if (i > 0 && i < spec.path.length - 1) {
+        const g = this.group(x, h + 0.48, z, root);
+        if (spec.hazard === 'sweep') {
+          this.blob(base, 0, 0, 0, 0.22, 0.38, 0.22, g);
+          this.blob(accent, 0, 0.05, 0, 1.22, 0.15, 0.2, g);
+        } else {
+          this.blob(accent, 0, 0, 0, 0.48, 0.48, 0.48, g);
+        }
+        for (let j = 0; j < 5; j++) {
+          const a = j * 1.256;
+          this.blob(
+            base,
+            Math.sin(a) * 0.4,
+            Math.cos(a) * 0.4,
+            0.18,
+            0.12,
+            0.13,
+            0.09,
+            g,
+          );
+        }
+        hazards.push({
+          g,
+          x,
+          z,
+          h,
+          amp: Math.min(1.3, r - 0.65),
+          phase: i * 2,
+          kind: spec.hazard || 'roll',
+          cool: 1.5,
+        });
+      }
+      if ((i === 1 || i === spec.path.length - 2) && spec.theme !== 'sky') {
+        const g = this.group(x - 0.7, h, z + 0.5, root);
+        const b = this.group(0, 0, 0, g);
+        this.blob(accent, 0, 0.43, 0, 0.48, 0.47, 0.46, b);
+        for (const j of [-1, 1]) {
+          this.blob(this.cream, j * 0.16, 0.49, 0.37, 0.105, 0.14, 0.075, b);
+          this.blob(this.dark, j * 0.16, 0.48, 0.44, 0.05, 0.07, 0.03, b);
+        }
+        this.blob(base, 0, 0.32, 0.43, 0.08, 0.035, 0.025, b);
+        enemies.push({
+          g,
+          b,
+          x: x - 0.7,
+          z: z + 0.5,
+          h,
+          hp: 2,
+          t: 0,
+          cool: 0,
+          alive: true,
+        });
+      }
+    }
+
+    for (const [x, z, h, r] of spec.ferries || []) {
+      const g = this.group(x, h, z, root);
+      this.mesh(this.roundedRim, base, 0, -0.19, 0, r, 1.7, r, g);
+      this.mesh(this.roundedRim, accent, 0, -0.19, 0, r * 0.96, 0.8, r * 0.96, g);
+      moving.push({
+        g,
+        x,
+        z,
+        h,
+        r,
+        baseX: x,
+        baseZ: z,
+        phase: moving.length * 2.2,
+      });
+    }
+    const arena = floors[floors.length - 1];
+    const exit = this.finishArch(root, arena.x, arena.z - arena.r * 0.57, arena.h, base);
+    const fight = spec.boss
+      ? this.newGuardian(root, spec, arena, top, accent, base)
+      : null;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const rad = 16 + this.rand() * 4;
+      this.blob(
+        base,
+        Math.cos(a) * rad,
+        -0.45,
+        Math.sin(a) * rad,
+        this.range(0.65, 1.4),
+        this.range(0.7, 2.4),
+        this.range(0.8, 1.5),
+        root,
+      );
+    }
+    this.batchStatic(
+      root,
+      new Set([
+        ...cc.map((c) => c.g),
+        ...moving.map((f) => f.g),
+        ...hazards.map((h) => h.g),
+        ...enemies.map((e) => e.g),
+        exit.g,
+        ...(fight ? [fight.g] : []),
+      ]),
+    );
+    root.visible = false;
+    const entry: StageEntry = {
+      ...spec,
+      world: root,
+      coins: cc,
+      floors,
+      moving,
+      hazards,
+      enemies,
+      exit,
+      fight,
+      spawn: [floors[0].x, 0, floors[0].z + 1.5],
+    };
+    this.stageInfo[k + 5] = entry;
+    this.addPowerups(entry);
+  }
+
+  private sound(freq = 620): void {
+    if (this.muted) return;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext })
+          .webkitAudioContext;
+      this.ac ||= new AudioCtx();
+      if (this.ac.state === 'suspended') this.ac.resume();
+      const o = this.ac.createOscillator();
+      const g = this.ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq, this.ac.currentTime);
+      o.frequency.exponentialRampToValueAtTime(
+        freq * 1.6,
+        this.ac.currentTime + 0.09,
+      );
+      g.gain.setValueAtTime(0.06, this.ac.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, this.ac.currentTime + 0.18);
+      o.connect(g);
+      g.connect(this.ac.destination);
+      o.start();
+      o.stop(this.ac.currentTime + 0.19);
+    } catch {
+      // Ignore audio errors
+    }
+  }
+
+  private toast(msg: string): void {
+    this.toastMessage = msg;
+    this.toastVisible = true;
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.toastVisible = false;
+      this.emitHud(true);
+    }, 1800);
+    this.emitHud(true);
+  }
+
+  private burst(pos: T.Vector3): void {
+    for (let i = 0; i < 13; i++) {
+      const m = this.blob(
+        i % 2 ? this.gleam : this.orange,
+        pos.x,
+        pos.y,
+        pos.z,
+        0.07,
+        0.07,
+        0.07,
+      );
+      m.castShadow = false;
+      this.particles.push({
+        m,
+        v: new T.Vector3(this.range(-2, 2), this.range(2, 5), this.range(-2, 2)),
+        life: this.range(0.35, 0.75),
+      });
+    }
+  }
+
+  private spawnOrb(
+    x: number,
+    y: number,
+    z: number,
+    angle: number,
+    speed: number,
+    kind: 'spore' | 'ice',
+  ): void {
+    const m = this.blob(kind === 'ice' ? this.ice : this.orange, x, y, z, 0.22, 0.22, 0.22);
+    m.castShadow = false;
+    this.projectiles.push({
+      m,
+      vx: Math.sin(angle) * speed,
+      vz: Math.cos(angle) * speed,
+      life: 2.2,
+      kind,
+    });
+  }
+
+  private clearOrbs(): void {
+    for (const p of this.projectiles) this.scene.remove(p.m);
+    this.projectiles.length = 0;
+    this.chargeWarning.visible = false;
+  }
+
+  private tickOrbs(dt: number): void {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.life -= dt;
+      p.m.position.x += p.vx * dt;
+      p.m.position.z += p.vz * dt;
+      p.m.rotation.x += dt * 7;
+      if (
+        Math.hypot(
+          p.m.position.x - this.player.position.x,
+          p.m.position.z - this.player.position.z,
+        ) < 0.72 &&
+        Math.abs(p.m.position.y - this.player.position.y - 0.75) < 0.85
+      ) {
+        this.hurt();
+        p.life = 0;
+      }
+      if (p.life <= 0) {
+        this.scene.remove(p.m);
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  private currentStage(): StageEntry {
+    return this.stageInfo[this.stage]!;
+  }
+
+  private currentScore(): number {
+    return this.stage === 1
+      ? this.score
+      : this.stage === 2
+        ? this.reefScore
+        : this.extraScore;
+  }
+
+  private stageExit(): ExitArch {
+    return this.stage === 3
+      ? this.canyonExit
+      : this.stage === 4
+        ? this.frostExit
+        : this.currentStage().exit!;
+  }
+
+  private hasBoss(): boolean {
+    return this.stage === 2 || this.stage === 4 || !!this.currentStage().fight;
+  }
+
+  private canFight(): boolean {
+    return this.stage === 2 || this.stage === 4 || this.stage >= 5;
+  }
+
+  private floorList(): PlatformFloor[] {
+    return this.stage === 3
+      ? this.canyonFloors
+      : this.stage === 4
+        ? this.frostFloors
+        : this.currentStage().floors || [];
+  }
+
+  private activeBoss(): BossFight {
+    return this.stage === 2
+      ? this.mushroomFight
+      : this.stage === 4
+        ? this.iceFight
+        : this.currentStage().fight!;
+  }
+
+  private weapon() {
+    return WEAPON_INFO[this.wardrobe.weapon] || WEAPON_INFO.sword;
+  }
+
+  private attackRange(): number {
+    return this.weapon().range + (this.powerTime > 0 ? 0.45 : 0);
+  }
+
+  private attackDamage(): number {
+    return this.weapon().damage + (this.powerTime > 0 ? 1 : 0);
+  }
+
+  private hasPack(id: StoreProductId): boolean {
+    return !!this.storeState.items?.[id]?.owned;
+  }
+
+  private allowedOption(
+    key: 'coat' | 'hat' | 'weapon',
+    val: string,
+  ): boolean {
+    if (key === 'coat') {
+      const opt = COAT_OPTIONS.find((o) => o.value === val);
+      return !opt?.pack || this.hasPack(opt.pack);
+    }
+    if (key === 'hat') {
+      const opt = HAT_OPTIONS.find((o) => o.value === val);
+      return !opt?.pack || this.hasPack(opt.pack);
+    }
+    const opt = WEAPON_OPTIONS.find((o) => o.value === val);
+    return !opt?.pack || this.hasPack(opt.pack);
+  }
+
+  private enforceWardrobe(): void {
+    if (!this.allowedOption('coat', this.wardrobe.coat)) {
+      this.wardrobe.coat = 'teal';
+    }
+    if (!this.allowedOption('hat', this.wardrobe.hat)) {
+      this.wardrobe.hat = 'gold';
+    }
+    if (!this.allowedOption('weapon', this.wardrobe.weapon)) {
+      this.wardrobe.weapon = 'sword';
+    }
+  }
+
+  private applyWardrobe(): void {
+    if (this.storeSynced) this.enforceWardrobe();
+    this.teal.color.setHex(COAT_COLORS[this.wardrobe.coat] || COAT_COLORS.teal);
+    this.hatMat.color.setHex(HAT_COLORS[this.wardrobe.hat] || HAT_COLORS.gold);
+    for (const name in this.equipMeshes) {
+      this.equipMeshes[name].visible = name === this.wardrobe.weapon;
+    }
+    this.scarf.visible = this.wardrobe.accessory === 'scarf';
+    this.goggles.visible = this.wardrobe.accessory === 'goggles';
+    const q = this.compatibilityMode ? 'low' : this.wardrobe.graphics;
+    this.renderer.setPixelRatio(
+      q === 'low'
+        ? Math.min(window.devicePixelRatio, 0.85)
+        : q === 'high'
+          ? Math.min(window.devicePixelRatio, 1.5)
+          : Math.min(window.devicePixelRatio, 1.05),
+    );
+    this.renderer.shadowMap.enabled = q !== 'low';
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    try {
+      localStorage.setItem('claytopia.wardrobe', JSON.stringify(this.wardrobe));
+    } catch {
+      // Ignore storage error
+    }
+    this.emitHud(true);
+  }
+
+  private storyFor(n: number): string {
+    return n <= 10 ? STORY_FIRST[n - 1] : this.stageInfo[n]?.lore || '';
+  }
+
+  private firstUncleared(): number {
+    for (let n = 1; n <= 25; n++) {
+      if (!this.completed.has(n)) return n;
+    }
+    return 1;
+  }
+
+  private resetFight(): void {
+    const b = this.activeBoss();
+    this.bossHP = b.max;
+    this.bossAwake = false;
+    this.bossStunned = false;
+    this.bossDefeated = false;
+    this.bossPhaseText = 'Approaching';
+    this.battleState = {
+      phase: 'approach',
+      elapsed: 0,
+      round: 0,
+      mode: 0,
+      heading: 0,
+      hit: false,
+    };
+    b.g.visible = true;
+    b.g.position.set(b.x, b.base, b.z);
+    b.b.scale.set(1, 1, 1);
+    b.ring.visible = false;
+    for (const s of b.stars) s.visible = false;
+    this.clearOrbs();
+  }
+
+  private safeBossMove(b: BossFight, dx: number, dz: number): void {
+    const x = b.g.position.x + dx;
+    const z = b.g.position.z + dz;
+    if (this.stage === 2) {
+      if ((x / 8.1) ** 2 + ((z + 9) / 4.45) ** 2 < 1) {
+        b.g.position.x = x;
+        b.g.position.z = z;
+      }
+    } else if (this.stage === 4) {
+      if ((x / 4.65) ** 2 + ((z + 9) / 3.35) ** 2 < 1) {
+        b.g.position.x = x;
+        b.g.position.z = z;
+      }
+    } else if (
+      b.arena &&
+      Math.hypot(x - b.arena.x, z - b.arena.z) < b.arena.r - 0.75
+    ) {
+      b.g.position.x = x;
+      b.g.position.z = z;
+    }
+  }
+
+  private moveFerries(t: number): void {
+    for (let i = 0; i < this.ferries.length; i++) {
+      const f = this.ferries[i];
+      const ox = f.x;
+      const oz = f.z;
+      f.x = (i ? 3.2 : 0) + Math.sin(t * 0.61 + f.phase) * 0.52;
+      f.z = Math.cos(t * 0.85 + f.phase) * 3.15;
+      f.g.position.set(f.x, 0, f.z);
+      if (
+        this.stage === 2 &&
+        this.grounded &&
+        Math.abs(this.player.position.y - f.h) < 0.12 &&
+        Math.hypot(this.player.position.x - ox, this.player.position.z - oz) <
+          f.r - 0.04
+      ) {
+        this.player.position.x += f.x - ox;
+        this.player.position.z += f.z - oz;
+      }
+    }
+  }
+
+  private moveIce(t: number): void {
+    for (const f of this.iceFloes) {
+      const ox = f.x;
+      f.x = Math.sin(t * 0.85 + (f.baseZ ?? f.z)) * 1.9;
+      f.g.position.x = f.x;
+      if (
+        this.grounded &&
+        Math.abs(this.player.position.y - f.h) < 0.12 &&
+        Math.hypot(this.player.position.x - ox, this.player.position.z - f.z) <
+          f.r - 0.04
+      ) {
+        this.player.position.x += f.x - ox;
+      }
+    }
+  }
+
+  private moveNewPlatforms(t: number): void {
+    for (const f of this.currentStage().moving || []) {
+      const ox = f.x;
+      const oz = f.z;
+      f.x = (f.baseX ?? f.x) + Math.sin(t * 0.92 + f.phase) * 1.15;
+      f.z = (f.baseZ ?? f.z) + Math.cos(t * 0.62 + f.phase) * 0.65;
+      f.g.position.x = f.x;
+      f.g.position.z = f.z;
+      if (
+        this.grounded &&
+        Math.abs(this.player.position.y - f.h) < 0.12 &&
+        Math.hypot(this.player.position.x - ox, this.player.position.z - oz) <
+          f.r - 0.04
+      ) {
+        this.player.position.x += f.x - ox;
+        this.player.position.z += f.z - oz;
+      }
+    }
+  }
+
+  private heightAt(x: number, z: number): number {
+    if (this.stage >= 5) {
+      let h = -5;
+      const info = this.currentStage();
+      for (const p of info.floors || []) {
+        if (((x - p.x) / (p.r - 0.07)) ** 2 + ((z - p.z) / (p.rz - 0.07)) ** 2 < 1) {
+          h = Math.max(h, p.h);
+        }
+      }
+      for (const f of info.moving || []) {
+        if (Math.hypot(x - f.x, z - f.z) < f.r - 0.04) h = Math.max(h, f.h);
+      }
+      return h;
+    }
+    if (this.stage === 3 || this.stage === 4) {
+      let h = -5;
+      const list = this.stage === 3 ? this.canyonFloors : this.frostFloors;
+      for (const p of list) {
+        if (((x - p.x) / (p.r - 0.07)) ** 2 + ((z - p.z) / (p.rz - 0.07)) ** 2 < 1) {
+          h = Math.max(h, p.h);
+        }
+      }
+      if (this.stage === 4) {
+        for (const f of this.iceFloes) {
+          if (Math.hypot(x - f.x, z - f.z) < f.r - 0.04) h = Math.max(h, f.h);
+        }
+      }
+      return h;
+    }
+    if (this.stage === 2) {
+      let h =
+        (x / 9.04) ** 2 + ((Math.abs(z) - 9) / 5.2) ** 2 < 1 ? 0 : -5;
+      for (const f of this.ferries) {
+        if (Math.hypot(x - f.x, z - f.z) < f.r - 0.04) h = Math.max(h, f.h);
+      }
+      return h;
+    }
+    let h = -5;
+    if ((x / 12.35) ** 2 + (z / 12.05) ** 2 < 1) h = 0;
+    for (const p of this.platforms) {
+      if (Math.hypot(x - p.x, z - p.z) < p.r - 0.07) h = Math.max(h, p.h);
+    }
+    return h;
+  }
+
+  private respawn(): void {
+    if (this.stage === 2 && this.checkpoint) {
+      this.player.position.set(0, 0, -6.2);
+    } else if (this.stage === 3 && this.checkpoint) {
+      const p = this.canyonFloors[this.checkpoint];
+      this.player.position.set(p.x, p.h, p.z);
+    } else if (this.stage >= 4 && this.checkpoint) {
+      const p = this.floorList()[this.checkpoint];
+      if (p) this.player.position.set(p.x, p.h, p.z);
+      else this.player.position.set(...this.currentStage().spawn);
+    } else {
+      this.player.position.set(...this.currentStage().spawn);
+    }
+    this.velX = this.velZ = 0;
+    this.vy = 0;
+    this.grounded = true;
+    this.orbitSnap = true;
+    this.toast('Splash! Back to safety.');
+    this.sound(180);
+  }
+
+  private hurt(): void {
+    if (
+      this.immunity > 0 ||
+      this.won ||
+      this.dodgeTime > 0 ||
+      this.shieldTime > 0
+    ) {
+      return;
+    }
+    this.health--;
+    this.cameraShake = 0.18;
+    this.immunity = 1.8;
+    this.sound(160);
+    if (this.health <= 0) {
+      this.health = 3;
+      this.respawn();
+      this.toast('Try again! Your hearts are restored.');
+    } else {
+      this.toast(`Ouch! ${this.health} hearts left`);
+    }
+    this.emitHud(true);
+  }
+
+  private frostCombat(): void {
+    for (const s of this.frostHazards) {
+      s.g.position.x =
+        Math.sin(this.time * 1.45 + s.phase) * (s.h === 0.35 ? 2.75 : 3.75);
+      s.g.rotation.z = -this.time * 3.1;
+      if (
+        Math.hypot(
+          this.player.position.x - s.g.position.x,
+          this.player.position.z - s.z,
+        ) < 0.86 &&
+        this.player.position.y < s.h + 0.88
+      ) {
+        this.hurt();
+      }
+    }
+  }
+
+  private reefCombat(dt: number, attacking: boolean): void {
+    if (this.player.position.z < -5.2 && this.grounded && !this.checkpoint) {
+      this.checkpoint = 1;
+      this.emitHud(true);
+      this.toast('Checkpoint! The Mushroom King awaits.');
+    }
+    for (const e of this.critters) {
+      if (!e.alive) continue;
+      e.hp ??= 2;
+      e.state ??= 'patrol';
+      e.timer ??= 0;
+      e.angle ??= 0;
+      e.timer += dt;
+      const dx = this.player.position.x - e.g.position.x;
+      const dz = this.player.position.z - e.g.position.z;
+      const d = Math.hypot(dx, dz);
+      const sameShore =
+        this.player.position.z * e.z > 0 && Math.abs(this.player.position.z) > 3.9;
+      if (e.state === 'patrol') {
+        const a = this.time * 1.1 + e.phase;
+        const tx = e.x + Math.sin(a) * 0.9;
+        const tz = e.z + Math.cos(a) * 0.5;
+        e.g.position.x += (tx - e.g.position.x) * dt * 2.5;
+        e.g.position.z += (tz - e.g.position.z) * dt * 2.5;
+        if (sameShore && d < 4.5) {
+          e.state = 'chase';
+          e.timer = 0;
+        }
+      } else if (e.state === 'chase') {
+        if (!sameShore || d > 6.5) {
+          e.state = 'patrol';
+          e.timer = 0;
+        } else if (d < 2.0) {
+          e.state = 'windup';
+          e.timer = 0;
+          e.angle = Math.atan2(dx, dz);
+        } else {
+          const nx = e.g.position.x + (dx / d) * dt * 2.4;
+          const nz = e.g.position.z + (dz / d) * dt * 2.4;
+          if (this.heightAt(nx, nz) === 0) {
+            e.g.position.x = nx;
+            e.g.position.z = nz;
+          }
+        }
+      } else if (e.state === 'windup' && e.timer > 0.65) {
+        e.state = 'lunge';
+        e.timer = 0;
+      } else if (e.state === 'lunge') {
+        const nx = e.g.position.x + Math.sin(e.angle) * dt * 5.8;
+        const nz = e.g.position.z + Math.cos(e.angle) * dt * 5.8;
+        if (this.heightAt(nx, nz) === 0) {
+          e.g.position.x = nx;
+          e.g.position.z = nz;
+        }
+        if (d < 0.85 && this.player.position.y < 0.8) this.hurt();
+        if (e.timer > 0.4) {
+          e.state = 'recover';
+          e.timer = 0;
+        }
+      } else if (e.state === 'recover' && e.timer > 0.65) {
+        e.state = 'patrol';
+        e.timer = 0;
+      }
+      e.g.rotation.y = e.state === 'lunge' ? e.angle : Math.atan2(dx, dz);
+      e.g.position.y = Math.abs(Math.sin(this.time * 5 + e.phase)) * 0.08;
+      e.b.scale.y =
+        e.state === 'windup'
+          ? 0.72 + Math.sin(this.time * 20) * 0.08
+          : 1 + Math.sin(this.time * 8 + e.phase) * 0.1;
+      const stomp =
+        d < 0.85 &&
+        !this.grounded &&
+        this.vy < 0 &&
+        this.player.position.y > 0.55 &&
+        this.player.position.y < 1.2;
+      if (
+        e.state !== 'recover' &&
+        ((attacking && d < this.attackRange() && this.player.position.y < 1.7) ||
+          stomp)
+      ) {
+        e.hp = Math.max(0, e.hp - this.attackDamage());
+        e.state = 'recover';
+        e.timer = 0;
+        this.burst(e.g.position.clone().add(new T.Vector3(0, 0.5, 0)));
+        this.sound(750);
+        if (!this.grounded) this.vy = 5;
+        if (e.hp <= 0) {
+          e.alive = false;
+          e.g.visible = false;
+          this.toast('Critter defeated!');
+        } else {
+          this.toast('One more hit!');
+        }
+      } else if (
+        attacking &&
+        d < this.attackRange() &&
+        e.state === 'recover' &&
+        e.timer > 0.18
+      ) {
+        e.hp = Math.max(0, e.hp - this.attackDamage());
+        if (e.hp <= 0) {
+          e.alive = false;
+          e.g.visible = false;
+          this.burst(e.g.position);
+          this.sound(750);
+        }
+      }
+    }
+    this.bossBattle(dt, attacking);
+  }
+
+  private newWorldTick(dt: number, attacking: boolean): void {
+    const info = this.currentStage();
+    for (const s of info.hazards || []) {
+      if (s.kind === 'sweep') {
+        s.g.rotation.y = this.time * 1.8 + s.phase;
+        const dx = this.player.position.x - s.x;
+        const dz = this.player.position.z - s.z;
+        const ang = s.g.rotation.y;
+        const localX = dx * Math.cos(ang) - dz * Math.sin(ang);
+        const localZ = dx * Math.sin(ang) + dz * Math.cos(ang);
+        if (
+          Math.abs(localX) < 1.25 &&
+          Math.abs(localZ) < 0.42 &&
+          Math.abs(this.player.position.y - s.h) < 0.62
+        ) {
+          this.hurt();
+        }
+      } else if (s.kind === 'spitter') {
+        s.cool -= dt;
+        s.g.rotation.y = this.time * 1.4;
+        if (
+          s.cool <= 0 &&
+          Math.hypot(this.player.position.x - s.x, this.player.position.z - s.z) <
+            5 &&
+          Math.abs(this.player.position.y - s.h) < 1.2
+        ) {
+          s.cool = 2.75;
+          this.spawnOrb(
+            s.x,
+            s.h + 0.65,
+            s.z,
+            Math.atan2(this.player.position.x - s.x, this.player.position.z - s.z),
+            4.4,
+            'spore',
+          );
+        }
+      } else {
+        s.g.position.x = s.x + Math.sin(this.time * 1.6 + s.phase) * s.amp;
+        s.g.rotation.z = this.time * 3.5;
+        if (
+          Math.hypot(
+            this.player.position.x - s.g.position.x,
+            this.player.position.z - s.g.position.z,
+          ) < 0.75 &&
+          Math.abs(this.player.position.y - s.h) < 0.75
+        ) {
+          this.hurt();
+        }
+      }
+    }
+    for (const e of info.enemies || []) {
+      if (!e.alive) continue;
+      e.cool = Math.max(0, e.cool - dt);
+      const dx = this.player.position.x - e.g.position.x;
+      const dz = this.player.position.z - e.g.position.z;
+      const d = Math.hypot(dx, dz);
+      const eligible = Math.abs(this.player.position.y - e.h) < 1.0;
+      if (eligible && d < 3.8 && d > 1.35) {
+        const x = e.g.position.x + (dx / d) * dt * 1.7;
+        const z = e.g.position.z + (dz / d) * dt * 1.7;
+        if (Math.abs(this.heightAt(x, z) - e.h) < 0.05) {
+          e.g.position.x = x;
+          e.g.position.z = z;
+        }
+      }
+      e.g.rotation.y = Math.atan2(dx, dz);
+      e.b.scale.y = 1 + Math.sin(this.time * 9) * 0.09;
+      if (eligible && attacking && d < this.attackRange() && e.cool === 0) {
+        e.hp = Math.max(0, e.hp - this.attackDamage());
+        e.cool = 0.35;
+        this.burst(e.g.position.clone().add(new T.Vector3(0, 0.5, 0)));
+        this.sound(700);
+        if (!e.hp) {
+          e.alive = false;
+          e.g.visible = false;
+          this.toast('Guard defeated!');
+        }
+      } else if (eligible && d < 0.83 && e.cool === 0) {
+        this.hurt();
+        e.cool = 0.7;
+      }
+    }
+    if (info.fight) this.bossBattle(dt, attacking);
+  }
+
+  private bossBattle(dt: number, attacking: boolean): void {
+    const b = this.activeBoss();
+    const a = this.battleState;
+    const g = b.g;
+    if (this.bossDefeated) return;
+    if (!this.bossAwake) {
+      const trigger =
+        (this.stage === 2 && this.player.position.z < -5.3) ||
+        (this.stage === 4 && this.player.position.z < -5.7 && this.grounded) ||
+        (this.stage >= 5 &&
+          this.grounded &&
+          Math.abs(this.player.position.y - b.base) < 0.15 &&
+          !!b.arena &&
+          Math.hypot(
+            this.player.position.x - b.arena.x,
+            this.player.position.z - b.arena.z,
+          ) <
+            b.arena.r - 0.2);
+      if (trigger) {
+        this.bossAwake = true;
+        this.bossPhaseText = 'Approaching';
+        this.emitHud(true);
+        this.toast(`${b.name} awakens!`);
+      } else {
+        return;
+      }
+    }
+
+    const dx = this.player.position.x - g.position.x;
+    const dz = this.player.position.z - g.position.z;
+    const d = Math.hypot(dx, dz);
+    const near = this.player.position.z < -4.8;
+    a.elapsed += dt;
+    const enraged = this.bossHP <= Math.floor(b.max / 2);
+    const wind = enraged ? 0.75 : 1.05;
+
+    if (a.phase === 'approach') {
+      if (d > 0.01 && near) {
+        g.rotation.y = Math.atan2(dx, dz);
+        if (d > 1.9) {
+          this.safeBossMove(
+            b,
+            (dx / d) * dt * (enraged ? 2.25 : 1.45),
+            (dz / d) * dt * (enraged ? 2.25 : 1.45),
+          );
+        }
+      }
+      if (a.elapsed > (enraged ? 1.2 : 1.8)) {
+        a.phase = 'windup';
+        a.elapsed = 0;
+        a.mode = a.round % 3;
+        a.heading = Math.atan2(dx, dz);
+        a.hit = false;
+        this.bossPhaseText =
+          a.mode === 0
+            ? 'Jump! Ground slam'
+            : a.mode === 1
+              ? 'Dodge sideways! Charge'
+              : 'Incoming projectiles!';
+        this.emitHud(true);
+      }
+    } else if (a.phase === 'windup') {
+      g.rotation.y = a.heading;
+      b.ring.visible = a.mode === 0;
+      b.ring.scale.setScalar(enraged ? 1.18 : 1);
+      if (a.mode === 1) {
+        this.chargeWarning.visible = true;
+        this.chargeWarning.position.set(
+          g.position.x + Math.sin(a.heading) * 2.35,
+          b.base + 0.05,
+          g.position.z + Math.cos(a.heading) * 2.35,
+        );
+        this.chargeWarning.rotation.set(-Math.PI / 2, 0, -a.heading);
+      }
+      b.b.scale.y = 1.1 + Math.sin(a.elapsed * 29) * 0.055;
+      if (a.elapsed >= wind) {
+        a.phase = 'attack';
+        a.elapsed = 0;
+        b.ring.visible = false;
+        this.chargeWarning.visible = false;
+        this.sound(120);
+        if (a.mode === 0) {
+          this.burst(g.position.clone().add(new T.Vector3(0, 0.15, 0)));
+          if (d < (enraged ? 3.25 : 2.8) && this.player.position.y < b.base + 0.75) {
+            this.hurt();
+          }
+        }
+        if (a.mode === 2) {
+          const count = enraged ? 7 : 5;
+          for (let i = 0; i < count; i++) {
+            this.spawnOrb(
+              g.position.x,
+              b.base + 0.8,
+              g.position.z,
+              a.heading + (i - (count - 1) / 2) * 0.24,
+              enraged ? 6.9 : 5.8,
+              b.kind,
+            );
+          }
+        }
+      }
+    } else if (a.phase === 'attack') {
+      if (a.mode === 1) {
+        this.safeBossMove(
+          b,
+          Math.sin(a.heading) * dt * (enraged ? 8 : 6.4),
+          Math.cos(a.heading) * dt * (enraged ? 8 : 6.4),
+        );
+        const dd = Math.hypot(
+          g.position.x - this.player.position.x,
+          g.position.z - this.player.position.z,
+        );
+        if (!a.hit && dd < 1.55 && this.player.position.y < b.base + 1.25) {
+          a.hit = true;
+          this.hurt();
+        }
+      }
+      if (a.elapsed > (a.mode === 1 ? 0.65 : 0.32)) {
+        a.phase = 'stunned';
+        a.elapsed = 0;
+        this.bossStunned = true;
+        this.bossPhaseText = 'STUNNED — attack now!';
+        this.emitHud(true);
+      }
+    } else {
+      if (
+        this.bossStunned &&
+        ((attacking &&
+          d < Math.max(2.35, this.attackRange()) &&
+          Math.abs(this.player.position.y - b.base) < 1.8) ||
+          (d < 1.1 &&
+            !this.grounded &&
+            this.vy < 0 &&
+            this.player.position.y > b.base + 1.1 &&
+            this.player.position.y < b.base + 1.6))
+      ) {
+        this.bossHP = Math.max(0, this.bossHP - (this.powerTime > 0 ? 2 : 1));
+        this.bossStunned = false;
+        this.burst(g.position.clone().add(new T.Vector3(0, 1.45, 0)));
+        this.sound(810);
+        this.emitHud(true);
+        if (this.bossHP === 0) {
+          this.bossDefeated = true;
+          g.visible = false;
+          this.clearOrbs();
+          this.bossPhaseText = 'Defeated';
+          this.emitHud(true);
+          if (this.stage === 2) {
+            this.win();
+          } else {
+            if (this.extraScore === this.currentStage().coins.length) {
+              this.stageExit().ring.visible = true;
+            }
+            this.toast(`${b.name} defeated! Reach the gate.`);
+          }
+          return;
+        }
+        this.toast(`Great strike! ${this.bossHP} hits left`);
+        a.elapsed = 3;
+        if (!this.grounded) this.vy = 5;
+      }
+      if (a.elapsed > (enraged ? 1.55 : 2.05)) {
+        a.phase = 'approach';
+        a.elapsed = 0;
+        a.round++;
+        this.bossStunned = false;
+        this.bossPhaseText = enraged ? 'Enraged' : 'Approaching';
+        this.emitHud(true);
+      }
+    }
+
+    b.b.scale.y +=
+      ((a.phase === 'stunned' ? 0.78 : a.phase === 'windup' ? 1.1 : 1) -
+        b.b.scale.y) *
+      Math.min(1, dt * 10);
+    for (let i = 0; i < b.stars.length; i++) {
+      const q = this.time * 3 + i * 2.094;
+      b.stars[i].visible = this.bossStunned;
+      b.stars[i].position.set(
+        Math.cos(q) * 1.16,
+        3.12 + Math.sin(q * 2) * 0.12,
+        Math.sin(q) * 1.16,
+      );
+    }
+    b.arms[0].rotation.z =
+      a.phase === 'windup' ? -0.9 : Math.sin(this.time * 5) * 0.14;
+    b.arms[1].rotation.z = -b.arms[0].rotation.z;
+    if (a.phase !== 'stunned' && d < 0.95 && this.player.position.y < b.base + 0.7) {
+      this.hurt();
+    }
+  }
+
+  private powerTick(dt: number): void {
+    this.speedTime = Math.max(0, this.speedTime - dt);
+    this.shieldTime = Math.max(0, this.shieldTime - dt);
+    this.powerTime = Math.max(0, this.powerTime - dt);
+    for (const p of this.currentStage().powerups || []) {
+      if (p.taken) continue;
+      p.g.rotation.y += dt * 2.6;
+      p.g.position.y = p.h + 0.75 + Math.sin(this.time * 3) * 0.08;
+      if (
+        Math.hypot(
+          p.g.position.x - this.player.position.x,
+          p.g.position.z - this.player.position.z,
+        ) < 0.85 &&
+        Math.abs(this.player.position.y - p.h) < 1.2
+      ) {
+        p.taken = true;
+        p.g.visible = false;
+        if (p.kind === 'heal') this.health = Math.min(3, this.health + 1);
+        if (p.kind === 'speed') this.speedTime = 10;
+        if (p.kind === 'shield') this.shieldTime = 9;
+        if (p.kind === 'power') this.powerTime = 10;
+        this.burst(p.g.position);
+        this.sound(940);
+        this.toast(POWER_LABELS[p.kind]);
+        this.emitHud(true);
+      }
+    }
+  }
+
+  private combatTick(dt: number): void {
+    if (this.immunity > 0) this.immunity = Math.max(0, this.immunity - dt);
+    this.body.visible =
+      this.immunity === 0 || Math.floor(this.immunity * 12) % 2 === 0;
+    let attacking = false;
+    if (this.attackQueued && this.strike <= 0) {
+      this.strike = this.weapon().cool;
+      this.swipe.visible = true;
+      this.sound(410);
+      attacking = true;
+    }
+    this.attackQueued = false;
+    this.strike = Math.max(0, this.strike - dt);
+    this.swipe.visible = this.strike > 0;
+    this.swipe.rotation.z = (this.weapon().cool - this.strike) * 17;
+    this.swipe.scale.setScalar(this.weapon().range / 2.15);
+    if (this.strike > 0) {
+      this.arms[1].rotation.z = -0.6 + Math.sin(this.strike * 8) * 0.55;
+      this.arms[1].rotation.x = -0.8;
+    }
+    if (this.stage === 2) this.reefCombat(dt, attacking);
+    else if (this.stage === 4) {
+      this.frostCombat();
+      this.bossBattle(dt, attacking);
+    } else {
+      this.newWorldTick(dt, attacking);
+    }
+    this.tickOrbs(dt);
+  }
+
+  private frame = (now: number): void => {
+    if (this.disposed) return;
+    this.rafId = window.requestAnimationFrame(this.frame);
+    const dt = Math.min((now - this.prev) / 1000, 0.045);
+    this.prev = now;
+
+    this.orbitYaw +=
+      (this.orbitYawTarget - this.orbitYaw) * (1 - Math.exp(-dt * 15));
+    this.orbitPitch +=
+      (this.orbitPitchTarget - this.orbitPitch) * (1 - Math.exp(-dt * 13));
+    this.orbitDistance +=
+      (this.orbitZoom - this.orbitDistance) * (1 - Math.exp(-dt * 9));
+
+    if (!this.paused) {
+      this.time += dt;
+      if (this.stage === 2) this.moveFerries(this.time);
+      if (this.stage === 4) this.moveIce(this.time);
+      if (this.stage >= 5) this.moveNewPlatforms(this.time);
+
+      const px = this.player.position.x;
+      const py = this.player.position.y;
+      const pz = this.player.position.z;
+      let dx =
+        Number(!!(this.keys.d || this.keys.arrowright)) -
+        Number(!!(this.keys.a || this.keys.arrowleft));
+      let dz =
+        Number(!!(this.keys.s || this.keys.arrowdown)) -
+        Number(!!(this.keys.w || this.keys.arrowup));
+      if (Math.hypot(this.mobileX, this.mobileZ) > 0.08) {
+        dx = this.mobileX;
+        dz = this.mobileZ;
+      }
+      const moving = !!(dx || dz);
+      let speed =
+        (this.keys.shift ? 7 : 4.8) * (this.speedTime > 0 ? 1.26 : 1);
+      if (moving) {
+        const len = Math.max(1, Math.hypot(dx, dz));
+        dx /= len;
+        dz /= len;
+      }
+      const oldDX = dx;
+      const oldDZ = dz;
+      dx = oldDX * Math.cos(this.orbitYaw) + oldDZ * Math.sin(this.orbitYaw);
+      dz = -oldDX * Math.sin(this.orbitYaw) + oldDZ * Math.cos(this.orbitYaw);
+
+      this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
+      this.dodgeTime = Math.max(0, this.dodgeTime - dt);
+      if (this.dodgeQueued && this.dodgeCooldown === 0 && this.canFight()) {
+        this.dodgeCooldown = 1.25;
+        this.dodgeTime = 0.23;
+        this.dodgeX = moving ? dx : Math.sin(this.player.rotation.y);
+        this.dodgeZ = moving ? dz : Math.cos(this.player.rotation.y);
+        this.sound(280);
+      }
+      this.dodgeQueued = false;
+      if (this.dodgeTime > 0) {
+        dx = this.dodgeX;
+        dz = this.dodgeZ;
+        speed = 12;
+        this.velX = dx * speed;
+        this.velZ = dz * speed;
+      }
+
+      const response = this.stage === 4 && this.grounded ? 7 : 16;
+      const ease = 1 - Math.exp(-response * dt);
+      this.velX += (dx * speed - this.velX) * ease;
+      this.velZ += (dz * speed - this.velZ) * ease;
+      if (Math.hypot(this.velX, this.velZ) > 0.035) {
+        const nx = px + this.velX * dt;
+        const nz = pz + this.velZ * dt;
+        const floor = this.heightAt(nx, nz);
+        if (floor <= py + 0.18) {
+          this.player.position.x = nx;
+          this.player.position.z = nz;
+        } else {
+          if (this.heightAt(nx, pz) <= py + 0.18) this.player.position.x = nx;
+          if (this.heightAt(px, nz) <= py + 0.18) this.player.position.z = nz;
+        }
+        const facing = Math.atan2(this.velX, this.velZ);
+        const diff = Math.atan2(
+          Math.sin(facing - this.player.rotation.y),
+          Math.cos(facing - this.player.rotation.y),
+        );
+        this.player.rotation.y += diff * (1 - Math.exp(-16 * dt));
+      }
+
+      if (this.jumpQueued && this.grounded) {
+        this.vy = 8.3;
+        this.grounded = false;
+        this.sound(330);
+      }
+      this.jumpQueued = false;
+      const floor = this.heightAt(this.player.position.x, this.player.position.z);
+      if (this.grounded && floor < this.player.position.y - 0.2) {
+        this.grounded = false;
+      }
+      if (!this.grounded) {
+        this.vy -= 15.5 * dt;
+        this.player.position.y += this.vy * dt;
+        if (this.vy <= 0 && this.player.position.y <= floor && py >= floor - 0.2) {
+          this.player.position.y = floor;
+          this.landSpring = 1;
+          this.vy = 0;
+          this.grounded = true;
+        }
+      } else {
+        this.player.position.y = floor;
+      }
+
+      if (this.player.position.y < -1.1) this.respawn();
+
+      const gait = Math.min(1, Math.hypot(this.velX, this.velZ) / 4.8);
+      this.walkBlend += (gait - this.walkBlend) * (1 - Math.exp(-12 * dt));
+      this.walkPhase += dt * (7 + gait * 6);
+      this.landSpring *= Math.exp(-13 * dt);
+      const swing = Math.sin(this.walkPhase) * 0.6 * this.walkBlend;
+      const air = this.grounded ? 0 : 1;
+      this.arms[0].rotation.x = swing + air * -0.3;
+      this.arms[1].rotation.x = -swing + air * -0.3;
+      this.legs[0].rotation.x = -swing + air * 0.22;
+      this.legs[1].rotation.x = swing - air * 0.2;
+      this.arms[0].rotation.z = -0.15 - air * 0.22;
+      this.arms[1].rotation.z = 0.15 + air * 0.22;
+      this.body.position.y = this.grounded
+        ? Math.abs(Math.sin(this.walkPhase)) * this.walkBlend * 0.095 +
+          Math.sin(this.time * 2.5) * 0.013
+        : 0.045;
+      this.body.scale.y = 1 + air * 0.055 - this.landSpring * 0.15;
+      this.body.scale.x = this.body.scale.z =
+        1 - air * 0.018 + this.landSpring * 0.07;
+      this.body.rotation.z = Math.sin(this.walkPhase) * this.walkBlend * 0.055;
+      this.body.rotation.x = this.dodgeTime > 0 ? 0.55 : -this.walkBlend * 0.045;
+      this.sprout.rotation.z =
+        0.5 + Math.sin(this.walkPhase * 0.8) * this.walkBlend * 0.16;
+
+      const surface = this.heightAt(
+        this.player.position.x,
+        this.player.position.z,
+      );
+      this.contact.visible = surface > -4;
+      this.contact.position.set(
+        this.player.position.x,
+        surface + 0.015,
+        this.player.position.z,
+      );
+      const shadowScale =
+        1 + Math.min(1, Math.max(0, this.player.position.y - surface)) * 0.35;
+      this.contact.scale.setScalar(shadowScale);
+      this.contact.material.opacity = Math.max(
+        0.15,
+        1 - (this.player.position.y - surface) * 0.24,
+      );
+
+      if (this.stage >= 3 && this.grounded) {
+        const list = this.floorList();
+        for (let i = 1; i < list.length; i++) {
+          const p = list[i];
+          if (
+            i > this.checkpoint &&
+            Math.hypot(
+              this.player.position.x - p.x,
+              this.player.position.z - p.z,
+            ) < 0.8 &&
+            Math.abs(this.player.position.y - p.h) < 0.1
+          ) {
+            this.checkpoint = i;
+            this.toast('Checkpoint reached!');
+          }
+        }
+      }
+
+      const activeCoins = this.currentStage().coins;
+      for (let i = 0; i < activeCoins.length; i++) {
+        const c = activeCoins[i];
+        if (c.collected) continue;
+        c.g.rotation.y = this.time * 2 + i * 0.42;
+        c.g.position.y = c.y + Math.sin(this.time * 3 + i * 0.6) * 0.13;
+        if (
+          Math.hypot(
+            this.player.position.x - c.g.position.x,
+            this.player.position.y + 0.93 - c.g.position.y,
+            this.player.position.z - c.g.position.z,
+          ) < 0.83
+        ) {
+          c.collected = true;
+          c.g.visible = false;
+          if (this.stage === 1) this.score++;
+          else if (this.stage === 2) this.reefScore++;
+          else this.extraScore++;
+          this.burst(c.g.position);
+          this.sound(580 + this.currentScore() * 22);
+          this.emitHud(true);
+          if (this.stage === 1 && this.score === this.coins.length) {
+            this.gateFace.visible = false;
+            this.portal.visible = true;
+            this.toast('Garden gate unlocked!');
+          } else if (this.stage >= 3 && this.extraScore === activeCoins.length) {
+            if (!this.hasBoss() || this.bossDefeated) {
+              this.stageExit().ring.visible = true;
+              this.toast('Exit gate unlocked!');
+            } else {
+              this.toast(`All coins found! Defeat ${this.activeBoss().name}.`);
+            }
+          } else if (this.stage === 1 && this.score % 5 === 0) {
+            this.toast(`${this.score} coins found!`);
+          }
+        }
+      }
+
+      if (
+        this.stage === 1 &&
+        this.score === this.coins.length &&
+        Math.hypot(this.player.position.x, this.player.position.z + 9.1) < 1.1
+      ) {
+        this.win();
+      }
+      this.powerTick(dt);
+      if (this.canFight()) this.combatTick(dt);
+      else {
+        this.attackQueued = false;
+        this.body.visible = true;
+      }
+      if (this.stage >= 3) {
+        const exit = this.stageExit();
+        exit.ring.rotation.z = this.time * 0.5;
+        if (
+          this.extraScore === activeCoins.length &&
+          (!this.hasBoss() || this.bossDefeated) &&
+          Math.hypot(
+            this.player.position.x - exit.x,
+            this.player.position.z - exit.z,
+          ) < 1.25 &&
+          Math.abs(this.player.position.y - exit.h) < 0.4
+        ) {
+          this.win();
+        }
+      }
+
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.life -= dt;
+        p.v.y -= 9 * dt;
+        p.m.position.addScaledVector(p.v, dt);
+        p.m.scale.setScalar(Math.max(0.01, p.life * 0.13));
+        if (p.life <= 0) {
+          this.scene.remove(p.m);
+          this.particles.splice(i, 1);
+        }
+      }
+      for (let i = 0; i < this.bees.length; i++) {
+        const a = this.time * 0.75 + i * 2.1;
+        this.bees[i].position.set(
+          -5 + Math.cos(a) * 2,
+          1.65 + Math.sin(a * 2) * 0.32,
+          3 + Math.sin(a) * 2,
+        );
+        this.bees[i].rotation.y = -a;
+      }
+      this.portal.rotation.z = this.time * 0.6;
+      this.snail.rotation.y = Math.sin(this.time * 0.35) * 0.2;
+
+      if (now - this.lastHudEmit > 100) {
+        this.emitHud(false);
+        this.lastHudEmit = now;
+      }
+    }
+
+    // Over-the-shoulder dolly camera
+    const pitch = this.wideView ? Math.max(0.82, this.orbitPitch) : this.orbitPitch;
+    const dist = this.wideView
+      ? Math.max(17, this.orbitDistance * 2.2)
+      : this.orbitDistance;
+    const cos = Math.cos(pitch);
+    const sin = Math.sin(pitch);
+    this.focus.set(
+      this.player.position.x,
+      this.player.position.y + 1.28,
+      this.player.position.z,
+    );
+    this.desired.set(
+      this.focus.x + Math.sin(this.orbitYaw) * cos * dist,
+      this.focus.y + sin * dist,
+      this.focus.z + Math.cos(this.orbitYaw) * cos * dist,
+    );
+    if (this.camera.aspect < 1) {
+      this.desired.y += 0.8;
+      this.desired.x += Math.sin(this.orbitYaw) * 1.5;
+      this.desired.z += Math.cos(this.orbitYaw) * 1.5;
+    }
+    const groundAtCam = this.heightAt(this.desired.x, this.desired.z);
+    if (groundAtCam > -4) {
+      this.desired.y = Math.max(this.desired.y, groundAtCam + 0.75);
+    }
+    this.target.set(
+      this.focus.x - Math.sin(this.orbitYaw) * (this.wideView ? 1.2 : 1.8),
+      this.focus.y + (this.wideView ? -0.5 : 0.42),
+      this.focus.z - Math.cos(this.orbitYaw) * (this.wideView ? 1.2 : 1.8),
+    );
+    this.cameraShake = Math.max(0, this.cameraShake - dt);
+    if (this.cameraShake > 0) {
+      this.desired.x += Math.sin(now * 0.08) * this.cameraShake * 0.48;
+      this.desired.y += Math.cos(now * 0.11) * this.cameraShake * 0.38;
+    }
+    if (this.orbitSnap || this.camera.position.distanceTo(this.desired) > 22) {
+      this.camera.position.copy(this.desired);
+      this.look.copy(this.target);
+      this.orbitSnap = false;
+    } else {
+      this.camera.position.lerp(this.desired, 1 - Math.exp(-dt * 7));
+      this.look.lerp(this.target, 1 - Math.exp(-dt * 10));
+    }
+    this.camera.lookAt(this.look);
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  private initBindings(): void {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (
+        [
+          ' ',
+          'arrowup',
+          'arrowdown',
+          'arrowleft',
+          'arrowright',
+          'w',
+          'a',
+          's',
+          'd',
+          'shift',
+          'f',
+          'q',
+        ].includes(k)
+      ) {
+        e.preventDefault();
+        this.keys[k] = true;
+        if (k === ' ' && !e.repeat) this.jumpQueued = true;
+        if (k === 'f' && !e.repeat) this.attackQueued = true;
+        if (k === 'q' && !e.repeat) this.dodgeQueued = true;
+      }
+      if (k === 'escape' && !e.repeat) this.pause();
+      if (k === 'v' && !e.repeat) this.toggleView();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      this.keys[e.key.toLowerCase()] = false;
+    };
+    const onBlur = () => {
+      for (const k in this.keys) this.keys[k] = false;
+    };
+
+    const canvas = this.renderer.domElement;
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.button !== 2 && e.pointerType !== 'touch') return;
+      this.pointer = e.pointerId;
+      this.dragX = e.clientX;
+      this.dragY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = 'grabbing';
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (this.pointer !== e.pointerId) return;
+      this.orbitYawTarget -= (e.clientX - this.dragX) * 0.006;
+      this.orbitPitchTarget = T.MathUtils.clamp(
+        this.orbitPitchTarget + (e.clientY - this.dragY) * 0.005,
+        0.16,
+        1.22,
+      );
+      this.dragX = e.clientX;
+      this.dragY = e.clientY;
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerId === this.pointer) {
+        this.pointer = null;
+        canvas.style.cursor = 'grab';
+      }
+    };
+    const onContextMenu = (e: MouseEvent) => e.preventDefault();
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      this.orbitZoom = T.MathUtils.clamp(
+        this.orbitZoom + e.deltaY * 0.006,
+        4.8,
+        13,
+      );
+    };
+    const onResize = () => this.resize();
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('resize', onResize);
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointercancel', onPointerUp);
+    canvas.addEventListener('lostpointercapture', onPointerUp);
+    canvas.addEventListener('contextmenu', onContextMenu);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+
+    // Preserve Android bridge callbacks on window
+    window.clayPause = () => {
+      if (!this.paused) this.pause();
+    };
+    window.clayBack = () => {
+      if (this.shopVisible) this.closeShop();
+      else if (this.wardrobeVisible) this.hideWardrobe();
+      else if (this.menuMode === 'menu') return false;
+      else if (!this.paused) this.pause();
+      else this.mainMenu();
+      return true;
+    };
+    window.clayMonetizationState = (state: StoreState) => {
+      this.storeState = state;
+      this.storeSynced = true;
+      this.applyWardrobe();
+      this.callbacks.onStoreChange({ ...state });
+    };
+    window.clayRewardEarned = () => {
+      if (this.won || this.menuMode === 'menu' || this.menuMode === 'intro') {
+        return;
+      }
+      this.health = Math.min(3, this.health + 1);
+      this.shieldTime = Math.max(this.shieldTime, 10);
+      this.storeState = {
+        ...this.storeState,
+        status: 'Reward earned! Heart restored + 10-second shield.',
+      };
+      this.callbacks.onStoreChange({ ...this.storeState });
+      this.emitHud(true);
+      this.toast('Reward earned: heart + 10s shield!');
+    };
+
+    this.cleanupFns.push(() => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('resize', onResize);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('lostpointercapture', onPointerUp);
+      canvas.removeEventListener('contextmenu', onContextMenu);
+      canvas.removeEventListener('wheel', onWheel);
+      delete window.clayPause;
+      delete window.clayBack;
+      delete window.clayMonetizationState;
+      delete window.clayRewardEarned;
+    });
+  }
+
+  private resize(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.fov = w / h < 1 ? 57 : 41;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private computeGoalText(): string {
+    const active = this.currentStage().coins;
+    const n = this.currentScore();
+    if (this.stage === 1) {
+      return n === active.length
+        ? 'The gate is open! Head to the garden.'
+        : 'Collect every golden coin to open the garden gate.';
+    }
+    if (this.stage === 2) {
+      return this.checkpoint
+        ? 'Mushroom King: dodge attacks, then strike while stunned.'
+        : 'Cross the moving rafts, defeat the Mushroom King.';
+    }
+    if (this.hasBoss() && !this.bossDefeated) {
+      return this.stage === 4
+        ? 'Collect coins and defeat the Frost Guardian on the far shore.'
+        : this.currentStage().goal || '';
+    }
+    return n === active.length
+      ? 'All coins found! Reach the glowing gate.'
+      : this.currentStage().goal ||
+          'Jump from mesa to mesa and collect every coin.';
+  }
+
+  private emitHud(force: boolean): void {
+    if (this.disposed) return;
+    if (!force && !this.toastVisible && this.paused) return;
+    const info = this.currentStage();
+    const activeBoss = this.hasBoss() ? this.activeBoss() : null;
+    const stageNames: string[] = [];
+    for (let i = 1; i <= 25; i++) {
+      stageNames.push(this.stageInfo[i]?.name || `World ${i}`);
+    }
+    const powerStatus = [
+      this.speedTime > 0 ? `SPEED ${Math.ceil(this.speedTime)}s` : '',
+      this.shieldTime > 0 ? `SHIELD ${Math.ceil(this.shieldTime)}s` : '',
+      this.powerTime > 0 ? `POWER ${Math.ceil(this.powerTime)}s` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    this.callbacks.onHudChange({
+      stage: this.stage,
+      stageName: info.name,
+      score: this.currentScore(),
+      totalCoins: info.coins.length,
+      health: this.health,
+      canFight: this.canFight(),
+      hasBoss: this.hasBoss(),
+      bossAwake: this.bossAwake,
+      bossDefeated: this.bossDefeated,
+      bossName: activeBoss?.name || '',
+      bossPhase: this.bossPhaseText,
+      bossHP: this.bossHP,
+      bossMaxHP: activeBoss?.max || 1,
+      goal: this.computeGoalText(),
+      progressCount: this.completed.size,
+      totalStages: this.stageInfo.length - 1,
+      completedStages: [...this.completed],
+      stageNames,
+      powerStatus,
+      dodgeReadyText:
+        this.dodgeCooldown > 0
+          ? `Dodge ${this.dodgeCooldown.toFixed(1)}s`
+          : 'Dodge',
+      wideView: this.wideView,
+      muted: this.muted,
+      menuMode: this.menuMode,
+      paused: this.paused,
+      won: this.won,
+      modalIcon: this.modalIcon,
+      modalTitle: this.modalTitle,
+      modalText: this.modalText,
+      resumeLabel: this.resumeLabel,
+      newGameLabel: this.newGameLabel,
+      overlayVisible: this.overlayVisible,
+      wardrobeVisible: this.wardrobeVisible,
+      shopVisible: this.shopVisible,
+      toastMessage: this.toastMessage,
+      toastVisible: this.toastVisible,
+      wardrobe: { ...this.wardrobe },
+      weaponLabel: this.weapon().name,
+      errorMessage: this.errorMessage,
+    });
+  }
+
+  // Public UI actions called by React components
+  public setStage(next: number): void {
+    const target = this.stageInfo[next];
+    if (!target) return;
+    if (!target.world) this.buildWorld(next - 5);
+    this.stage = next;
+    for (let i = 1; i < this.stageInfo.length; i++) {
+      const entry = this.stageInfo[i];
+      if (entry?.world) entry.world.visible = i === next;
+    }
+    const updated = this.currentStage();
+    (this.scene.background as T.Color).setHex(updated.sky);
+    (this.scene.fog as T.FogExp2).color.setHex(updated.sky);
+    this.sea.material.color.setHex(updated.water);
+    this.reset();
+  }
+
+  public selectStageFromDropdown(next: number): void {
+    this.storyMode = false;
+    this.setStage(next);
+    this.menuMode = 'play';
+    this.emitHud(true);
+  }
+
+  public reset(): void {
+    for (const k in this.keys) this.keys[k] = false;
+    this.jumpQueued = this.attackQueued = this.dodgeQueued = false;
+    this.paused = this.won = false;
+    this.vy = 0;
+    this.grounded = true;
+    this.strike = 0;
+    this.immunity = 0;
+    this.health = 3;
+    this.dodgeTime = this.dodgeCooldown = 0;
+    this.speedTime = this.shieldTime = this.powerTime = 0;
+    this.mobileX = this.mobileZ = 0;
+    this.clearOrbs();
+    this.velX = this.velZ = this.walkBlend = this.landSpring = 0;
+    this.player.visible = true;
+    this.body.visible = true;
+    this.swipe.visible = false;
+    this.player.position.set(...this.currentStage().spawn);
+    for (const c of this.currentStage().coins) {
+      c.collected = false;
+      c.g.visible = true;
+    }
+    for (const p of this.currentStage().powerups || []) {
+      p.taken = false;
+      p.g.visible = true;
+    }
+    if (this.stage === 1) {
+      this.score = 0;
+      this.gateFace.visible = true;
+      this.portal.visible = false;
+    } else if (this.stage === 2) {
+      this.reefScore = 0;
+      this.checkpoint = 0;
+      this.resetFight();
+      for (const e of this.critters) {
+        e.alive = true;
+        e.hp = 2;
+        e.state = 'patrol';
+        e.timer = 0;
+        e.g.visible = true;
+        e.g.position.set(e.x, 0, e.z);
+      }
+    } else {
+      this.extraScore = 0;
+      this.checkpoint = 0;
+      this.stageExit().ring.visible = false;
+      if (this.hasBoss()) this.resetFight();
+      else {
+        this.bossDefeated = false;
+        this.bossAwake = false;
+      }
+      if (this.stage >= 5) {
+        for (const e of this.currentStage().enemies || []) {
+          e.alive = true;
+          e.hp = 2;
+          e.cool = 0;
+          e.g.visible = true;
+          e.g.position.set(e.x, e.h, e.z);
+        }
+      }
+    }
+    this.player.rotation.y = Math.PI;
+    this.orbitYaw = this.orbitYawTarget = 0;
+    this.orbitPitch = this.orbitPitchTarget = 0.48;
+    this.orbitZoom = this.orbitDistance = 8.3;
+    this.orbitSnap = true;
+    this.overlayVisible = false;
+    this.toast(`Welcome to ${this.currentStage().name}!`);
+    this.emitHud(true);
+  }
+
+  public restartCurrentLevel(): void {
+    this.reset();
+    this.menuMode = 'play';
+    this.emitHud(true);
+  }
+
+  public pause(): void {
+    if (this.won || this.menuMode === 'menu' || this.menuMode === 'intro') return;
+    this.paused = !this.paused;
+    this.menuMode = this.paused ? 'pause' : 'play';
+    this.overlayVisible = this.paused;
+    this.modalIcon = '🌱';
+    this.modalTitle = 'Taking a break?';
+    this.modalText = 'Your little clay world is waiting.';
+    this.resumeLabel = 'Keep exploring';
+    this.newGameLabel = 'Main menu';
+    for (const k in this.keys) this.keys[k] = false;
+    this.emitHud(true);
+  }
+
+  public showIntro(): void {
+    this.paused = true;
+    this.won = false;
+    this.menuMode = 'intro';
+    const chapter = Math.ceil(this.stage / 5);
+    this.modalIcon = '📖';
+    this.modalTitle = `Chapter ${chapter} · ${STORY_TITLES[chapter - 1]}`;
+    this.modalText = `${this.currentStage().name} — ${this.storyFor(this.stage)}`;
+    this.resumeLabel = `Begin level ${this.stage}`;
+    this.newGameLabel = 'Main menu';
+    this.overlayVisible = true;
+    this.emitHud(true);
+  }
+
+  public mainMenu(): void {
+    this.paused = true;
+    this.won = false;
+    this.menuMode = 'menu';
+    this.modalIcon = '🌱';
+    this.modalTitle = 'Claytopia Adventure';
+    this.modalText = `Restore the Shattered Heart across five chapters and 25 clay worlds. ${this.completed.size} levels completed.`;
+    this.resumeLabel = this.completed.size ? 'Continue campaign' : 'Start campaign';
+    this.newGameLabel = 'Free play';
+    this.overlayVisible = true;
+    for (const k in this.keys) this.keys[k] = false;
+    this.emitHud(true);
+  }
+
+  private win(): void {
+    this.won = true;
+    this.paused = true;
+    this.menuMode = 'win';
+    this.newGameLabel = 'Main menu';
+    this.completed.add(this.stage);
+    try {
+      localStorage.setItem(
+        'claytopia.completed',
+        JSON.stringify([...this.completed]),
+      );
+    } catch {
+      // Ignore storage error
+    }
+    this.modalIcon = '🏆';
+    this.modalTitle = `${this.currentStage().name} complete!`;
+    this.modalText =
+      this.stage === 25
+        ? this.completed.size === 25
+          ? 'All 25 clay worlds completed!'
+          : 'The Crown Guardian is defeated! Replay any unfinished worlds.'
+        : `Adventure continues in ${this.stageInfo[this.stage + 1]?.name}.`;
+    this.resumeLabel = this.stage < 25 ? 'Next level' : 'Play again';
+    this.overlayVisible = true;
+    this.sound(950);
+    this.emitHud(true);
+  }
+
+  public handleResumeAction(): void {
+    if (this.menuMode === 'menu') {
+      this.storyMode = true;
+      this.setStage(this.firstUncleared());
+      this.showIntro();
+    } else if (this.menuMode === 'intro') {
+      this.paused = false;
+      this.menuMode = 'play';
+      this.overlayVisible = false;
+      this.emitHud(true);
+    } else if (this.won) {
+      notifyLevelFinished();
+      if (this.stage < 25) {
+        this.setStage(this.stage + 1);
+        if (this.storyMode) this.showIntro();
+        else {
+          this.menuMode = 'play';
+          this.emitHud(true);
+        }
+      } else {
+        this.mainMenu();
+      }
+    } else {
+      this.pause();
+    }
+  }
+
+  public handleSecondaryModalAction(): void {
+    if (this.menuMode === 'menu') {
+      this.storyMode = false;
+      this.reset();
+      this.menuMode = 'play';
+      this.emitHud(true);
+    } else {
+      this.mainMenu();
+    }
+  }
+
+  public showWardrobe(): void {
+    this.resumeAfterWardrobe = !this.paused;
+    this.paused = true;
+    this.wardrobeVisible = true;
+    this.applyWardrobe();
+  }
+
+  public hideWardrobe(): void {
+    this.wardrobeVisible = false;
+    if (this.resumeAfterWardrobe) this.paused = false;
+    this.emitHud(true);
+  }
+
+  public updateWardrobe<K extends keyof WardrobeState>(
+    key: K,
+    value: WardrobeState[K],
+  ): void {
+    if (
+      (key === 'coat' || key === 'hat' || key === 'weapon') &&
+      !this.allowedOption(key, value)
+    ) {
+      this.applyWardrobe();
+      return;
+    }
+    this.wardrobe[key] = value;
+    this.applyWardrobe();
+  }
+
+  public openShop(): void {
+    this.shopResume = !this.paused;
+    this.paused = true;
+    for (const k in this.keys) this.keys[k] = false;
+    this.shopVisible = true;
+    requestStoreRefresh();
+    if (!window.ClayStore) {
+      this.storeState = {
+        ...this.storeState,
+        status: 'The store is available in the Android app only.',
+      };
+    }
+    this.callbacks.onStoreChange({ ...this.storeState });
+    this.emitHud(true);
+  }
+
+  public closeShop(): void {
+    this.shopVisible = false;
+    if (this.shopResume) {
+      this.paused = false;
+      this.menuMode = 'play';
+      this.overlayVisible = false;
+    }
+    this.shopResume = false;
+    this.emitHud(true);
+  }
+
+  public toggleView(): void {
+    this.wideView = !this.wideView;
+    this.emitHud(true);
+  }
+
+  public toggleSound(): void {
+    this.muted = !this.muted;
+    if (!this.muted) this.sound(460);
+    this.emitHud(true);
+  }
+
+  public setTouchKey(key: string, pressed: boolean, trigger = false): void {
+    this.keys[key] = pressed;
+    if (pressed && trigger) {
+      if (key === ' ') this.jumpQueued = true;
+      if (key === 'f') this.attackQueued = true;
+      if (key === 'q') this.dodgeQueued = true;
+    }
+  }
+
+  public setJoystickVector(x: number, z: number): void {
+    this.mobileX = x;
+    this.mobileZ = z;
+  }
+
+  public dispose(): void {
+    this.disposed = true;
+    window.cancelAnimationFrame(this.rafId);
+    window.clearTimeout(this.toastTimer);
+    for (const fn of this.cleanupFns) fn();
+    this.cleanupFns.length = 0;
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentElement === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+    try {
+      this.ac?.close();
+    } catch {
+      // Ignore close errors
+    }
+  }
+}
