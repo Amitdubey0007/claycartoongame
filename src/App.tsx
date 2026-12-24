@@ -27,6 +27,8 @@ const INITIAL_HUD: HudSnapshot = {
   bossPhase: 'Approaching',
   bossHP: 5,
   bossMaxHP: 5,
+  levelStyle:'Classic adventure',
+  missionProgress:'',
   goal: 'Collect every golden coin to open the garden gate.',
   progressCount: 0,
   totalStages: TOTAL_LEVELS,

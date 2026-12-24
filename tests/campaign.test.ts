@@ -11,20 +11,33 @@ assert.equal(new Set(specs.map(s=>s.name)).size,specs.length);
 assert.equal(2+specs.filter(s=>s.boss).length,25);
 assert.ok(specs.at(-1)?.boss?.[0]==='Shadow Emperor');
 assert.ok(new Set(specs.map(s=>s.theme)).size>=10);
-const checkRoute=(spec:(typeof specs)[number])=>{
- for(let i=1;i<spec.path.length;i++){
-   const [x,z,r,h]=spec.path[i];
-   const [px,pz,pr,ph]=spec.path[i-1];
-   assert.ok(Math.abs(h-ph)<1,'rise must fit below jump apex: '+spec.name);
-   const gap=Math.hypot(x-px,z-pz)-r-pr;
-   assert.ok(gap<3.25,'platform gap sanity check: '+spec.name);
- }
-};
-for(const spec of specs.slice(21)){
- assert.ok(spec.path.length>=5);
+assert.equal(new Set(specs.map(s=>s.design?.layout)).size,10);
+assert.equal(new Set(specs.map(s=>s.design?.objective)).size,6);
+for(const spec of specs){
+ const design=spec.design!;
+ assert.ok(design&&design.floors.length===spec.path.length);
  assert.ok(spec.path.every(([x,z,r,h])=>[x,z,r,h].every(Number.isFinite)&&r>=2&&h>=0));
- checkRoute(spec);
- if(spec.ferries)assert.ok(spec.ferries.every(f=>f[3]>0));
+ const nodes=spec.path.concat((spec.ferries||[]).map(([x,z,h,r])=>[x,z,r,h]));
+ const reached=new Set([0]);
+ for(let round=0;round<nodes.length;round++)for(const i of [...reached])for(let j=0;j<nodes.length;j++){
+   const [x,z,r,h]=nodes[i], [xx,zz,rr,hh]=nodes[j];
+   if(Math.hypot(x-xx,z-zz)-r-rr<5.5 && Math.abs(h-hh)<3.5)reached.add(j);
+ }
+ assert.equal(reached.size,nodes.length,'Disconnected platform route '+spec.name);
+ for(const [x,z,h] of [...(design.markers||[]),...(design.guardSpots||[]),...(design.hazards||[]).map(([x,z,h])=>[x,z,h])]){
+   assert.ok(spec.path.some(([xx,zz,r,hh],i)=>{
+      const dx=Math.abs(x-xx)/r,dz=Math.abs(z-zz)/(design.floors[i].depth??r);
+      return Math.abs(h-hh)<.05&&(design.floors[i].shape==='box'?dx<1&&dz<1:dx*dx+dz*dz<1);
+   }), 'Marker/guard/hazard not on its floor: '+spec.name);
+ }
+ assert.ok(!spec.boss||design.objective==='boss');
+ if(design.objective==='relics'||design.objective==='switches')assert.equal(design.markers?.length,3);
+ if(design.objective==='guards')assert.ok(design.guardSpots!.length>=6);
+ if(design.objective==='race')assert.ok(design.timeLimit!>=60);
+ if(design.layout==='crumble')assert.ok(design.floors.some(f=>f.effect==='crumble'));
+ if(design.layout==='spring')assert.ok(design.floors.some(f=>f.effect==='spring'));
+ if(design.layout==='maze')assert.equal(design.walls?.length,4);
+ if(design.layout==='ferry')assert.equal(spec.ferries?.length,design.ferryAxes?.length);
 }
 assert.equal(HEROES.length,6);assert.equal(PETS.length-1,4);
 const profile=defaultProfile();

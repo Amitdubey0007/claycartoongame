@@ -79,6 +79,8 @@ export interface HudSnapshot {
   profile: ExplorerProfile;
   challengeMode: ChallengeMode;
   challengeText: string;
+  levelStyle: string;
+  missionProgress: string;
   canFight: boolean;
   hasBoss: boolean;
   bossAwake: boolean;
@@ -114,6 +116,27 @@ export interface HudSnapshot {
   errorMessage: string;
 }
 
+export type LevelLayout = 'fork'|'climb'|'crumble'|'spring'|'maze'|'ferry'|'arena'|'dash'|'relic'|'boss';
+export type LevelObjective = 'coins'|'switches'|'guards'|'relics'|'race'|'boss';
+export interface FloorArt {
+  depth?: number;
+  shape?: 'ellipse'|'box';
+  effect?: 'crumble'|'spring';
+}
+export interface LevelFeature {
+  layout:LevelLayout;
+  label:string;
+  objective:LevelObjective;
+  hint:string;
+  floors:FloorArt[];
+  markers?:Array<[number,number,number]>;
+  walls?:Array<[number,number,number,number,number,number]>;
+  guardSpots?:Array<[number,number,number]>;
+  hazards?:Array<[number,number,number,'roll'|'sweep'|'spitter'|'crusher']>;
+  ferryAxes?:Array<[number,number,number]>;
+  timeLimit?:number;
+}
+
 export interface WorldSpec {
   name: string;
   sky: number;
@@ -123,6 +146,7 @@ export interface WorldSpec {
   accent: number;
   theme: 'forest' | 'lava' | 'candy' | 'crystal' | 'sky' | 'castle' | 'ice' | 'desert' | 'ocean' | 'haunted' | 'prehistoric' | 'space';
   goal: string;
+  design?:LevelFeature;
   lore?: string;
   hazard?: 'sweep' | 'roll' | 'spitter';
   boss?: [string, number];

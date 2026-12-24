@@ -139,6 +139,7 @@ export function GameHud({
         <div id="powerStatus" className="power-status">
           {hud.powerStatus}
         </div>
+        <div style={{fontWeight:900,color:"#68492e",marginBottom:4}}>{hud.levelStyle}{hud.missionProgress?" · "+hud.missionProgress:""}</div>
         <span id="goal">{hud.goal}</span>
       </div>
 

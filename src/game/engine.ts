@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
   COAT_COLORS,
   COAT_OPTIONS,
@@ -29,6 +30,7 @@ import type {
   StoreState,
   WardrobeState,
   WorldSpec,
+  LevelFeature,
 } from './types';
 
 interface PlatformFloor {
@@ -37,6 +39,9 @@ interface PlatformFloor {
   r: number;
   rz: number;
   h: number;
+  shape?: "ellipse"|"box";
+  effect?: "crumble"|"spring";
+  disabled?: boolean;
 }
 
 interface SimplePlatform {
@@ -68,6 +73,7 @@ interface MovingPlatform {
   phase: number;
   baseX?: number;
   baseZ?: number;
+  motion?: [number,number,number];
 }
 
 interface CritterEnemy {
@@ -90,6 +96,8 @@ interface WorldEnemy {
   z: number;
   h: number;
   hp: number;
+  maxHP?: number;
+  role?: 'scout'|'shield'|'caster';
   t: number;
   cool: number;
   alive: boolean;
@@ -109,7 +117,8 @@ interface WorldHazard {
   h: number;
   amp: number;
   phase: number;
-  kind: 'sweep' | 'roll' | 'spitter';
+  kind: 'sweep' | 'roll' | 'spitter' | 'crusher';
+  warning?: T.Mesh;
   cool: number;
 }
 
@@ -160,6 +169,9 @@ interface StageEntry {
   top?: number;
   base?: number;
   accent?: number;
+  design?: LevelFeature;
+  tiles?: {floor:PlatformFloor;g:T.Group;elapsed:number;rest:number;cool:number}[];
+  markers?: {g:T.Group;mesh:T.Mesh;done:boolean;x:number;z:number;h:number}[];
 }
 
 interface Particle {
@@ -227,6 +239,7 @@ export class ClaytopiaEngine {
   private pickupMaterials!: Record<string, T.MeshStandardMaterial>;
   private warningMat!: T.MeshBasicMaterial;
 
+  private slab = new RoundedBoxGeometry(2,.48,2,3,.10);
   private sphere!: T.SphereGeometry;
   private roundedRim!: T.LatheGeometry;
   private cyl!: T.CylinderGeometry;
@@ -2417,11 +2430,76 @@ export class ClaytopiaEngine {
     const top = this.mat(spec.top, 0.055);
     const base = this.mat(spec.base, 0.065);
     const accent = this.mat(spec.accent, 0.035);
+    const design=spec.design;
+    const tiles:NonNullable<StageEntry['tiles']>=[];
+    const markers:NonNullable<StageEntry['markers']>=[];
+    const cracked=this.mat(0xd78c48,.09);
+    const wallMat=this.mat(0x9b765c,.07);
+
+    const makeGuard=(x:number,z:number,h:number)=>{
+      const g=this.group(x,h,z,root),b=this.group(0,0,0,g);
+      const role=design?.objective==='guards'?(['scout','shield','caster'] as const)[enemies.length%3]:'scout';
+      this.blob(role==='caster'?this.violet:role==='shield'?this.stone:accent,0,.46,0,.5,.48,.46,b);
+      this.blob(base,0,.78,0,.39,.19,.38,b);
+      for(const side of [-1,1]){
+        this.blob(this.cream,side*.17,.49,.39,.12,.15,.075,b);
+        this.blob(this.dark,side*.17,.49,.46,.05,.07,.035,b);
+        this.blob(this.orange,side*.42,.32,0,.19,.30,.23,b);
+      }
+      this.blob(this.dark,0,.29,.43,.14,.045,.035,b);
+      if(role==='shield'){
+        this.blob(this.blue,0,.38,.43,.36,.43,.14,b);
+        this.blob(this.gold,0,.4,.56,.13,.15,.07,b);
+      }else if(role==='caster'){
+        this.blob(this.violet,0,.89,0,.36,.17,.36,b);
+        this.mesh(this.cone,this.violet,0,1.12,0,.34,.67,.34,b);
+        this.blob(this.gleam,.38,.75,.17,.15,.15,.15,b);
+      }
+      const hp=(design?.objective==='guards'?2+Math.floor(k/35):2)+(role==='shield'?1:0);
+      enemies.push({g,b,x,z,h,hp,maxHP:hp,role,t:0,cool:0,alive:true});
+    };
+    const makeHazard=(x:number,z:number,h:number,kind:WorldHazard['kind'])=>{
+      const g=this.group(x,h+.48,z,root);
+      let warning:T.Mesh|undefined;
+      if(kind==='sweep'){
+        this.blob(base,0,0,0,.25,.45,.25,g);
+        this.blob(this.red,0,.05,0,1.34,.17,.18,g);
+      }else if(kind==='crusher'){
+        this.mesh(this.slab,this.stone,0,0,0,.78,2.7,.78,g);
+        for(const side of [-1,1])this.blob(this.red,side*.33,.1,.75,.2,.16,.08,g);
+        const zone=this.group(x,h,z,root);warning=this.groundRing(zone,.98);warning.visible=true;
+      }else{
+        this.blob(kind==='roll'?this.orange:accent,0,0,0,.48,.48,.48,g);
+        for(let j=0;j<5;j++)this.blob(base,Math.sin(j*1.256)*.4,Math.cos(j*1.256)*.4,.18,.13,.13,.09,g);
+      }
+      hazards.push({g,x,z,h,kind,warning,amp:1.05,phase:hazards.length*1.6,cool:1.5});
+    };
 
     for (let i = 0; i < spec.path.length; i++) {
       const [x, z, r, h] = spec.path[i];
-      this.roundMesa(root, floors, x, z, r, h, top, base);
+      const art=design?.floors[i],rz=art?.depth??r,ground=art?.effect==='crumble'?cracked:top;
+      let tile:T.Group;
+      if(art?.shape==='box'){
+        tile=this.group(x,h,z,root);
+        this.mesh(this.slab,base,0,-(h+.55)/2-.16,0,r*.98,(h+.55)/.48,rz*.98,tile);
+        this.mesh(this.slab,ground,0,-.24,0,r,1,rz,tile);
+        floors.push({x,z,r,rz,h,shape:'box'});
+      }else tile=this.roundMesa(root,floors,x,z,r,h,ground,base,rz);
       const p = floors[floors.length - 1];
+      p.effect=art?.effect;
+      if(art?.effect){
+        tiles.push({floor:p,g:tile,elapsed:0,rest:0,cool:0});
+        if(art.effect==='crumble'){
+          for(let j=0;j<6;j++){
+            const line=this.blob(this.dark,(j%3-1)*r*.46,.014,(j<3?-.38:.38)*rz,.038,.025,rz*.46,tile);
+            line.rotation.y=(j%2?1:-1)*.5;
+          }
+        }else{
+          this.disk(this.teal,0,.055,0,.87,.11,tile);
+          this.disk(this.leaf2,0,.16,0,.69,.15,tile);
+          for(let j=0;j<3;j++)this.mesh(this.torus,this.cream,0,.18+j*.07,0,.50,.50,.43,tile).rotation.x=Math.PI/2;
+        }
+      }
       this.makeCoin(root, cc, x, z, h);
       if (i === 0 || i === spec.path.length - 1) {
         this.makeCoin(root, cc, x - 1.45, z + 0.6, h);
@@ -2430,8 +2508,8 @@ export class ClaytopiaEngine {
       if (i > 0 && i < spec.path.length - 1 && k % 2 === 0) {
         this.makeCoin(root, cc, x - 0.65, z + 0.95, h);
       }
-      this.decorateNew(root, p, spec.theme, accent, top, base);
-      if(k>=21){
+      if(!art?.effect && design?.layout!=='maze') this.decorateNew(root, p, spec.theme, accent, top, base);
+      if(k>=21 && !art?.effect && design?.layout!=='maze'){
         const earth=this.sand;
         for(let j=0;j<4;j++){
           const zz=z+(j-1.5)*r*.34;
@@ -2450,7 +2528,7 @@ export class ClaytopiaEngine {
           this.blob(accent,0,.95,0,.20,.27,.20,pillar);
         }
       }
-      for (let j = 0; j < 7; j++) {
+      for (let j = 0; j < (art?.effect?0:7); j++) {
         const a = j * 2.4;
         this.blob(
           j % 2 ? accent : base,
@@ -2463,7 +2541,7 @@ export class ClaytopiaEngine {
           root,
         );
       }
-      if (i > 0 && i < spec.path.length - 1) {
+      if (!design && i > 0 && i < spec.path.length - 1) {
         const g = this.group(x, h + 0.48, z, root);
         if (spec.hazard === 'sweep') {
           this.blob(base, 0, 0, 0, 0.22, 0.38, 0.22, g);
@@ -2495,7 +2573,7 @@ export class ClaytopiaEngine {
           cool: 1.5,
         });
       }
-      if ((i === 1 || i === spec.path.length - 2) && spec.theme !== 'sky') {
+      if (!design && (i === 1 || i === spec.path.length - 2) && spec.theme !== 'sky') {
         const g = this.group(x - 0.7, h, z + 0.5, root);
         const b = this.group(0, 0, 0, g);
         this.blob(accent, 0, 0.43, 0, 0.48, 0.47, 0.46, b);
@@ -2518,6 +2596,20 @@ export class ClaytopiaEngine {
       }
     }
 
+    for(const [x,z,h] of design?.guardSpots||[])makeGuard(x,z,h);
+    for(const [x,z,h,kind] of design?.hazards||[])makeHazard(x,z,h,kind);
+    for(const [x,z,y,w,d,h] of design?.walls||[]){
+      const wall=this.group(x,y,z,root);
+      this.mesh(this.slab,wallMat,0,h/2,0,w/2,h/.48,d/2,wall);
+      for(let pos=-w/2+.4;pos<w/2;pos+=.8)this.blob(base,pos,h-.07,0,.35,.16,d*.54,wall);
+    }
+    for(const [x,z,h] of design?.markers||[]){
+      const g=this.group(x,h,z,root);
+      this.disk(base,0,.09,0,.57,.18,g);
+      const mesh=this.blob(design?.objective==='switches'?this.orange:this.violet,0,.48,0,.31,.42,.31,g);
+      this.mesh(this.torus,this.gold,0,.48,0,.43,.43,.34,g).rotation.x=Math.PI/2;
+      markers.push({g,mesh,done:false,x,z,h});
+    }
     for (const [x, z, h, r] of spec.ferries || []) {
       const g = this.group(x, h, z, root);
       this.mesh(this.roundedRim, base, 0, -0.19, 0, r, 1.7, r, g);
@@ -2531,9 +2623,20 @@ export class ClaytopiaEngine {
         baseX: x,
         baseZ: z,
         phase: moving.length * 2.2,
+        motion:design?.ferryAxes?.[moving.length],
       });
     }
     const arena = floors[floors.length - 1];
+    if(design?.layout==='boss'||design?.layout==='arena'){
+      const courts=design.layout==='boss'?[arena]:floors.slice(1,-1);
+      for(const court of courts)for(const side of [-1,1]){
+        const p=this.group(court.x+side*court.r*.73,court.h,court.z-court.rz*.34,root);
+        this.mesh(this.slab,base,0,.8,0,.45,3.3,.45,p);
+        this.disk(accent,0,1.65,0,.59,.18,p);
+        this.mesh(this.cone,accent,0,2.06,0,.53,.8,.53,p);
+        this.blob(this.gold,0,2.51,0,.15,.15,.15,p);
+      }
+    }
     const exit = this.finishArch(root, arena.x, arena.z - arena.r * 0.57, arena.h, base);
     const fight = spec.boss
       ? this.newGuardian(root, spec, arena, top, accent, base)
@@ -2558,6 +2661,8 @@ export class ClaytopiaEngine {
         ...cc.map((c) => c.g),
         ...moving.map((f) => f.g),
         ...hazards.map((h) => h.g),
+        ...hazards.flatMap(h=>h.warning?[h.warning.parent!]:[]),
+        ...tiles.map(t=>t.g),...markers.map(m=>m.g),
         ...enemies.map((e) => e.g),
         exit.g,
         ...(fight ? [fight.g] : []),
@@ -2571,7 +2676,7 @@ export class ClaytopiaEngine {
       floors,
       moving,
       hazards,
-      enemies,
+      enemies,tiles,markers,
       exit,
       fight,
       spawn: [floors[0].x, 0, floors[0].z + 1.5],
@@ -2588,7 +2693,7 @@ export class ClaytopiaEngine {
         (window as unknown as { webkitAudioContext: typeof AudioContext })
           .webkitAudioContext;
       this.ac ||= new AudioCtx();
-      if (this.ac.state === 'suspended') this.ac.resume();
+      if (this.ac.state === 'suspended') void this.ac.resume().catch(()=>{});
       const o = this.ac.createOscillator();
       const g = this.ac.createGain();
       o.type = 'sine';
@@ -2909,8 +3014,10 @@ export class ClaytopiaEngine {
     for (const f of this.currentStage().moving || []) {
       const ox = f.x;
       const oz = f.z;
-      f.x = (f.baseX ?? f.x) + Math.sin(t * 0.92 + f.phase) * 1.15;
-      f.z = (f.baseZ ?? f.z) + Math.cos(t * 0.62 + f.phase) * 0.65;
+      const [ax,az,speed]=f.motion??[1.15,.65,.92];
+      const phase=t*speed+f.phase;
+      f.x=(f.baseX??f.x)+Math.sin(phase)*ax;
+      f.z=(f.baseZ??f.z)+(f.motion?Math.sin(phase):Math.cos(t*.62+f.phase))*az;
       f.g.position.x = f.x;
       f.g.position.z = f.z;
       if (
@@ -2925,12 +3032,72 @@ export class ClaytopiaEngine {
     }
   }
 
+  private floorContains(p:PlatformFloor,x:number,z:number){
+    if(p.disabled)return false;
+    const xx=Math.abs(x-p.x)/(p.r-.07),zz=Math.abs(z-p.z)/(p.rz-.07);
+    return p.shape==='box'?xx<1&&zz<1:xx*xx+zz*zz<1;
+  }
+  private wallBlocked(x:number,z:number,y:number){
+    return (this.currentStage().design?.walls||[]).some(([wx,wz,wy,w,d,h])=>
+      Math.abs(x-wx)<w/2+.20&&Math.abs(z-wz)<d/2+.20&&y<wy+h-.08&&y+1.2>wy);
+  }
+  private tileTick(dt:number){
+    const p=this.player.position;
+    for(const t of this.currentStage().tiles||[]){
+      const f=t.floor;t.cool=Math.max(0,t.cool-dt);
+      if(f.disabled){
+        t.rest-=dt;
+        if(t.rest<=0){f.disabled=false;t.elapsed=0;t.g.visible=true;t.g.position.set(f.x,f.h,f.z);t.g.rotation.z=0;}
+        continue;
+      }
+      const on=this.grounded&&Math.abs(p.y-f.h)<.12&&this.floorContains(f,p.x,p.z);
+      if(f.effect==='spring'&&on&&Math.hypot(p.x-f.x,p.z-f.z)<.85&&t.cool===0){
+        this.vy=12.7;this.grounded=false;this.jumps=1;t.cool=.8;this.toast('Spring boost!');this.landSpring=1;
+      }
+      if(f.effect==='crumble'&&(on||t.elapsed>0)){
+        t.elapsed+=dt;t.g.rotation.z=Math.sin(t.elapsed*34)*.025;t.g.position.y=f.h-Math.min(.08,t.elapsed*.05);
+        if(t.elapsed>=1.65){f.disabled=true;t.rest=3;t.g.visible=false;if(on)this.grounded=false;this.toast('Platform collapsed!');}
+      }
+    }
+    for(const m of this.currentStage().markers||[]){
+      if(m.done)continue;
+      m.mesh.rotation.y+=dt*1.4;
+      if(Math.hypot(p.x-m.x,p.z-m.z)<.95&&Math.abs(p.y-m.h)<.9){
+        m.done=true;
+        if(this.currentStage().design?.objective==='switches')m.mesh.material=this.leaf2;else m.g.visible=false;
+        this.burst(m.g.position.clone().add(new T.Vector3(0,.5,0)));
+        this.toast(this.missionProgress());this.emitHud(true);
+      }
+    }
+  }
+  private missionReady(){
+    const info=this.currentStage();
+    if(this.challengeMode==='treasure'&&this.treasures<3)return false;
+    if(this.hasBoss()&&!this.bossDefeated)return false;
+    switch(info.design?.objective){
+      case 'switches':case 'relics':return !!info.markers?.every(m=>m.done);
+      case 'guards':return !!info.enemies?.every(e=>!e.alive);
+      case 'race':return this.challengeElapsed<(info.design.timeLimit??90);
+      case 'boss':return this.bossDefeated;
+      default:return this.currentScore()===info.coins.length;
+    }
+  }
+  private missionProgress(){
+    const info=this.currentStage(),d=info.design;
+    if(!d)return '';
+    if(d.objective==='race')return 'TIME LEFT · '+Math.max(0,Math.ceil((d.timeLimit??90)-this.challengeElapsed))+'s';
+    if(this.missionReady())return 'GATE OPEN';
+    if(d.objective==='guards')return 'GUARDS · '+(info.enemies||[]).filter(e=>!e.alive).length+'/'+(info.enemies||[]).length;
+    if(d.objective==='relics'||d.objective==='switches')return (d.objective==='relics'?'RELICS':'RUNESTONES')+' · '+(info.markers||[]).filter(m=>m.done).length+'/'+(info.markers||[]).length;
+    if(d.objective==='boss')return 'DEFEAT THE GUARDIAN';
+    return 'COINS · '+this.currentScore()+'/'+info.coins.length;
+  }
   private heightAt(x: number, z: number): number {
     if (this.stage >= 5) {
       let h = -5;
       const info = this.currentStage();
       for (const p of info.floors || []) {
-        if (((x - p.x) / (p.r - 0.07)) ** 2 + ((z - p.z) / (p.rz - 0.07)) ** 2 < 1) {
+        if (this.floorContains(p,x,z)) {
           h = Math.max(h, p.h);
         }
       }
@@ -3164,6 +3331,11 @@ export class ClaytopiaEngine {
         ) {
           this.hurt();
         }
+      } else if(s.kind==='crusher'){
+        const cycle=(this.time+s.phase)%3.8;
+        s.g.position.y=s.h+.65+(cycle<2.3?2.7:cycle<2.65?2.7*(1-(cycle-2.3)/.35):cycle<3.2?0:2.7*(cycle-3.2)/.6);
+        if(s.warning)s.warning.visible=cycle>1.25;
+        if(cycle>=2.59&&cycle<=3.22&&Math.hypot(this.player.position.x-s.x,this.player.position.z-s.z)<.98&&Math.abs(this.player.position.y-s.h)<1.3)this.hurt();
       } else if (s.kind === 'spitter') {
         s.cool -= dt;
         s.g.rotation.y = this.time * 1.4;
@@ -3204,10 +3376,16 @@ export class ClaytopiaEngine {
       const dz = this.player.position.z - e.g.position.z;
       const d = Math.hypot(dx, dz);
       const eligible = Math.abs(this.player.position.y - e.h) < 1.0;
-      if (eligible && d < 3.8 && d > 1.35) {
-        const x = e.g.position.x + (dx / d) * dt * 1.7;
-        const z = e.g.position.z + (dz / d) * dt * 1.7;
-        if (Math.abs(this.heightAt(x, z) - e.h) < 0.05) {
+      e.t=Math.max(0,e.t-dt);
+      const speed=e.role==='scout'?2.15:e.role==='shield'?1.15:1.7;
+      if(e.role==='caster'&&eligible&&d<5.2&&d>1.5&&e.t===0){
+        this.spawnOrb(e.g.position.x,e.h+.7,e.g.position.z,Math.atan2(dx,dz),4.8,'spore');e.t=2.7;
+      }
+      const chase=e.role==='caster'?d>3.0:d>1.35;
+      if (eligible && d < 4.6 && chase) {
+        const x = e.g.position.x + (dx / d) * dt * speed;
+        const z = e.g.position.z + (dz / d) * dt * speed;
+        if (Math.abs(this.heightAt(x, z) - e.h) < 0.05&&!this.wallBlocked(x,z,e.h)) {
           e.g.position.x = x;
           e.g.position.z = z;
         }
@@ -3215,6 +3393,9 @@ export class ClaytopiaEngine {
       e.g.rotation.y = Math.atan2(dx, dz);
       e.b.scale.y = 1 + Math.sin(this.time * 9) * 0.09;
       if (eligible && attacking && d < this.attackRange() && e.cool === 0) {
+        if(e.role==='shield'&&this.attackBonus===0&&this.powerTime<=0){
+          e.cool=.35;this.toast('Shield blocked! Use G heavy or E skill.');continue;
+        }
         e.hp = Math.max(0, e.hp - this.attackDamage());
         e.cool = 0.35;
         this.burst(e.g.position.clone().add(new T.Vector3(0, 0.5, 0)));
@@ -3384,7 +3565,7 @@ export class ClaytopiaEngine {
           if (this.stage === 2 || this.challengeMode==='bossRush') {
             this.win();
           } else {
-            if (this.extraScore === this.currentStage().coins.length) {
+            if (this.missionReady()) {
               this.stageExit().ring.visible = true;
             }
             this.toast(`${b.name} defeated! Reach the gate.`);
@@ -3571,7 +3752,7 @@ export class ClaytopiaEngine {
         this.velZ = dz * speed;
       }
 
-      const response = this.stage === 4 && this.grounded ? 7 : 16;
+      const response = (this.stage === 4||this.currentStage().theme==='ice') && this.grounded ? 5 : 16;
       const ease = 1 - Math.exp(-response * dt);
       this.velX += (dx * speed - this.velX) * ease;
       this.velZ += (dz * speed - this.velZ) * ease;
@@ -3579,12 +3760,12 @@ export class ClaytopiaEngine {
         const nx = px + this.velX * dt;
         const nz = pz + this.velZ * dt;
         const floor = this.heightAt(nx, nz);
-        if (floor <= py + 0.18) {
+        if (floor <= py + 0.18&&!this.wallBlocked(nx,nz,py)) {
           this.player.position.x = nx;
           this.player.position.z = nz;
         } else {
-          if (this.heightAt(nx, pz) <= py + 0.18) this.player.position.x = nx;
-          if (this.heightAt(px, nz) <= py + 0.18) this.player.position.z = nz;
+          if (this.heightAt(nx, pz) <= py + 0.18&&!this.wallBlocked(nx,pz,py)) this.player.position.x = nx;
+          if (this.heightAt(px, nz) <= py + 0.18&&!this.wallBlocked(px,nz,py)) this.player.position.z = nz;
         }
         const facing = Math.atan2(this.velX, this.velZ);
         const diff = Math.atan2(
@@ -3606,7 +3787,7 @@ export class ClaytopiaEngine {
         this.grounded = false;
       }
       if (!this.grounded) {
-        this.vy -= 15.5 * dt;
+        this.vy -= (this.currentStage().theme==='space'?12.2:15.5) * dt;
         this.player.position.y += this.vy * dt;
         if (this.vy <= 0 && this.player.position.y <= floor && py >= floor - 0.2) {
           this.player.position.y = floor;
@@ -3620,6 +3801,7 @@ export class ClaytopiaEngine {
       }
 
       if (this.player.position.y < -1.1) this.respawn();
+      this.tileTick(dt);
 
       const gait = Math.min(1, Math.hypot(this.velX, this.velZ) / 4.8);
       this.walkBlend += (gait - this.walkBlend) * (1 - Math.exp(-12 * dt));
@@ -3668,7 +3850,7 @@ export class ClaytopiaEngine {
         for (let i = 1; i < list.length; i++) {
           const p = list[i];
           if (
-            i > this.checkpoint &&
+            i > this.checkpoint && p.effect!=='crumble' && !p.disabled &&
             Math.hypot(
               this.player.position.x - p.x,
               this.player.position.z - p.z,
@@ -3708,13 +3890,6 @@ export class ClaytopiaEngine {
             this.gateFace.visible = false;
             this.portal.visible = true;
             this.toast('Garden gate unlocked!');
-          } else if (this.stage >= 3 && this.extraScore === activeCoins.length) {
-            if (!this.hasBoss() || this.bossDefeated) {
-              this.stageExit().ring.visible = true;
-              this.toast('Exit gate unlocked!');
-            } else {
-              this.toast(`All coins found! Defeat ${this.activeBoss().name}.`);
-            }
           } else if (this.stage === 1 && this.score % 5 === 0) {
             this.toast(`${this.score} coins found!`);
           }
@@ -3739,9 +3914,11 @@ export class ClaytopiaEngine {
       if (this.stage >= 3 && this.challengeMode!=='survival') {
         const exit = this.stageExit();
         exit.ring.rotation.z = this.time * 0.5;
+        const ready=this.missionReady();
+        if(ready&&!exit.ring.visible&&this.currentStage().design?.objective!=='race')this.toast('Exit gate unlocked!');
+        exit.ring.visible=ready;
         if (
-          this.extraScore === activeCoins.length &&
-          (!this.hasBoss() || this.bossDefeated) &&
+          ready &&
           Math.hypot(
             this.player.position.x - exit.x,
             this.player.position.z - exit.z,
@@ -3982,6 +4159,8 @@ export class ClaytopiaEngine {
   private computeGoalText(): string {
     const active = this.currentStage().coins;
     const n = this.currentScore();
+    const design=this.currentStage().design;
+    if(design)return this.missionReady()&&design.objective!=='race'?'Objective complete! Reach the glowing exit.':design.hint;
     if (this.stage === 1) {
       return n === active.length
         ? 'The gate is open! Head to the garden.'
@@ -4024,6 +4203,8 @@ export class ClaytopiaEngine {
     this.callbacks.onHudChange({
       stage: this.stage,
       stageName: info.name,
+      levelStyle:info.design?.label||'Classic adventure',
+      missionProgress:this.missionProgress(),
       score: this.currentScore(),
       totalCoins: info.coins.length,
       health: this.health,
@@ -4138,6 +4319,8 @@ export class ClaytopiaEngine {
       c.collected = false;
       c.g.visible = true;
     }
+    for(const t of this.currentStage().tiles||[]){t.floor.disabled=false;t.elapsed=t.rest=t.cool=0;t.g.visible=true;t.g.position.set(t.floor.x,t.floor.h,t.floor.z);t.g.rotation.z=0;}
+    for(const m of this.currentStage().markers||[]){m.done=false;m.g.visible=true;m.mesh.material=this.currentStage().design?.objective==='switches'?this.orange:this.violet;}
     for (const p of this.currentStage().powerups || []) {
       p.taken = false;
       p.g.visible = true;
@@ -4170,8 +4353,8 @@ export class ClaytopiaEngine {
       if (this.stage >= 5) {
         for (const e of this.currentStage().enemies || []) {
           e.alive = true;
-          e.hp = 2;
-          e.cool = 0;
+          e.hp = e.maxHP??2;
+          e.cool = 0;e.t=0;
           e.g.visible = true;
           e.g.position.set(e.x, e.h, e.z);
         }
@@ -4226,10 +4409,10 @@ export class ClaytopiaEngine {
   private setupChallengeItems(){
     for(const g of this.treasureItems)g.removeFromParent();this.treasureItems=[];this.treasures=0;
     if(this.challengeMode==='treasure'){
-      const info=this.currentStage();const floors=info.floors||[];if(!info.world||floors.length<4)return;
-      const indices=[1,Math.floor(floors.length/2),floors.length-2];
+      const info=this.currentStage();const floors=(info.floors||[]).filter(f=>f.effect!=='crumble');if(!info.world||!floors.length)return;
+      const indices=[Math.min(1,floors.length-1),Math.floor(floors.length/2),Math.max(0,floors.length-2)];
       for(let i=0;i<3;i++){
-        const f=floors[indices[i]],g=this.group(f.x+(i%2?-1:1)*f.r*.60,f.h+.55,f.z+.25,info.world);
+        const f=floors[indices[i]],g=this.group(f.x+(i%2?-1:1)*f.r*.60,f.h+.55,f.z+(i-1)*.8,info.world);
         this.mesh(this.cone,this.leaf2,0,.08,0,.23,.5,.23,g);
         this.mesh(this.cone,this.leaf2,0,-.22,0,.23,.5,.23,g).rotation.z=Math.PI;
         this.mesh(this.torus,this.gleam,0,0,0,.34,.34,.15,g).rotation.x=Math.PI/2;
@@ -4258,6 +4441,8 @@ export class ClaytopiaEngine {
   }
   private challengeTick(dt:number){
     this.challengeElapsed+=dt;
+    const design=this.currentStage().design;
+    if(design?.objective==='race'&&this.challengeElapsed>=(design.timeLimit??90)){this.failChallenge('The clock ran out. Retry the dash!');return;}
     if(this.challengeMode==='trial'&&this.challengeElapsed>=100){this.failChallenge('Time ran out. Try a faster route!');return;}
     if(this.challengeMode==='treasure'){
       for(const g of this.treasureItems){
@@ -4295,7 +4480,7 @@ export class ClaytopiaEngine {
     const chapter = Math.ceil(this.stage / LEVELS_PER_CHAPTER);
     this.modalIcon = '📖';
     this.modalTitle = `Chapter ${chapter} · ${STORY_TITLES[chapter - 1]}`;
-    this.modalText = `${this.currentStage().name} — ${this.storyFor(this.stage)}`;
+    this.modalText = `${this.currentStage().name} — ${this.storyFor(this.stage)}${this.currentStage().design?' · '+this.currentStage().design!.label+': '+this.currentStage().design!.hint:''}`;
     this.resumeLabel = `Begin level ${this.stage}`;
     this.newGameLabel = 'Main menu';
     this.overlayVisible = true;
@@ -4378,7 +4563,7 @@ export class ClaytopiaEngine {
       this.overlayVisible = false;
       this.emitHud(true);
     } else if(this.menuMode==='fail'){
-      this.startChallenge(this.challengeMode);
+      if(this.challengeMode==='story'||this.challengeMode==='free'){this.reset();this.menuMode='play';this.emitHud(true);}else this.startChallenge(this.challengeMode);
     } else if (this.won) {
       if(!['story','free'].includes(this.challengeMode)){this.mainMenu();return;}
       notifyLevelFinished();
@@ -4528,7 +4713,7 @@ export class ClaytopiaEngine {
       this.container.removeChild(this.renderer.domElement);
     }
     try {
-      this.ac?.close();
+      void this.ac?.close().catch(()=>{});
     } catch {
       // Ignore close errors
     }

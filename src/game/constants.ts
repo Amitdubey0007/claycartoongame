@@ -1,3 +1,4 @@
+import {designLevel} from './levelDesign.ts';
 import type {
   CoatId,
   HatId,
@@ -366,5 +367,5 @@ export function createWorldSpecs(): WorldSpec[] {
       hazard:slot%3===0?'roll':slot%3===1?'sweep':chapter.hazard,path,ferries});
   }
 
-  return worldSpecs;
+  return worldSpecs.map((spec,index)=>designLevel(spec,index+5));
 }
