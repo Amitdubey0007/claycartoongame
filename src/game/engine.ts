@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {WorldArt,BIOME_ART,type Biome} from './worldArt';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
   COAT_COLORS,
@@ -239,6 +240,14 @@ export class ClaytopiaEngine {
   private pickupMaterials!: Record<string, T.MeshStandardMaterial>;
   private warningMat!: T.MeshBasicMaterial;
 
+  private worldArt!:WorldArt;
+  private biomeOutfits=new Map<Biome,{g:T.Group;head:T.Group}>();
+  private basicHat:T.Object3D[]=[];
+  private keyLight!:T.DirectionalLight;
+  private rimLight!:T.DirectionalLight;
+  private ambientLight!:T.HemisphereLight;
+  private skyClouds:T.Group[]=[];
+  private atmosphere!:T.Points<T.BufferGeometry,T.PointsMaterial>;
   private slab = new RoundedBoxGeometry(2,.48,2,3,.10);
   private sphere!: T.SphereGeometry;
   private roundedRim!: T.LatheGeometry;
@@ -456,7 +465,10 @@ export class ClaytopiaEngine {
 
     this.initStorage();
     this.initLightsAndMaterials();
+    this.worldArt=new WorldArt(c=>this.mat(c,.055),this.compatibilityMode);
     this.initWorlds();
+    this.initAtmosphere();
+    this.applyBiomeLook('forest');
     this.initBindings();
     this.resize();
     this.applyWardrobe();
@@ -464,6 +476,49 @@ export class ClaytopiaEngine {
     this.callbacks.onStoreChange({ ...this.storeState });
     this.emitHud(true);
     this.rafId = window.requestAnimationFrame(this.frame);
+  }
+
+  private initAtmosphere(){
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
+    const cx=canvas.getContext('2d')!;const radial=cx.createRadialGradient(16,16,0,16,16,16);
+    radial.addColorStop(0,'rgba(255,255,255,.95)');radial.addColorStop(.28,'rgba(255,255,255,.65)');radial.addColorStop(1,'rgba(255,255,255,0)');cx.fillStyle=radial;cx.fillRect(0,0,32,32);
+    const map=new T.CanvasTexture(canvas),geo=new T.BufferGeometry();
+    const count=this.compatibilityMode?36:90,positions=new Float32Array(count*3);
+    for(let n=0;n<count;n++){positions[n*3]=this.range(-24,24);positions[n*3+1]=this.range(.3,13);positions[n*3+2]=this.range(-25,25);}
+    geo.setAttribute('position',new T.BufferAttribute(positions,3));
+    this.atmosphere=new T.Points(geo,new T.PointsMaterial({color:0xffffff,map,size:.18,transparent:true,opacity:.72,depthWrite:false,blending:T.NormalBlending}));
+    this.atmosphere.frustumCulled=false;this.scene.add(this.atmosphere);
+  }
+  private updateAtmosphere(dt:number){
+    const theme=this.currentStage().theme||'forest',a=this.atmosphere.geometry.attributes.position;
+    const falling=theme==='ice'||theme==='sky',rise=theme==='lava'||theme==='ocean'||theme==='haunted';
+    for(let i=0;i<a.count;i++){
+      let x=a.getX(i)+dt*(.28+Math.sin(i+this.time*.45)*.25),y=a.getY(i)+dt*(falling?-.55:rise?.7:.04*Math.sin(i+this.time)),z=a.getZ(i);
+      if(y>13)y=.35;if(y<.3)y=13;if(x>24)x=-24;
+      a.setXYZ(i,x,y,z);
+    }a.needsUpdate=true;
+  }
+  private applyBiomeLook(theme:Biome){
+    const art=BIOME_ART[theme];
+    this.keyLight.color.setHex(art.key);this.rimLight.color.setHex(art.fill);
+    this.ambientLight.groundColor.setHex(art.ground);this.ambientLight.color.setHex(art.fill);
+    this.keyLight.intensity=theme==='haunted'||theme==='space'?2.15:2.75;
+    this.rimLight.intensity=theme==='haunted'||theme==='space'?1.45:1.05;
+    (this.scene.fog as T.FogExp2).density=art.fog;
+    this.renderer.toneMappingExposure=theme==='haunted'||theme==='space'?1.03:1.12;
+    this.sea.material.roughness=theme==='lava'||theme==='desert'||theme==='space'?.9:.56;
+    const cloudVisible=['forest','ice','sky','candy','castle','desert','prehistoric'].includes(theme);
+    this.skyClouds.forEach(g=>g.visible=cloudVisible);
+    if(this.atmosphere){
+      this.atmosphere.material.color.setHex(theme==='lava'?0xffc267:theme==='haunted'?0xc3f0af:theme==='ocean'?0xa6e9df:theme==='space'?0xcddcff:0xfff2dc);
+      this.atmosphere.material.size=theme==='ice'?.24:theme==='space'?.19:.16;
+    }
+    let outfit=this.biomeOutfits.get(theme);
+    if(!outfit){outfit=this.worldArt.outfit(this.body,theme,this.hatMat);this.biomeOutfits.set(theme,outfit);}
+    this.biomeOutfits.forEach((o,k)=>o.g.visible=k===theme);
+    // Preserve the purchased character silhouette; use the biome backpack on every hero.
+    const pip=this.wardrobe.hero==='pip';
+    outfit.head.visible=pip;this.basicHat.forEach(o=>o.visible=!pip);
   }
 
   private rand = (): number => {
@@ -501,11 +556,11 @@ export class ClaytopiaEngine {
   private mat(color: number, b = 0.035): T.MeshStandardMaterial {
     return new T.MeshStandardMaterial({
       color,
-      roughness: 0.72,
+      roughness: 0.83,
       metalness: 0,
       map: this.pigment,
       bumpMap: this.bump,
-      bumpScale: b * 0.88,
+      bumpScale: Math.min(.09,b * 1.18),
       envMapIntensity: 0.3,
     });
   }
@@ -568,14 +623,14 @@ export class ClaytopiaEngine {
   }
 
   private initLightsAndMaterials(): void {
-    const hemi = new T.HemisphereLight(0xfff3d4, 0x65778c, 1.55);
+    const hemi = this.ambientLight=new T.HemisphereLight(0xfff3d4, 0x65778c, 1.22);
     this.scene.add(hemi);
-    const sun = new T.DirectionalLight(0xffe5bd, 3.1);
-    sun.position.set(-11, 17, 10);
+    const sun = this.keyLight=new T.DirectionalLight(0xffe5bd, 2.75);
+    sun.position.set(-12, 19, 10);
     sun.castShadow = true;
     sun.shadow.mapSize.set(
-      this.compatibilityMode ? 512 : 1024,
-      this.compatibilityMode ? 512 : 1024,
+      this.compatibilityMode ? 512 : 2048,
+      this.compatibilityMode ? 512 : 2048,
     );
     Object.assign(sun.shadow.camera, {
       left: -19,
@@ -589,7 +644,7 @@ export class ClaytopiaEngine {
     sun.shadow.normalBias = 0.025;
     sun.shadow.radius = 4;
     this.scene.add(sun);
-    const fill = new T.DirectionalLight(0xbdefff, 0.9);
+    const fill = this.rimLight=new T.DirectionalLight(0xbdefff, 1.05);
     fill.position.set(12, 9, -15);
     this.scene.add(fill);
 
@@ -634,7 +689,7 @@ export class ClaytopiaEngine {
     }
     this.bump = new T.CanvasTexture(tex);
     this.bump.wrapS = this.bump.wrapT = T.RepeatWrapping;
-    this.bump.anisotropy = 8;
+    this.bump.anisotropy = Math.min(8,this.renderer.capabilities.getMaxAnisotropy());
 
     const tintTex = document.createElement('canvas');
     tintTex.width = tintTex.height = 256;
@@ -646,10 +701,15 @@ export class ClaytopiaEngine {
       const y = this.range(0, 256);
       const r = this.range(8, 55);
       const grad = tx.createRadialGradient(x, y, 0, x, y, r);
-      grad.addColorStop(0, 'rgba(115,115,115,.06)');
+      grad.addColorStop(0, 'rgba(105,105,105,.115)');
       grad.addColorStop(1, 'rgba(115,115,115,0)');
       tx.fillStyle = grad;
       tx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for(let i=0;i<5000;i++){
+      const shade=this.rand()>.5?255:142;
+      tx.fillStyle=`rgba(${shade},${shade},${shade},${this.range(.025,.085)})`;
+      tx.fillRect(this.rand()*256,this.rand()*256,this.range(.5,2.2),this.range(.5,2.2));
     }
     this.pigment = new T.CanvasTexture(tintTex);
     this.pigment.colorSpace = T.SRGBColorSpace;
@@ -697,7 +757,7 @@ export class ClaytopiaEngine {
       side: T.DoubleSide,
     });
 
-    this.sphere = new T.SphereGeometry(1, 36, 24);
+    this.sphere = new T.SphereGeometry(1, this.compatibilityMode?20:32, this.compatibilityMode?14:22);
     const arr = this.sphere.attributes.position;
     for (let i = 0; i < arr.count; i++) {
       const x = arr.getX(i);
@@ -935,6 +995,7 @@ export class ClaytopiaEngine {
         if (excluded.has(a)) return;
       }
       const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+      if(mat.transparent)return;
       const k = `${o.geometry.uuid}:${mat.uuid}:${o.castShadow}`;
       const list = sets.get(k) || [];
       list.push(o);
@@ -966,6 +1027,13 @@ export class ClaytopiaEngine {
         bumpScale: 0.025,
       }),
     );
+    this.sea.material.onBeforeCompile=(shader)=>{
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vClaySea;').replace('#include <begin_vertex>','#include <begin_vertex>\nvClaySea=position.xy;');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vClaySea;').replace('#include <color_fragment>',`#include <color_fragment>
+        float bands=sin(vClaySea.x*1.7+sin(vClaySea.y*.88)*1.7)+sin(vClaySea.y*2.14+sin(vClaySea.x*.64));
+        float flecks=sin(vClaySea.x*17.5+vClaySea.y*22.3)*sin(vClaySea.y*19.2-vClaySea.x*12.4);
+        diffuseColor.rgb*=.98+.055*bands+.022*flecks;`);
+    };
     this.sea.rotation.x = -Math.PI / 2;
     this.sea.position.y = -1.05;
     this.sea.receiveShadow = true;
@@ -1250,9 +1318,9 @@ export class ClaytopiaEngine {
     const trouser = this.mat(0x64898b);
     this.blob(this.teal, 0, 0.69, 0, 0.39, 0.45, 0.29, this.body);
     this.blob(skin, 0, 1.34, 0, 0.49, 0.48, 0.45, this.body);
-    this.blob(this.hatMat, 0, 1.63, -0.035, 0.59, 0.2, 0.52, this.body);
-    this.blob(this.hatMat, 0, 1.81, -0.04, 0.43, 0.24, 0.42, this.body);
-    this.blob(this.leaf, 0, 2.03, -0.04, 0.075, 0.17, 0.075, this.body);
+    this.basicHat.push(this.blob(this.hatMat, 0, 1.63, -0.035, 0.59, 0.2, 0.52, this.body));
+    this.basicHat.push(this.blob(this.hatMat, 0, 1.81, -0.04, 0.43, 0.24, 0.42, this.body));
+    this.basicHat.push(this.blob(this.leaf, 0, 2.03, -0.04, 0.075, 0.17, 0.075, this.body));
     this.sprout = this.blob(
       this.leaf2,
       0.14,
@@ -1264,6 +1332,7 @@ export class ClaytopiaEngine {
       this.body,
     );
     this.sprout.rotation.z = 0.5;
+    this.basicHat.push(this.sprout);
     this.blob(skin, -0.47, 1.32, 0, 0.12, 0.15, 0.13, this.body);
     this.blob(skin, 0.47, 1.32, 0, 0.12, 0.15, 0.13, this.body);
     for (const x of [-0.16, 0.16]) {
@@ -1300,6 +1369,7 @@ export class ClaytopiaEngine {
       0.46,
       this.body,
     );
+    this.basicHat.push(brim);
     brim.rotation.x = Math.PI / 2;
     brim.scale.z = 0.44;
     for (const x of [-0.16, 0.16]) {
@@ -2062,7 +2132,7 @@ export class ClaytopiaEngine {
         coins: this.coins,
         spawn: [0, 0, 8],
         sky: 0xbce7ea,
-        water: 0x68bec4,
+        water: 0x68bec4,theme: 'forest',
       },
       {
         name: 'Mushroom Reef',
@@ -2070,7 +2140,7 @@ export class ClaytopiaEngine {
         coins: this.reefCoins,
         spawn: [0, 0, 12],
         sky: 0xd7e7d9,
-        water: 0x76bcb9,
+        water: 0x76bcb9,theme: 'forest',
       },
       {
         name: 'Terracotta Canyon',
@@ -2078,7 +2148,7 @@ export class ClaytopiaEngine {
         coins: this.canyonCoins,
         spawn: [0, 0, 10],
         sky: 0xf1d4b9,
-        water: 0xca9b81,
+        water: 0xca9b81,theme: 'desert',
       },
       {
         name: 'Frosted Peaks',
@@ -2086,10 +2156,22 @@ export class ClaytopiaEngine {
         coins: this.frostCoins,
         spawn: [0, 0, 11],
         sky: 0xd0e3f0,
-        water: 0x86b9d0,
+        water: 0x86b9d0,theme: 'ice',
       },
     ];
 
+    // Dress the four existing hand-built stages without changing their collision maps.
+    const meadowArt=this.group(0,0,0,meadow);
+    this.worldArt.dress(meadowArt,{x:0,z:0,h:0,r:12,rz:12},'forest',1,false);
+    this.worldArt.skyline(meadowArt,'forest',1);
+    this.batchStatic(meadowArt,new Set());
+    this.worldArt.dress(reef,{x:0,z:9,h:0,r:8.5,rz:4.8},'forest',0,true);
+    this.worldArt.dress(reef,{x:0,z:-9,h:0,r:8.5,rz:4.8},'forest',2,true);
+    this.worldArt.skyline(reef,'forest',2);
+    this.canyonFloors.forEach((f,i)=>this.worldArt.dress(canyon,f,'desert',i,i===0||i===this.canyonFloors.length-1));
+    this.worldArt.skyline(canyon,'desert',3);
+    this.frostFloors.forEach((f,i)=>this.worldArt.dress(frost,f,'ice',i,i===0||i===this.frostFloors.length-1));
+    this.worldArt.skyline(frost,'ice',4);
     this.batchStatic(
       reef,
       new Set([
@@ -2131,6 +2213,7 @@ export class ClaytopiaEngine {
         Math.cos(a) * dist,
       );
       c.rotation.y = a;
+      this.skyClouds.push(c);
       for (let j = 0; j < 5; j++) {
         const cloud = this.blob(
           cloudMaterial,
@@ -2219,49 +2302,12 @@ export class ClaytopiaEngine {
     matBase: T.Material,
   ): BossFight {
     const g = this.group(arena.x, arena.h, arena.z - 0.6, root);
-    const b = this.group(0, 0, 0, g);
-    const arms: T.Group[] = [];
-    const stars: T.Group[] = [];
-    this.blob(matMain, 0, 1.1, 0, 1.02, 1.16, 0.84, b);
-    this.blob(matBase, 0, 0.64, 0, 0.94, 0.42, 0.86, b);
-    this.blob(matMain, 0, 2.05, 0, 0.91, 0.78, 0.8, b);
-    for (const side of [-1, 1]) {
-      this.blob(matAccent, side * 0.73, 2.57, 0, 0.32, 0.4, 0.28, b);
-      this.blob(this.cream, side * 0.31, 2.12, 0.71, 0.22, 0.26, 0.14, b);
-      this.blob(this.dark, side * 0.31, 2.09, 0.84, 0.087, 0.12, 0.045, b);
-      this.blob(matBase, side * 0.47, 0.19, 0.17, 0.44, 0.24, 0.47, b);
-      const a = this.group(side * 0.92, 1.35, 0, b);
-      this.blob(matMain, side * 0.28, -0.2, 0, 0.42, 0.57, 0.4, a);
-      this.blob(matAccent, side * 0.46, -0.52, 0.05, 0.36, 0.32, 0.37, a);
-      arms.push(a);
-    }
-    this.blob(matAccent, 0, 1.83, 0.78, 0.17, 0.13, 0.13, b);
-    this.blob(this.dark, 0, 1.6, 0.7, 0.17, 0.055, 0.04, b);
-    for (let i = 0; i < 5; i++) {
-      const x = (i - 2) * 0.24;
-      const c = this.mesh(this.cone, matAccent, x, 2.78, 0, 0.16, 0.48, 0.17, b);
-      c.rotation.z = -(i - 2) * 0.18;
-    }
-    for (let i = 0; i < 3; i++) {
-      const a = this.group(0, 3.25, 0, g);
-      this.blob(this.gleam, 0, 0, 0, 0.14, 0.14, 0.14, a);
-      a.visible = false;
-      stars.push(a);
-    }
-    // Crest and chest jewel vary by biome rather than reusing the explorer silhouette.
-    this.blob(matBase,0,1.17,.77,.53,.52,.15,b);
-    this.mesh(new T.OctahedronGeometry(1,0),matAccent,0,1.17,.96,.28,.38,.20,b);
-    for(const side of [-1,1]){
-      this.blob(matBase,side*.76,1.94,0,.35,.30,.40,b);
-      const brow=this.blob(matBase,side*.31,2.35,.71,.28,.09,.17,b);brow.rotation.z=side*.24;
-      if(['ice','crystal','space'].includes(spec.theme)){
-        this.mesh(new T.OctahedronGeometry(1,0),matAccent,side*.79,2.64,0,.28,.61,.32,b).rotation.z=-side*.27;
-      }else if(['forest','prehistoric','haunted'].includes(spec.theme)){
-        this.blob(this.bark,side*.70,2.77,-.08,.14,.47,.14,b).rotation.z=-side*.42;
-        this.blob(matAccent,side*.96,3.01,-.04,.39,.15,.24,b).rotation.z=side*.28;
-      }else if(spec.theme==='ocean'){
-        for(let i=0;i<3;i++)this.blob(matAccent,side*(.60+i*.23),1.75-i*.24,-.32,.18,.46,.20,b).rotation.z=-side*.58;
-      }
+    this.worldArt.shadow(g,0,0,1.6,1.25);
+    const {body:b,arms}=this.worldArt.guardian(g,spec.theme,spec.boss![0]);
+    const stars:T.Group[]=[];
+    for(let i=0;i<3;i++){
+      const a=this.group(0,3.25,0,g);
+      this.worldArt.gem(a,0xffe387,0,0,0,.14,.19,.14);a.visible=false;stars.push(a);
     }
     const r = this.groundRing(g, 3.05);
     return {
@@ -2278,144 +2324,6 @@ export class ClaytopiaEngine {
       z: arena.z - 0.6,
       arena,
     };
-  }
-
-  private decorateNew(
-    root: T.Group,
-    p: PlatformFloor,
-    style: WorldSpec['theme'],
-    accent: T.Material,
-    top: T.Material,
-    base: T.Material,
-  ): void {
-    const x = p.x + p.r * 0.64;
-    const z = p.z + 0.12;
-    const h = p.h;
-    const g = this.group(x, h, z, root);
-    if (style === 'forest') {
-      this.blob(this.bark, 0, 0.78, 0, 0.25, 0.86, 0.27, g);
-      for (let i = 0; i < 5; i++) {
-        const a = i * 2.4;
-        this.blob(
-          i % 2 ? this.leaf : this.leaf2,
-          Math.cos(a) * 0.45,
-          1.7 + Math.sin(a) * 0.22,
-          Math.sin(a) * 0.43,
-          0.77,
-          0.79,
-          0.75,
-          g,
-        );
-      }
-      for (let i = 0; i < 4; i++) {
-        this.blob(
-          this.red,
-          0.35 * Math.cos(i * 1.6),
-          1.8,
-          0.6 * Math.sin(i * 1.6),
-          0.13,
-          0.14,
-          0.12,
-          g,
-        );
-      }
-    } else if (style === 'lava') {
-      for (let i = 0; i < 3; i++) {
-        const a = this.mesh(
-          this.cone,
-          i === 1 ? accent : base,
-          (i - 1) * 0.32,
-          0.5 + i * 0.12,
-          0,
-          0.32,
-          1 + i * 0.5,
-          0.32,
-          g,
-        );
-        a.rotation.z = (i - 1) * 0.14;
-      }
-      this.blob(this.orange, 0, 0.1, 0, 0.65, 0.1, 0.6, g);
-    } else if (style === 'candy') {
-      this.blob(this.cream, 0, 0.75, 0, 0.12, 0.85, 0.12, g);
-      this.blob(accent, 0, 1.63, 0, 0.7, 0.7, 0.25, g);
-      for (let i = 0; i < 7; i++) {
-        const a = (i * Math.PI * 2) / 7;
-        this.blob(
-          this.cream,
-          Math.sin(a) * 0.38,
-          1.63 + Math.cos(a) * 0.38,
-          0.23,
-          0.19,
-          0.12,
-          0.04,
-          g,
-        ).rotation.z = -a;
-      }
-    } else if (style === 'crystal') {
-      for (let i = 0; i < 4; i++) {
-        const a = i * 1.8;
-        const m = this.mesh(
-          new T.OctahedronGeometry(1, 0),
-          accent,
-          Math.sin(a) * 0.4,
-          0.74 + (i % 2) * 0.18,
-          Math.cos(a) * 0.3,
-          0.32,
-          0.85,
-          0.31,
-          g,
-        );
-        m.rotation.z = Math.sin(a) * 0.27;
-      }
-    } else if (style === 'sky') {
-      this.blob(this.cream, 0, 0.45, 0, 0.85, 0.46, 0.6, g);
-      this.blob(this.white, -0.45, 0.63, 0, 0.49, 0.4, 0.49, g);
-      this.blob(this.white, 0.45, 0.63, 0, 0.49, 0.4, 0.49, g);
-      this.blob(this.sand, 0, 0.83, 0.05, 0.46, 0.11, 0.44, g);
-    } else if(style==='ice'){
-      for(let i=0;i<4;i++){
-        this.mesh(this.cone,i===0?accent:top,(i-1.5)*.26,.65+i*.19,0,.24,1.35+i*.17,.24,g).rotation.z=(i-1.5)*.15;
-      }
-      this.blob(this.white,0,.12,0,.66,.14,.58,g);
-    } else if(style==='desert'){
-      for(let i=0;i<3;i++)this.mesh(this.roundedRim,i%2?top:base,0,.18+i*.37,0,.76-i*.18,1.4,.76-i*.18,g);
-      this.blob(accent,0,1.38,0,.23,.27,.23,g);
-    } else if(style==='ocean'){
-      for(let i=0;i<5;i++){
-        const q=this.blob(i%2?accent:this.pink,(i-2)*.20,.55+(i%2)*.15,0,.11,.72,.13,g);
-        q.rotation.z=(i-2)*.27;
-      }
-      this.blob(this.cream,0,.12,0,.65,.10,.54,g);
-      this.blob(this.white,0,.43,.30,.18,.19,.18,g);
-    } else if(style==='haunted'){
-      this.blob(base,0,.8,0,.19,.85,.19,g).rotation.z=.10;
-      for(let i=0;i<3;i++)this.blob(base,(i-1)*.34,1.45+Math.abs(i-1)*.22,0,.12,.54,.13,g).rotation.z=(i-1)*-.45;
-      this.blob(accent,.42,1.08,0,.22,.29,.22,g);this.blob(this.dark,.42,1.36,0,.25,.06,.25,g);
-    } else if(style==='prehistoric'){
-      this.blob(this.bark,0,.68,0,.24,.72,.25,g);
-      for(let i=0;i<6;i++){const a=i*Math.PI/3;const f=this.blob(i%2?top:this.leaf2,Math.cos(a)*.55,1.40,Math.sin(a)*.55,.65,.13,.26,g);f.rotation.y=-a;}
-      this.blob(accent,.47,.30,.16,.22,.32,.22,g);
-    } else if(style==='space'){
-      this.mesh(this.torus,accent,0,1.3,0,.67,.67,.54,g).rotation.x=.45;
-      this.blob(base,0,1.3,0,.49,.49,.49,g);
-      for(let i=0;i<3;i++)this.mesh(this.cone,accent,(i-1)*.3,.28,0,.18,.57,.18,g);
-    } else {
-      this.mesh(this.roundedRim, base, 0, 0.7, 0, 0.52, 3.4, 0.52, g);
-      this.disk(top, 0, 1.58, 0, 0.65, 0.25, g);
-      for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2;
-        this.blob(
-          accent,
-          Math.sin(a) * 0.43,
-          1.84,
-          Math.cos(a) * 0.43,
-          0.17,
-          0.24,
-          0.18,
-          g,
-        );
-      }
-    }
   }
 
   private buildWorld(k: number): void {
@@ -2438,6 +2346,7 @@ export class ClaytopiaEngine {
 
     const makeGuard=(x:number,z:number,h:number)=>{
       const g=this.group(x,h,z,root),b=this.group(0,0,0,g);
+      this.worldArt.shadow(g,0,0,.7,.62);
       const role=design?.objective==='guards'?(['scout','shield','caster'] as const)[enemies.length%3]:'scout';
       this.blob(role==='caster'?this.violet:role==='shield'?this.stone:accent,0,.46,0,.5,.48,.46,b);
       this.blob(base,0,.78,0,.39,.19,.38,b);
@@ -2447,6 +2356,18 @@ export class ClaytopiaEngine {
         this.blob(this.orange,side*.42,.32,0,.19,.30,.23,b);
       }
       this.blob(this.dark,0,.29,.43,.14,.045,.035,b);
+      const themed=this.worldArt.group(b,0,.12,0);
+      // The local creature's silhouette complements its tactical role.
+      if(spec.theme==='forest'){this.worldArt.ball(themed,0xad5846,0,.77,0,.59,.24,.54);for(let j=0;j<5;j++){let q=j*2.4;this.worldArt.ball(themed,0xffe3b5,Math.cos(q)*.34,.91,Math.sin(q)*.31,.07,.035,.07);}}
+      else if(spec.theme==='ocean'){for(const side of [-1,1])this.worldArt.ball(themed,0xe6aa96,side*.46,.20,0,.28,.13,.20);}
+      else if(spec.theme==='space'||spec.theme==='castle'){this.worldArt.cube(themed,0x636c88,0,.61,0,.43,.19,.43);this.worldArt.gem(themed,spec.accent,0,.61,.46,.12,.15,.05);}
+      else if(spec.theme==='haunted'){this.worldArt.taper(themed,spec.base,0,.94,-.04,.35,.39,.32).rotation.z=.28;}
+      else if(spec.theme==='ice'){for(const side of [-1,1])this.worldArt.ball(themed,0xeaf3e7,side*.37,.57,0,.21,.32,.19);}
+      else if(spec.theme==='prehistoric'){for(let j=0;j<3;j++)this.worldArt.taper(themed,spec.accent,0,.7,-.25+j*.22,.13,.24,.11);}
+      else if(spec.theme==='lava'||spec.theme==='crystal'){for(const side of [-1,1])this.worldArt.gem(themed,spec.accent,side*.30,.72,0,.16,.30,.16);}
+      else if(spec.theme==='candy'){this.worldArt.ball(themed,0xffefd6,0,.71,0,.46,.22,.43);this.worldArt.ball(themed,0xde6680,0,.93,0,.12);}
+      else if(spec.theme==='sky'){for(const side of [-1,1])this.worldArt.ball(themed,0xffe9c7,side*.49,.41,0,.29,.18,.12).rotation.z=side*.4;}
+      else if(spec.theme==='desert'){this.worldArt.drum(themed,spec.accent,0,.66,0,.49,.08);this.worldArt.ball(themed,spec.base,0,.8,0,.36,.22,.35);}
       if(role==='shield'){
         this.blob(this.blue,0,.38,.43,.36,.43,.14,b);
         this.blob(this.gold,0,.4,.56,.13,.15,.07,b);
@@ -2508,39 +2429,8 @@ export class ClaytopiaEngine {
       if (i > 0 && i < spec.path.length - 1 && k % 2 === 0) {
         this.makeCoin(root, cc, x - 0.65, z + 0.95, h);
       }
-      if(!art?.effect && design?.layout!=='maze') this.decorateNew(root, p, spec.theme, accent, top, base);
-      if(k>=21 && !art?.effect && design?.layout!=='maze'){
-        const earth=this.sand;
-        for(let j=0;j<4;j++){
-          const zz=z+(j-1.5)*r*.34;
-          const stone=this.blob(j%2?earth:accent,x-.36+Math.sin(j*1.5)*.12,h+.027,zz,.34,.035,.24,root);
-          stone.rotation.y=j*.75;
-          const edge=this.blob(base,x-r*.73,h+.12,z+(j-1.5)*r*.37,.20,.16,.17,root);
-          edge.rotation.y=j*1.2;
-          if(['forest','haunted','prehistoric','ocean'].includes(spec.theme)){
-            this.blob(top,x-r*.78,h+.16,z+(j-1.5)*r*.37,.07,.23,.08,root).rotation.z=j%2 ? .28:-.27;
-          }
-        }
-        if(i===0||i===spec.path.length-1){
-          const pillar=this.group(x-r*.61,h,z+.16,root);
-          this.mesh(this.roundedRim,base,0,.34,0,.34,2.4,.33,pillar);
-          this.disk(accent,0,.73,0,.42,.10,pillar);
-          this.blob(accent,0,.95,0,.20,.27,.20,pillar);
-        }
-      }
-      for (let j = 0; j < (art?.effect?0:7); j++) {
-        const a = j * 2.4;
-        this.blob(
-          j % 2 ? accent : base,
-          x + Math.cos(a) * r * 0.8,
-          h + 0.03,
-          z + Math.sin(a) * r * 0.8,
-          0.16,
-          0.085,
-          0.15,
-          root,
-        );
-      }
+      if(!art?.effect&&design?.layout!=='maze')this.worldArt.dress(root,p,spec.theme,i,i===0||i===spec.path.length-1);
+      if(design?.layout==='maze'&&i!==1&&!art?.effect)this.worldArt.dress(root,p,spec.theme,i,true);
       if (!design && i > 0 && i < spec.path.length - 1) {
         const g = this.group(x, h + 0.48, z, root);
         if (spec.hazard === 'sweep') {
@@ -2596,6 +2486,13 @@ export class ClaytopiaEngine {
       }
     }
 
+    if(design?.layout==='maze'){
+      const f=floors[1];
+      for(const side of [-1,1]){
+        const p=this.group(f.x+side*f.r*.91,f.h,f.z+f.rz*.75,root);
+        this.worldArt.prop(p,spec.theme,.54,side===1?0:1);
+      }
+    }
     for(const [x,z,h] of design?.guardSpots||[])makeGuard(x,z,h);
     for(const [x,z,h,kind] of design?.hazards||[])makeHazard(x,z,h,kind);
     for(const [x,z,y,w,d,h] of design?.walls||[]){
@@ -2629,32 +2526,14 @@ export class ClaytopiaEngine {
     const arena = floors[floors.length - 1];
     if(design?.layout==='boss'||design?.layout==='arena'){
       const courts=design.layout==='boss'?[arena]:floors.slice(1,-1);
-      for(const court of courts)for(const side of [-1,1]){
-        const p=this.group(court.x+side*court.r*.73,court.h,court.z-court.rz*.34,root);
-        this.mesh(this.slab,base,0,.8,0,.45,3.3,.45,p);
-        this.disk(accent,0,1.65,0,.59,.18,p);
-        this.mesh(this.cone,accent,0,2.06,0,.53,.8,.53,p);
-        this.blob(this.gold,0,2.51,0,.15,.15,.15,p);
-      }
+      for(const court of courts)this.worldArt.court(root,court,spec.theme,design.layout==='boss');
     }
     const exit = this.finishArch(root, arena.x, arena.z - arena.r * 0.57, arena.h, base);
+    this.worldArt.gate(exit.g,spec.theme);
     const fight = spec.boss
       ? this.newGuardian(root, spec, arena, top, accent, base)
       : null;
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      const rad = 16 + this.rand() * 4;
-      this.blob(
-        base,
-        Math.cos(a) * rad,
-        -0.45,
-        Math.sin(a) * rad,
-        this.range(0.65, 1.4),
-        this.range(0.7, 2.4),
-        this.range(0.8, 1.5),
-        root,
-      );
-    }
+    this.worldArt.skyline(root,spec.theme,k);
     this.batchStatic(
       root,
       new Set([
@@ -2893,6 +2772,7 @@ export class ClaytopiaEngine {
     }
     const hero=HEROES.find(h=>h.id===this.wardrobe.hero)||HEROES[0];
     this.heroSkin.color.setHex(hero.color);
+    this.applyBiomeLook(this.currentStage().theme||'forest');
     for(const id of Object.keys(this.heroVariants))this.heroVariants[id].visible=id===hero.id;
     this.petModel.visible=this.wardrobe.pet!=='none';
     this.petColor.color.setHex(PETS.find(p=>p.id===this.wardrobe.pet)?.color||0xd9965d);
@@ -3464,7 +3344,10 @@ export class ClaytopiaEngine {
       if (a.elapsed > (enraged ? 1.2 : 1.8)) {
         a.phase = 'windup';
         a.elapsed = 0;
-        a.mode = a.round % 3;
+        const theme=this.currentStage().theme||'forest';
+        const patterns:Partial<Record<Biome,number[]>>={lava:[0,0,1,2],crystal:[2,0,2,1],sky:[1,2,1,0],ice:[0,2,0,1],desert:[1,0,1,2],ocean:[2,1,2,0],haunted:[2,2,0,1],prehistoric:[1,1,0,2],space:[2,1,0,2]};
+        const seq=patterns[theme]||[0,1,2];
+        a.mode=seq[a.round%seq.length];
         a.heading = Math.atan2(dx, dz);
         a.hit = false;
         this.bossPhaseText =
@@ -3702,6 +3585,7 @@ export class ClaytopiaEngine {
 
     if (!this.paused) {
       this.time += dt;
+      this.updateAtmosphere(dt);
       this.challengeTick(dt);
       if(this.paused)return;
       if (this.stage === 2) this.moveFerries(this.time);
@@ -4203,6 +4087,7 @@ export class ClaytopiaEngine {
     this.callbacks.onHudChange({
       stage: this.stage,
       stageName: info.name,
+      biomeName:BIOME_ART[info.theme||'forest'].name,
       levelStyle:info.design?.label||'Classic adventure',
       missionProgress:this.missionProgress(),
       score: this.currentScore(),
@@ -4262,6 +4147,8 @@ export class ClaytopiaEngine {
       if(obj instanceof T.Material)mats.add(obj);
     }
     Object.values(this.pickupMaterials).forEach(m=>mats.add(m));
+    this.worldArt.geometries.forEach(g=>geos.add(g));
+    this.worldArt.materials.forEach(m=>mats.add(m));mats.add(this.worldArt.shadowMaterial);
     this.scene.traverse(o=>{if(o instanceof T.Mesh){geos.add(o.geometry);for(const m of (Array.isArray(o.material)?o.material:[o.material]))mats.add(m);}});
     const deadGeos=new Set<T.BufferGeometry>(),deadMats=new Set<T.Material>();
     root.traverse(o=>{if(o instanceof T.Mesh){if(!geos.has(o.geometry))deadGeos.add(o.geometry);
@@ -4284,6 +4171,7 @@ export class ClaytopiaEngine {
     (this.scene.background as T.Color).setHex(updated.sky);
     (this.scene.fog as T.FogExp2).color.setHex(updated.sky);
     this.sea.material.color.setHex(updated.water);
+    this.applyBiomeLook(updated.theme||'forest');
     this.reset();
   }
 
@@ -4708,6 +4596,8 @@ export class ClaytopiaEngine {
     window.clearTimeout(this.toastTimer);
     for (const fn of this.cleanupFns) fn();
     this.cleanupFns.length = 0;
+    this.worldArt.geometries.forEach(g=>g.dispose());this.worldArt.materials.forEach(m=>m.dispose());this.worldArt.shadowMaterial.map?.dispose();this.worldArt.shadowMaterial.dispose();
+    this.atmosphere.geometry.dispose();this.atmosphere.material.map?.dispose();this.atmosphere.material.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);

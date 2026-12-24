@@ -124,7 +124,7 @@ export function GameHud({
       </div>
 
       <div className="objective">
-        <small>{hud.challengeText||'Island quest'}</small>
+        <small>{hud.challengeText||hud.biomeName}</small>
         <div
           id="progress"
           style={{

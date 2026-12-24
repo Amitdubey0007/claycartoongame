@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 1.3.0
+# Web release acceptance checklist — 1.4.0
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -10,6 +10,8 @@ The React/Three.js version is the preview target. Unity is not required.
 The previous v1.2.0 headless Chromium smoke test of the production build in compatibility mode passed: startup with one WebGL canvas and no fatal error, level selector with exactly 100 options, story start, level 26 and level 100 loading, daily +20 coin claim, launch of Survival (wave 1), Boss Rush (guardian 1/10), Treasure Hunt (emerald counter), Time Trial (countdown) and Endless (streak counter), fox companion purchase/equip and persistence after reload. No page/console errors were captured. This uses software WebGL; default/high graphics performance and screenshot capture were not established.
 
 For v1.3.0 a separate Chromium/WebGL compatibility-mode runtime harness checked relic collection/reset, actual collision removal/restoration on crumble tiles, spring launch velocity, maze collision and runestone activation, guard objective and heavy damage to shield guards, timed failure/retry, raft travel, and level 100 guardian gate readiness. Campaign checks cover all 96 redesigned stage definitions (ten route archetypes and six objective types). These are targeted engine checks, not complete human playthroughs.
+
+For v1.4.0 a Chromium/WebGL harness loaded representative stages for all twelve biome families, verified one active biome costume and the animated boss limb structure on representative encounters, checked locked boss gates and re-ran the maze and crumble mechanics. It rendered eight actual scenes in compatibility mode and three with normal shadows; no page or shader errors were captured. The checks use software WebGL and do not establish frame rate on a physical phone.
 
 These checks do not prove every level can be cleared. Manual browser/device acceptance:
 - Open preview; verify the campaign menu says 100 levels and Choose level lists 1–100 grouped by chapter.

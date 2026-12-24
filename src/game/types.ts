@@ -72,6 +72,7 @@ export interface StoreState {
 export interface HudSnapshot {
   stage: number;
   stageName: string;
+  biomeName: string;
   score: number;
   totalCoins: number;
   health: number;

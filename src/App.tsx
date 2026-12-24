@@ -12,6 +12,7 @@ import type { HudSnapshot, StoreState, WardrobeState } from './game/types';
 const INITIAL_HUD: HudSnapshot = {
   stage: 1,
   stageName: 'Golden Sprout Meadow',
+  biomeName:'Mushroom woodland',
   score: 0,
   totalCoins: 18,
   health: 3,

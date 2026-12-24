@@ -10,7 +10,11 @@ assert.equal(LEVELS_PER_CHAPTER,10);
 assert.equal(new Set(specs.map(s=>s.name)).size,specs.length);
 assert.equal(2+specs.filter(s=>s.boss).length,25);
 assert.ok(specs.at(-1)?.boss?.[0]==='Shadow Emperor');
-assert.ok(new Set(specs.map(s=>s.theme)).size>=10);
+assert.equal(new Set(specs.map(s=>s.theme)).size,12);
+assert.equal(specs[12-5].theme,'desert');
+assert.equal(specs[13-5].theme,'ocean');
+assert.equal(specs[15-5].theme,'haunted');
+assert.equal(specs[17-5].theme,'ice');
 assert.equal(new Set(specs.map(s=>s.design?.layout)).size,10);
 assert.equal(new Set(specs.map(s=>s.design?.objective)).size,6);
 for(const spec of specs){

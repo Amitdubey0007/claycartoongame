@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v1.3.0
+# Claytopia Adventure — Web edition v1.4.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -18,7 +18,7 @@ The campaign data test uses Node 22+ with TypeScript strip-types support. AI Stu
 
 ## Features
 - All 100 level names and progression remain; the first four handcrafted levels are preserved and levels 5–100 use redesigned routes and objectives. Use Choose level (free play) to inspect any of them. Level names, story, completion, next level, total progress and persistence use the full campaign size.
-- 12 procedural art themes, 25 boss encounters including original guardians, new themed props, floating rafts, hazards, coins and checkpoints. Generated stages are loaded on demand and prior generated-stage resources are released to bound browser memory. Ten authored layout archetypes are rotated and mirrored across the chapters; these are not 100 uniquely handcrafted maps.
+- 12 biome-specific sculpted art sets: mushroom woodland, volcanic forge, sugar village, crystal cavern, cloud kingdom, royal citadel, frozen village, sun temple, coral sanctuary, lantern graveyard, amber jungle and Starfall colony. Each has its own landmark structures, decorative geometry, sky scenery, lighting, costume accessories and terrain details. Pip automatically changes headgear and backpack by biome; unlocked heroes retain their own head silhouettes with biome accessories. 25 boss encounters including the original Mushroom King and Frost Guardian; generated bosses have biome-specific anatomy and named variations, not a common recolored body. Boss action telegraphs remain readable and attack sequence varies by biome. Generated stages are loaded on demand and prior generated-stage resources are released to bound browser memory. Ten authored layout archetypes are rotated and mirrored across the chapters; these are not 100 uniquely handcrafted maps.
 - New gameplay: branching relic expeditions, vertical double-jump ascents, visibly crumbling tiles that respawn, launch pads, walled runestone mazes, directional rafts, guard strongholds with scouts, shield guards and ranged casters, timed obstacle dashes and guardian citadels. Ice has lower traction; space has lower gravity. Gates follow the stage mission instead of always requiring every coin. Try levels 5, 7, 9, 11, 14, 17, 19 and 23 from Choose level.
 - Six selectable heroes with silhouette variations and gameplay bonuses, four optional companions with passive effects, outfits, weapons, power-ups. Unlock heroes and pets with earned explorer coins. Five weapons are represented; premium weapon/outfit packs remain gated by real native entitlements (not a fake web purchase).
 - Story/free play; Time Trial (100 seconds), Treasure Hunt (three emeralds plus normal gate objective), Boss Rush (ten selected bosses), Survival (waves on a separate arena), Endless (chain stages and record streak).
@@ -29,7 +29,7 @@ The campaign data test uses Node 22+ with TypeScript strip-types support. AI Stu
 Native Android bridge callbacks remain available, but actual web billing/AdMob and multiplayer/cloud saves are not integrated. The web shop cannot grant fake purchases or paid entitlements. Review production privacy, consent and signed Android builds separately.
 
 ## Validation
-TypeScript and Vite production build, deterministic campaign-data sanity checks. See browser test notes in docs. Complete playthroughs of all 100 levels, physical phone performance, Google AI Studio's own live preview and Play Store release remain separate acceptance tests. Procedural clay art is improved but is not individually sculpted cinematic art.
+TypeScript and Vite production build, deterministic campaign-data sanity checks. See browser test notes in docs. Complete playthroughs of all 100 levels, physical phone performance, Google AI Studio's own live preview and Play Store release remain separate acceptance tests. All new art is original procedural real-time 3D mesh sculpture and canvas materials, not photoreal CGI or a set of imported professional sculpted assets. Biomes and their boss families are reused across stages with named variations; full playthrough and physical-device performance tests remain outstanding.
 
 ## License
 Three.js is licensed under the MIT License (see LICENSE).
