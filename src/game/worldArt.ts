@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {sculptGeometry,clayTube,type ClayVolume} from './sculpt';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type {WorldSpec} from './types';
 
@@ -23,6 +24,8 @@ export const BIOME_ART:Record<Biome,Profile>={
 /** Shared low-poly-count clay sculptures, all original, rendered as actual 3D geometry. */
 export class WorldArt{
  readonly geometries:T.BufferGeometry[];
+ private sculptCache=new Map<string,T.BufferGeometry>();
+ private lowDetail:boolean;
  readonly materials=new Map<number,T.MeshStandardMaterial>();
  readonly sphere:T.SphereGeometry;
  readonly box:RoundedBoxGeometry;
@@ -33,6 +36,7 @@ export class WorldArt{
  readonly shadowPlane=new T.PlaneGeometry(2,2);
  readonly shadowMaterial:T.MeshBasicMaterial;
  constructor(private matFactory:(color:number)=>T.MeshStandardMaterial,lowDetail=false){
+   this.lowDetail=lowDetail;
    this.sphere=new T.SphereGeometry(1,lowDetail?16:24,lowDetail?12:16);
    const a=this.sphere.attributes.position;
    for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i),z=a.getZ(i);const d=1+.026*Math.sin(7*x+3*y)*Math.cos(5*z-4*y)+.011*Math.sin(13*x+9*z);a.setXYZ(i,x*d,y*d,z*d);}
@@ -65,16 +69,34 @@ export class WorldArt{
    const av=new T.Vector3(...a),bv=new T.Vector3(...b),d=bv.clone().sub(av),mid=av.clone().add(bv).multiplyScalar(.5);
    const m=this.ball(p,c,mid.x,mid.y,mid.z,r,d.length()*.60,r);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());return m;
  }
+ sculpt(p:T.Object3D,c:number,parts:ClayVolume[],detail=36,blend=.10){
+   const key=JSON.stringify([parts,detail,blend]);let g=this.sculptCache.get(key);
+   if(!g){g=sculptGeometry(parts,this.lowDetail?Math.max(20,detail-10):detail,blend,.011);this.sculptCache.set(key,g);this.geometries.push(g);}
+   return this.mesh(p,g,c,0,0,0,1,1,1);
+ }
+ tube(p:T.Object3D,c:number,points:[number,number,number][],radii:number[]){
+   const key=JSON.stringify([points,radii]);let g=this.sculptCache.get(key);
+   if(!g){g=clayTube(points,radii,this.lowDetail?14:26,this.lowDetail?8:16);this.sculptCache.set(key,g);this.geometries.push(g);}
+   return this.mesh(p,g,c,0,0,0,1,1,1);
+ }
  door(p:T.Object3D,c:number,x:number,y:number,z:number,w=.28,h=.42){
    this.cube(p,0x373341,x,y,z,w,h,.055);this.ball(p,c,x+w*.65,y-.04,z+.065,.055);
  }
  mushroom(p:T.Object3D,c:number,x:number,z:number,s=1,home=false){
    const g=this.group(p,x,0,z);g.scale.setScalar(s);
-   this.ball(g,0xf2d7a8,0,.63,0,.42,.72,.43);
-   this.ball(g,c,0,1.21,0,.88,.37,.83);
+   this.sculpt(g,0xf2d7a8,[[0,.35,0,.48,.40,.46],[-.05,.78,.02,.34,.52,.36],[.07,1.04,0,.46,.25,.44]],30,.09);
+   this.sculpt(g,c,[[0,1.23,0,.88,.36,.83],[-.43,1.23,.15,.40,.29,.42],[.37,1.21,-.21,.45,.28,.38],[.02,1.43,0,.51,.17,.46]],38,.085);
    this.ball(g,0xd6b68c,0,1.05,0,.72,.12,.69);
+   for(let i=0;i<10;i++){const q=i*Math.PI/5;const gill=this.ball(g,0xe6c59c,Math.cos(q)*.54,.996,Math.sin(q)*.53,.19,.038,.035);gill.rotation.y=-q;}
    for(let i=0;i<8;i++){const a=i*2.399;this.ball(g,0xffead0,Math.cos(a)*.57,1.40+(i%2)*.028,Math.sin(a)*.52,.13,.045,.115);}
-   if(home){this.door(g,0xf4c65d,0,.37,.40,.17,.29);this.hoop(g,0x9d613b,0,.78,.42,.13);this.ball(g,0x74b9bd,0,.78,.42,.115,.115,.05);}
+   if(home){
+     this.ball(g,0x9d613b,0,.30,.40,.20,.30,.071);this.ball(g,0x574135,0,.30,.46,.155,.25,.045);
+     for(let i=-1;i<=1;i++)this.cube(g,0xb8794c,i*.086,.26,.5,.038,.19,.016);
+     this.ball(g,0xf4c65d,.075,.26,.53,.035);this.cube(g,0xc9ad89,0,.06,.63,.24,.06,.16);
+     this.hoop(g,0x9d613b,0,.78,.42,.13);this.ball(g,0x74b9bd,0,.78,.42,.115,.115,.05);
+     this.cube(g,0xf2d7a8,0,.78,.48,.016,.107,.019);this.cube(g,0xf2d7a8,0,.78,.48,.107,.016,.019);
+     for(const side of [-1,1]){this.cube(g,0x9d613b,side*.36,.40,.25,.10,.06,.09);this.ball(g,0x739c51,side*.36,.51,.27,.085,.095,.075);this.ball(g,0xf4c65d,side*.36,.59,.29,.05);}
+   }
    return g;
  }
  shadow(parent:T.Object3D,x:number,z:number,rx:number,rz=rx,y=.014){
@@ -87,7 +109,9 @@ export class WorldArt{
    switch(theme){
    case 'forest':
      if(variant%3!==1){this.mushroom(g,e,0,0,1.22,true);this.mushroom(g,a,-.72,.28,.58);this.mushroom(g,b,.73,-.18,.63);}
-     else{this.branch(g,a,[0,0,0],[-.13,1.8,.1],.28);for(let i=0;i<6;i++){const q=i*1.25;this.branch(g,a,[0,.9,0],[Math.cos(q)*.63,1.65,Math.sin(q)*.63],.1);this.ball(g,i%2?c:0x739c51,Math.cos(q)*.48,1.8+(i%2)*.35,Math.sin(q)*.48,.67,.75,.62);}this.ball(g,b,-.2,2.48,0,.46,.44);}
+     else{this.tube(g,a,[[0,.02,0],[.11,.57,0],[-.08,1.17,.03],[-.13,1.83,.1]],[.38,.27,.19,.08]);for(let i=0;i<5;i++){const q=i*1.2566;this.branch(g,a,[0,.16,0],[Math.cos(q)*.51,.055,Math.sin(q)*.51],.12);}
+       this.sculpt(g,c,[[0,2.03,0,.68,.75,.64],[-.53,1.81,.14,.57,.61,.57],[.5,1.89,.1,.55,.68,.59],[-.12,1.91,-.49,.56,.65,.53],[.02,2.44,.08,.48,.47,.48]],42,.13);
+       for(let i=0;i<6;i++){const q=i*1.047;this.ball(g,i%2?b:0x739c51,Math.cos(q)*.61,2.12+(i%2)*.28,Math.sin(q)*.59,.30,.39,.31);this.ball(g,e,Math.cos(q)*.72,1.76,Math.sin(q)*.71,.065,.09,.065);}}
      break;
    case 'lava':
      if(variant%2===0){this.cube(g,a,0,.28,0,.9,.28,.75);this.cube(g,c,0,.95,0,.69,.58,.60);this.door(g,b,0,.42,.61,.34,.4);this.cube(g,b,0,.15,.76,.5,.05,.12);
@@ -131,7 +155,7 @@ export class WorldArt{
      break;
    case 'ocean':
      this.ball(g,a,0,.24,0,.78,.26,.67);
-     for(let i=0;i<7;i++){const q=i*2.4,xx=Math.cos(q)*.48,zz=Math.sin(q)*.42,high=.75+(i%3)*.38;this.branch(g,i%2?b:c,[xx*.45,.12,zz*.54],[xx,high,zz],.13);this.branch(g,i%2?b:c,[xx,high*.62,zz],[xx+.24*Math.cos(q),high+.16,zz+.22*Math.sin(q)],.09);this.ball(g,d,xx,high,zz,.10);}
+     for(let i=0;i<7;i++){const q=i*2.4,xx=Math.cos(q)*.48,zz=Math.sin(q)*.42,high=.75+(i%3)*.38;this.tube(g,i%2?b:c,[[xx*.45,.12,zz*.54],[xx*.8,high*.4,zz*.9],[xx,high*.72,zz],[xx*1.18,high,zz*1.1]],[.16,.14,.105,.06]);this.branch(g,i%2?b:c,[xx,high*.62,zz],[xx+.24*Math.cos(q),high+.16,zz+.22*Math.sin(q)],.09);this.ball(g,d,xx*1.18,high,zz*1.1,.10);this.ball(g,a,xx*1.18,high+.065,zz*1.1,.045,.027,.045);}
      this.ball(g,d,0,.65,.5,.34,.30,.15);this.ball(g,e,0,.36,.55,.32,.10,.25);this.ball(g,0xfff4dc,0,.48,.68,.14);
      break;
    case 'haunted':
@@ -342,14 +366,18 @@ export class WorldArt{
   * primary limbs stay compatible with the existing telegraphed attack animation. */
  guardian(p:T.Object3D,theme:Biome,name:string){
    const b=this.group(p),[a,gold,c,d,e]=BIOME_ART[theme].colors;
-   const arms:T.Group[]=[];const dark=0x302a3e,eye=0xffedcc;
+   const arms:T.Group[]=[],faceEyes:T.Group[]=[],brows:T.Object3D[]=[];const dark=0x302a3e,eye=0xffedcc;
    let eyeY=2.05,eyeX=.34,eyeZ=.71;
    const eyes=(yy:number,xx:number,zz:number,tilt=.15)=>{
      for(const s of [-1,1]){
-       this.ball(b,eye,s*xx,yy,zz,.23,.27,.16);
-       this.ball(b,dark,s*xx,yy-.02,zz+.13,.095,.14,.045);
-       this.ball(b,0xffffff,s*xx-.025,yy+.06,zz+.17,.033,.038,.012);
-       this.ball(b,a,s*xx,yy+.29,zz-.02,.28,.09,.15).rotation.z=s*tilt;
+       const eg=this.group(b,s*xx,yy,zz);faceEyes.push(eg);
+       this.ball(eg,a,0,0,-.025,.265,.30,.15);
+       this.ball(eg,eye,0,0,.012,.221,.247,.145);
+       this.ball(eg,c,-s*.014,-.021,.131,.127,.154,.061);
+       this.ball(eg,dark,-s*.014,-.021,.170,.089,.120,.035);
+       this.ball(eg,0xffffff,-.045,.050,.198,.035,.039,.014);
+       this.ball(eg,0xffffff,.031,-.06,.198,.014,.018,.010);
+       const brow=this.ball(b,a,s*xx,yy+.272,zz-.02,.29,.09,.16);brow.rotation.z=s*tilt;brows.push(brow);
      }
    };
    const paw=(side:number,x:number,y:number,z:number,col:number,kind:'claw'|'wing'|'fist'|'tentacle'|'fin'='fist')=>{
@@ -357,18 +385,15 @@ export class WorldArt{
      if(kind==='wing'){
        for(let i=0;i<5;i++){const q=this.ball(arm,i%2?col:d,side*(.35+i*.17),-.08-i*.11,0,.31,.50,.15);q.rotation.z=side*(.84+i*.1);}
      }else if(kind==='tentacle'){
-       this.branch(arm,col,[0,0,0],[side*.43,-.40,.08],.26);
-       this.branch(arm,col,[side*.43,-.40,.08],[side*.85,-.67,.33],.19);
-       this.branch(arm,col,[side*.85,-.67,.33],[side*1.04,-.42,.55],.13);
+       this.tube(arm,col,[[0,0,0],[side*.43,-.40,.08],[side*.85,-.67,.33],[side*1.04,-.42,.55]],[.28,.24,.16,.018]);
        for(let i=0;i<4;i++)this.ball(arm,d,side*(.18+i*.2),-.22-i*.11,.24+i*.06,.10,.10,.035);
      }else if(kind==='claw'){
-       this.branch(arm,col,[0,0,0],[side*.42,-.39,.12],.22);
-       this.ball(arm,col,side*.57,-.37,.16,.31,.38,.29);
+       this.sculpt(arm,col,[[0,0,0,.25,.23,.23],[side*.29,-.25,.07,.23,.36,.22],[side*.57,-.37,.16,.31,.35,.29]],28,.10);
        for(let i=0;i<2;i++){const finger=this.ball(arm,d,side*(.59+i*.18),-.31,.40,.12,.3,.12);finger.rotation.z=-side*(.18+i*.30);}
      }else if(kind==='fin'){
        this.ball(arm,col,side*.34,-.16,0,.58,.22,.12).rotation.z=side*.45;
      }else{
-       this.ball(arm,col,side*.21,-.24,0,.35,.54,.34);this.ball(arm,a,side*.39,-.61,.12,.36,.30,.36);
+       this.sculpt(arm,col,[[0,0,0,.32,.32,.30],[side*.21,-.24,0,.35,.47,.34],[side*.34,-.46,.06,.31,.30,.29]],30,.09);this.ball(arm,a,side*.39,-.61,.12,.36,.30,.36);
        for(let i=0;i<3;i++)this.ball(arm,d,side*.39+(i-1)*.15,-.58,.40,.064,.071,.04);
      }arms.push(arm);
    };
@@ -380,7 +405,7 @@ export class WorldArt{
    };
    switch(theme){
    case 'forest':{
-     this.ball(b,c,0,.98,0,.87,.9,.68);this.ball(b,d,0,1.72,.31,.66,.61,.57);
+     this.sculpt(b,c,[[0,.93,0,.87,.82,.68],[0,1.52,.04,.59,.49,.51]],36,.13);this.sculpt(b,d,[[0,1.73,.29,.66,.61,.57],[0,1.53,.69,.35,.23,.26]],37,.085);
      this.ball(b,e,0,2.48,0,1.25,.54,1.08);this.ball(b,d,0,2.25,0,1.06,.15,.93);
      for(let i=0;i<11;i++){let q=i*2.4;this.ball(b,d,Math.cos(q)*.84,2.71,Math.sin(q)*.73,.15,.055,.14);}
      for(let s of [-1,1]){this.branch(b,a,[s*.76,2.44,-.44],[s*1.03,3.10,-.32],.11);this.branch(b,a,[s*.96,2.95,-.32],[s*1.30,3.21,-.22],.08);paw(s,.73,1.32,0,c,'claw');}
@@ -399,12 +424,12 @@ export class WorldArt{
      for(let s of [-1,1])paw(s,.88,1.34,0,e,'fin');
      feet(e,.48);eyeY=1.56;eyeZ=.83;eyeX=.31;break;}
    case 'crystal':{
-     this.ball(b,a,0,1.05,-.17,1.03,.89,.85);this.ball(b,c,0,1.73,.35,.73,.63,.58);
+     this.sculpt(b,a,[[0,1.05,-.17,1.03,.89,.85],[0,1.64,-.25,.72,.53,.65]],40,.13);this.sculpt(b,c,[[0,1.73,.35,.73,.63,.58],[0,1.48,.64,.43,.32,.32]],36,.08);
      for(let i=0;i<7;i++){const q=i*2.4;const m=this.gem(b,i%2?gold:c,Math.cos(q)*.73,1.87+i%3*.37,Math.sin(q)*.60-.24,.31,.90+i%3*.12);m.rotation.z=Math.sin(q)*.42;}
      for(let s of [-1,1]){for(let j=0;j<3;j++)this.branch(b,a,[s*.55,.90,-.48+j*.42],[s*(1.06+j*.07),.19,-.75+j*.68],.16);paw(s,.83,1.25,.25,gold,'claw');}
      this.gem(b,d,0,1.08,.63,.44,.50,.19);eyeY=1.85;eyeZ=.84;eyeX=.28;break;}
    case 'sky':{
-     this.ball(b,c,0,1.04,-.13,.86,.80,.75);this.ball(b,d,0,1.95,.24,.67,.68,.56);
+     this.sculpt(b,c,[[0,1.04,-.13,.86,.80,.75],[0,1.48,-.04,.63,.55,.57]],36,.115);this.sculpt(b,d,[[0,1.95,.24,.67,.68,.56],[-.38,1.78,.37,.29,.29,.31],[.38,1.78,.37,.29,.29,.31]],37,.09);
      this.ball(b,gold,0,1.6,.78,.29,.19,.28);this.ball(b,a,0,1.50,.79,.24,.075,.22);
      for(let s of [-1,1]){this.taper(b,d,s*.45,2.53,-.04,.22,.45,.20).rotation.z=-s*.31;paw(s,.77,1.66,-.03,d,'wing');}
      for(let j=0;j<4;j++){const q=this.ball(b,gold,(j-1.5)*.23,.69,-.79,.13,.19,.72);q.rotation.y=(j-1.5)*.14;}
@@ -418,14 +443,14 @@ export class WorldArt{
      for(let s of [-1,1]){this.cube(b,a,s*.91,1.55,0,.39,.36,.44);paw(s,.92,1.35,0,c);}
      feet(a);eyeY=2.19;eyeZ=.64;eyeX=.30;break;}
    case 'ice':{
-     this.ball(b,d,0,1.08,-.10,1.10,.93,.82);this.ball(b,a,0,1.88,.42,.67,.64,.57);
+     this.sculpt(b,d,[[0,1.08,-.10,1.10,.93,.82],[0,1.57,-.11,.91,.65,.70]],40,.16);this.sculpt(b,a,[[0,1.88,.42,.67,.64,.57],[0,1.6,.77,.35,.28,.32]],36,.09);
      for(let s of [-1,1]){this.ball(b,d,s*.69,1.73,.02,.45,.62,.21);this.ball(b,c,s*.72,1.79,.18,.32,.42,.09);
        for(let j=0;j<4;j++){this.ball(b,d,s*(.8+j%2*.13),.65+j*.32,-.15,.25,.31,.28);}paw(s,.88,1.1,0,d,'fist');
        this.branch(b,0xffe4b0,[s*.43,1.50,.70],[s*.71,1.02,1.03],.14);this.branch(b,0xffe4b0,[s*.71,1.02,1.03],[s*.80,1.48,1.11],.095);}
-     for(let j=0;j<3;j++)this.ball(b,a,0,1.58-j*.21,.95+j*.04,.22-j*.025,.26,.20);
+     this.tube(b,a,[[0,1.68,.87],[0,1.33,1.01],[0,1.04,1.12],[0,.98,1.37],[0,1.11,1.43]],[.25,.23,.19,.14,.065]);
      feet(a,.55);eyeY=2.00;eyeZ=.90;eyeX=.26;break;}
    case 'desert':{
-     this.ball(b,a,0,.83,-.10,1.08,.68,.88);this.ball(b,d,0,1.80,.37,.66,.61,.59);
+     this.sculpt(b,a,[[0,.83,-.10,1.08,.68,.88],[0,1.25,.18,.64,.68,.54]],36,.14);this.sculpt(b,d,[[0,1.80,.37,.66,.61,.59],[0,1.54,.69,.39,.32,.35]],36,.08);
      this.ball(b,gold,0,2.31,.22,.77,.32,.67);
      for(let s of [-1,1]){for(let j=0;j<4;j++)this.cube(b,j%2?c:gold,s*(.57+j*.045),2.06-j*.23,.21,.17,.14,.40);
        this.taper(b,d,s*.51,2.52,.10,.18,.37,.16).rotation.z=-s*.18;paw(s,.91,.86,.19,a,'claw');}
@@ -433,24 +458,24 @@ export class WorldArt{
      this.branch(b,a,[0,.67,-.78],[0,1.32,-1.25],.16);this.branch(b,a,[0,1.32,-1.25],[.25,1.83,-.84],.13);
      this.gem(b,gold,0,2.34,.76,.18,.21,.08);feet(a,.61);eyeY=1.98;eyeZ=.89;eyeX=.29;break;}
    case 'ocean':{
-     this.ball(b,c,0,1.55,0,1.02,1.04,.79);this.ball(b,gold,0,2.43,0,.68,.32,.65);
+     this.sculpt(b,c,[[0,1.55,0,1.02,1.04,.79],[0,.90,.05,.77,.51,.63],[0,1.25,.50,.69,.46,.42]],44,.13);this.ball(b,gold,0,2.43,0,.68,.32,.65);
      for(let j=0;j<5;j++){let q=j*2*Math.PI/5;this.ball(b,d,Math.cos(q)*.53,2.61,Math.sin(q)*.48,.16,.17,.13);}
      for(let s of [-1,1]){paw(s,.85,1.18,0,c,'tentacle');
-       for(let j=0;j<3;j++){const z=-.51+j*.44;this.branch(b,c,[s*.43,1.03,z],[s*(.92+j*.13),.26,z-.24],.23);this.branch(b,gold,[s*(.92+j*.13),.26,z-.24],[s*(1.36+j*.11),.15,z+.05],.15);}}
+       for(let j=0;j<3;j++){const z=-.51+j*.44;this.tube(b,c,[[s*.43,1.03,z],[s*.73,.58,z-.16],[s*(.92+j*.13),.26,z-.24],[s*(1.36+j*.11),.15,z+.05]],[.27,.24,.18,.035]);}}
      this.ball(b,e,0,1.2,.75,.27,.18,.10);this.ball(b,d,0,1.24,.86,.12,.08,.045);eyeY=1.92;eyeZ=.75;eyeX=.37;break;}
    case 'haunted':{
-     this.ball(b,d,0,1.64,0,.84,1.07,.69);this.ball(b,c,0,2.22,-.16,.87,.79,.71);
+     this.sculpt(b,d,[[0,1.64,0,.84,1.07,.69],[0,.83,0,.73,.51,.60],[0,.59,.04,.51,.46,.47]],42,.13);this.ball(b,c,0,2.22,-.16,.87,.79,.71);
      this.ball(b,a,0,2.20,.45,.62,.58,.33);
      for(let j=0;j<8;j++){let q=j*2*Math.PI/8;this.ball(b,j%2?c:d,Math.cos(q)*.63,.71,Math.sin(q)*.50,.31,.59,.28);}
      for(let s of [-1,1])paw(s,.72,1.65,0,d,'wing');
      this.taper(b,c,0,2.90,-.1,.47,.40,.45).rotation.z=.21;this.ball(b,gold,0,1.31,.68,.23,.26,.07);
      eyeY=2.27;eyeZ=.72;eyeX=.26;break;}
    case 'prehistoric':{
-     this.ball(b,c,0,1.03,-.28,.87,.84,.90);this.ball(b,gold,0,1.77,.26,.76,.70,.72);this.ball(b,c,0,1.53,.77,.65,.38,.56);
+     this.sculpt(b,c,[[0,1.03,-.28,.87,.84,.90],[0,1.49,-.10,.63,.61,.57]],40,.13);this.sculpt(b,gold,[[0,1.82,.20,.76,.70,.68],[0,1.63,.58,.63,.42,.61]],40,.11);this.sculpt(b,c,[[0,1.53,.76,.65,.38,.56],[0,1.49,1.02,.52,.26,.37]],37,.085);
      this.ball(b,d,0,1.36,.94,.55,.21,.35);this.ball(b,a,0,1.45,1.12,.45,.065,.17);
      for(let j=0;j<5;j++){const x=(j-2)*.17;this.taper(b,d,x,1.37,1.25,.07,.09,.07).rotation.z=Math.PI;}
      for(let s of [-1,1]){this.ball(b,d,s*.57,.51,.03,.41,.52,.47);paw(s,.65,1.18,.32,c,'claw');}
-     for(let i=0;i<4;i++){this.taper(b,e,0,1.75+i*.06,-.54-i*.33,.20,.30,.18);this.ball(b,c,0,.64-i*.06,-.97-i*.32,.32-i*.045,.28-i*.036,.39);}
+     this.tube(b,c,[[0,.85,-.84],[0,.68,-1.30],[.15,.57,-1.77],[.38,.67,-2.16]],[.37,.28,.17,.035]);for(let i=0;i<4;i++)this.taper(b,e,0,1.75+i*.06,-.54-i*.33,.20,.30,.18);
      feet(c,.58);eyeY=1.98;eyeZ=.84;eyeX=.31;break;}
    case 'space':{
      this.cube(b,a,0,1.03,0,.82,.72,.58);this.cube(b,c,0,2.06,0,.76,.58,.60);
@@ -484,6 +509,6 @@ export class WorldArt{
    }else{
      this.ball(b,gold,0,2.84,0,.21,.14,.20);
    }
-   return {body:b,arms};
+   return {body:b,arms,eyes:faceEyes,brows};
  }
 }

@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v1.4.0
+# Claytopia Adventure — Web edition v1.5.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -13,10 +13,12 @@ Vite serves on port 3000 and listens on 0.0.0.0. In AI Studio re-import the late
 npm run lint
 npm run build
 npm run test:campaign
+npm run test:art
 ```
 The campaign data test uses Node 22+ with TypeScript strip-types support. AI Studio must support WebGL2 in its preview frame. If needed, append `?compat=1` for low graphics.
 
 ## Features
+- Cinematic 1.5 upgrade: original fused clay meshes with organic surface irregularities, sculpted hero faces and articulated hands/boots, tapered boss trunks and tentacles, remodeled mushroom houses and trees, and coral details. Blended gait, jump/landing squash and stretch, dodge, block and attack poses, eye blinks, brows and scarf motion. Bosses visibly wind up, attack, stagger and collapse. Cancelable level and boss camera reveals, sprint FOV, subtle film grading and FXAA; High adds screen-space ambient occlusion and distance softening. Low/compatibility bypasses the post pipeline. These are procedural runtime models, not imported artist-authored assets.
 - All 100 level names and progression remain; the first four handcrafted levels are preserved and levels 5–100 use redesigned routes and objectives. Use Choose level (free play) to inspect any of them. Level names, story, completion, next level, total progress and persistence use the full campaign size.
 - 12 biome-specific sculpted art sets: mushroom woodland, volcanic forge, sugar village, crystal cavern, cloud kingdom, royal citadel, frozen village, sun temple, coral sanctuary, lantern graveyard, amber jungle and Starfall colony. Each has its own landmark structures, decorative geometry, sky scenery, lighting, costume accessories and terrain details. Pip automatically changes headgear and backpack by biome; unlocked heroes retain their own head silhouettes with biome accessories. 25 boss encounters including the original Mushroom King and Frost Guardian; generated bosses have biome-specific anatomy and named variations, not a common recolored body. Boss action telegraphs remain readable and attack sequence varies by biome. Generated stages are loaded on demand and prior generated-stage resources are released to bound browser memory. Ten authored layout archetypes are rotated and mirrored across the chapters; these are not 100 uniquely handcrafted maps.
 - New gameplay: branching relic expeditions, vertical double-jump ascents, visibly crumbling tiles that respawn, launch pads, walled runestone mazes, directional rafts, guard strongholds with scouts, shield guards and ranged casters, timed obstacle dashes and guardian citadels. Ice has lower traction; space has lower gravity. Gates follow the stage mission instead of always requiring every coin. Try levels 5, 7, 9, 11, 14, 17, 19 and 23 from Choose level.

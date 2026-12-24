@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 1.4.0
+# Web release acceptance checklist — 1.5.0
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -25,5 +25,10 @@ These checks do not prove every level can be cleared. Manual browser/device acce
 
 Existing saves use localStorage keys. An AI Studio preview in a different origin or iframe may use a separate storage area. The new explorer coin bank starts at zero; existing completed levels are not erased.
 
+## v1.5 cinematic acceptance
+- Node sculpt test verifies fused mesh topology, normals, valid indices and tapered tubes.
+- Chromium software-WebGL runtime harness checked 13 representative boss-stage variants, hero knee articulation, jump stretch, block pose, boss windup, maze/crumble mechanics and rendered scenes at 5, 30, 50, 80 and 100 in compatibility and High-quality modes without page/shader errors. This is targeted scene/animation testing, not a full campaign playthrough.
+- Select High graphics in the wardrobe for screen-space ambient occlusion and distance softening; Medium includes grading/FXAA, Low/compat bypasses post-processing. Camera reveals can be interrupted by movement or orbit input. Physical mobile frame rates and AI Studio's live iframe remain unverified.
+
 ## Art limitations
-Handmade look comes from procedural meshes and material textures. Unique professional sculpted models, rigged animation, cinematic cutscenes and individually authored level design remain a separate production art milestone.
+Handmade look comes from procedural meshes and material textures. The new models and articulated motion are generated in Three.js, with short in-engine camera reveals. Artist-authored imported meshes, full skeletal animation clips, film-quality cutscenes and 100 individually authored levels remain a separate production art milestone.

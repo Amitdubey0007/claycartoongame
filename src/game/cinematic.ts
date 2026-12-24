@@ -1,0 +1,126 @@
+import * as T from 'three';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {SSAOPass} from 'three/addons/postprocessing/SSAOPass.js';
+import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
+import type {GraphicsQuality} from './types';
+
+/** Quality-tiered cinema pipeline. Low/compat bypasses all offscreen passes. */
+export class CinemaRenderer{
+ private composer:EffectComposer;
+ private ao:SSAOPass;
+ private grade:ShaderPass;
+ private output=new OutputPass();
+ private fxaa=new ShaderPass(FXAAShader);
+ private renderPass:RenderPass;
+ private active=false;
+ private high=false;
+ constructor(private renderer:T.WebGLRenderer,scene:T.Scene,private camera:T.PerspectiveCamera){
+   // Avoid excessive offscreen resolution on high-DPI/mobile screens.
+   this.composer=new EffectComposer(renderer);
+   this.renderPass=new RenderPass(scene,camera);this.composer.addPass(this.renderPass);
+   this.ao=new SSAOPass(scene,camera,320,200,12);
+   this.ao.kernelRadius=5;this.ao.minDistance=.003;this.ao.maxDistance=.055;
+   this.composer.addPass(this.ao);
+   this.grade=new ShaderPass({
+     uniforms:{tDiffuse:{value:null},tDepth:{value:this.ao.normalRenderTarget.depthTexture},texel:{value:new T.Vector2(1/800,1/500)},focus:{value:8.5},depthOn:{value:0},time:{value:0},camNear:{value:camera.near},camFar:{value:camera.far}},
+     vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+     fragmentShader:`uniform sampler2D tDiffuse,tDepth;uniform vec2 texel;uniform float focus,depthOn,time,camNear,camFar;varying vec2 vUv;
+     float viewDepth(float z){return camNear*camFar/(camFar-z*(camFar-camNear));}
+     void main(){
+       vec3 c=texture2D(tDiffuse,vUv).rgb;
+       if(depthOn>.5){
+         float d=viewDepth(texture2D(tDepth,vUv).x);
+         float blur=smoothstep(focus+7.,focus+26.,d)*1.65;
+         vec2 r=texel*blur;
+         vec3 s=(texture2D(tDiffuse,vUv+r*vec2(1.,.5)).rgb+texture2D(tDiffuse,vUv+r*vec2(-1.,-.5)).rgb+texture2D(tDiffuse,vUv+r*vec2(-.5,1.)).rgb+texture2D(tDiffuse,vUv+r*vec2(.5,-1.)).rgb)*.25;
+         c=mix(c,s,min(.53,blur*.34));
+       }
+       float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.055);
+       vec2 q=(vUv-.5)*vec2(1.,.84);float edge=smoothstep(.16,.72,length(q));
+       c*=1.-edge*.14;
+       float grain=fract(sin(dot(gl_FragCoord.xy+floor(time*12.),vec2(12.9898,78.233)))*43758.5453)-.5;
+       c+=grain*.012*(.5+min(l,1.));
+       gl_FragColor=vec4(max(c,vec3(0.)),1.);
+     }`
+   });
+   this.grade.uniforms.tDepth.value=this.ao.normalRenderTarget.depthTexture;
+   this.composer.addPass(this.grade);this.composer.addPass(this.output);this.composer.addPass(this.fxaa);
+ }
+ configure(q:GraphicsQuality,w:number,h:number){
+   this.active=q!=='low'&&this.renderer.extensions.has('EXT_color_buffer_float');
+   this.high=this.active&&q==='high';
+   this.ao.enabled=this.high;this.grade.uniforms.depthOn.value=this.high?1:0;
+   const ratio=Math.min(1.15,this.renderer.getPixelRatio(),Math.sqrt(1500000/(w*h)));
+   this.composer.setPixelRatio(Math.max(.5,ratio));this.composer.setSize(w,h);
+   this.grade.uniforms.texel.value.set(1/(w*ratio),1/(h*ratio));
+   this.fxaa.uniforms.resolution.value.set(1/(w*ratio),1/(h*ratio));
+ }
+ draw(scene:T.Scene,dt:number,time:number,focus:number){
+   if(!this.active){this.renderer.render(scene,this.camera);return;}
+   if(this.high){
+     this.ao.ssaoMaterial.uniforms.cameraProjectionMatrix.value.copy(this.camera.projectionMatrix);
+     this.ao.ssaoMaterial.uniforms.cameraInverseProjectionMatrix.value.copy(this.camera.projectionMatrixInverse);
+   }
+   this.grade.uniforms.focus.value=focus;this.grade.uniforms.time.value=time;
+   this.composer.render(dt);
+ }
+ dispose(){
+   this.ao.dispose();this.ao.ssaoMaterial.dispose();this.ao.noiseTexture?.dispose();
+   this.grade.dispose();this.fxaa.dispose();this.output.dispose();this.composer.dispose();
+ }
+}
+export const smooth=(t:number)=>{t=T.MathUtils.clamp(t,0,1);return t*t*(3-2*t);};
+export const damp=(a:number,b:number,dt:number,speed=12)=>a+(b-a)*(1-Math.exp(-dt*speed));
+
+export interface MotionState{
+ dt:number;time:number;speed:number;vy:number;grounded:boolean;land:number;dodge:number;block:boolean;strike:number;attackLength:number;attackType:number;
+}
+/** Blended pose targets: animation state only, never moves the physical collision root. */
+export class HeroMotion{
+ private gait=0;private air=0;private phase=0;private blink=0;private nextBlink=2.7;
+ constructor(private body:T.Group,private arms:T.Group[],private elbows:T.Group[],private legs:T.Group[],private knees:T.Group[],private eyes:T.Group[],private brows:T.Object3D[],private mouth:T.Object3D,private scarf:T.Object3D){}
+ reset(){this.gait=this.air=this.phase=this.blink=0;this.nextBlink=2.7;for(const p of [...this.arms,...this.elbows,...this.legs,...this.knees])p.rotation.set(0,0,0);this.body.rotation.set(0,0,0);this.body.scale.setScalar(1);this.body.position.y=0;}
+ update(s:MotionState){
+   const {dt,time,speed,vy,grounded,land,dodge,block,strike,attackLength,attackType}=s;
+   this.gait=damp(this.gait,Math.min(1.32,speed/4.8),dt,10);
+   this.air=damp(this.air,grounded?0:1,dt,14);
+   this.phase+=dt*(5+this.gait*7.7);
+   const g=this.gait,a=this.air,p=this.phase,up=T.MathUtils.clamp(vy/8,-1,1),run=Math.min(1,g);
+   const attack=strike>0?T.MathUtils.clamp(1-strike/Math.max(.01,attackLength),0,1):0;
+   const strikeWeight=strike>0?Math.sin(Math.PI*attack):0;
+   const dodgeWeight=dodge>0?Math.sin(Math.PI*Math.min(1,dodge/.23)):0;
+   const pose=(obj:T.Object3D,x:number,y:number,z:number)=>{obj.rotation.x=damp(obj.rotation.x,x,dt,19);obj.rotation.y=damp(obj.rotation.y,y,dt,19);obj.rotation.z=damp(obj.rotation.z,z,dt,19);};
+   for(let i=0;i<2;i++){
+     const side=i?1:-1,q=p+i*Math.PI,swing=Math.sin(q),lift=Math.max(0,Math.cos(q));
+     let hip=-swing*.72*g*(1-a)+a*(i?.24:-.45)*(1-up*.30);
+     let knee=lift*.74*g*(1-a)+a*(.6+.22*up);
+     let shoulder=swing*.68*g*(1-a)-a*(.40+.24*up);
+     let elbow=-.24-.36*lift*g-a*.36;
+     let spread=side*(.16+a*.36);
+     if(block){shoulder=-1.12;elbow=-.72;spread=side*.32;hip*=.35;knee=.26;}
+     if(i===1&&strike>0){shoulder=-.45-1.1*strikeWeight;spread=.12-1.06*strikeWeight;elbow=-.28-.70*strikeWeight; }
+     if(i===0&&strike>0){shoulder=.45*strikeWeight;spread=-.38;}
+     if(dodge>0){hip+=.9*dodgeWeight;knee+=.75*dodgeWeight;shoulder=.55*dodgeWeight;}
+     pose(this.legs[i],hip,0,side*.025);pose(this.knees[i],knee,0,0);
+     pose(this.arms[i],shoulder, i===1&&strike>0?-.32*strikeWeight:0,spread);pose(this.elbows[i],elbow,0,0);
+   }
+   const breath=Math.sin(time*2.8)*.012;
+   this.body.position.y=damp(this.body.position.y,(Math.abs(Math.sin(p))*run*.072+breath)*(1-a)+.035*a-.06*land,dt,16);
+   this.body.scale.y=damp(this.body.scale.y,1+breath+a*.055-.19*land-.14*dodgeWeight,dt,17);
+   this.body.scale.x=this.body.scale.z=damp(this.body.scale.x,1-.022*a+.09*land+.07*dodgeWeight,dt,17);
+   pose(this.body,-g*.075+(block?.13:0)+dodgeWeight*.65+strikeWeight*.13+up*a*-.08,strikeWeight*(attackType>0?.44:.24),Math.sin(p)*run*.047*(1-a));
+   this.scarf.rotation.z=damp(this.scarf.rotation.z, .3+Math.sin(p*.7)*.12+g*.22,dt,8);
+   this.nextBlink-=dt;
+   if(this.nextBlink<=0){this.blink=.16;this.nextBlink=2.8+(Math.sin(time*1.17)+1)*1.05;}
+   this.blink=Math.max(0,this.blink-dt);
+   const close=this.blink>0?Math.sin(this.blink/.16*Math.PI):0;
+   for(let i=0;i<this.eyes.length;i++){
+     this.eyes[i].scale.y=damp(this.eyes[i].scale.y,1-.94*close,dt,32);
+     this.brows[i].rotation.z=damp(this.brows[i].rotation.z,(i?1:-1)*(.08+strikeWeight*.32+(block?.24:0)),dt,10);
+   }
+   this.mouth.scale.y=damp(this.mouth.scale.y,1+a*.65+strikeWeight*.7,dt,12);
+ }
+}

@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {sculptGeometry,type ClayVolume} from './sculpt';
+import {CinemaRenderer,HeroMotion,damp,smooth} from './cinematic';
 import {WorldArt,BIOME_ART,type Biome} from './worldArt';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
@@ -144,6 +146,9 @@ interface BossFight {
   x: number;
   z: number;
   arena?: PlatformFloor;
+  eyes?:T.Group[];
+  brows?:T.Object3D[];
+  restScale?:T.Vector3;
 }
 
 interface StageEntry {
@@ -358,6 +363,21 @@ export class ClaytopiaEngine {
   private orbitZoom = 8.3;
   private orbitSnap = true;
   private cameraShake = 0;
+  private cinema: CinemaRenderer|null=null;
+  private heroMotion!:HeroMotion;
+  private elbows:T.Group[]=[];
+  private knees:T.Group[]=[];
+  private bootsRig:T.Group[]=[];
+  private heroEyes:T.Group[]=[];
+  private heroBrows:T.Object3D[]=[];
+  private heroMouth!:T.Object3D;
+  private scarfTail!:T.Object3D;
+  private heroSculpts:T.BufferGeometry[]=[];
+  private attackLength=.4;
+  private attackType=0;
+  private shot:{kind:'intro'|'boss';remaining:number;duration:number}|null=null;
+  private deathTime=0;
+  private reducedMotion=typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private pointer: number | null = null;
   private dragX = 0;
   private dragY = 0;
@@ -468,6 +488,7 @@ export class ClaytopiaEngine {
     this.worldArt=new WorldArt(c=>this.mat(c,.055),this.compatibilityMode);
     this.initWorlds();
     this.initAtmosphere();
+    if(!this.compatibilityMode&&this.renderer.extensions.has('EXT_color_buffer_float')){try{this.cinema=new CinemaRenderer(this.renderer,this.scene,this.camera);}catch(e){console.warn('Cinematic effects unavailable; using direct rendering.');}}
     this.applyBiomeLook('forest');
     this.initBindings();
     this.resize();
@@ -554,15 +575,25 @@ export class ClaytopiaEngine {
   }
 
   private mat(color: number, b = 0.035): T.MeshStandardMaterial {
-    return new T.MeshStandardMaterial({
-      color,
-      roughness: 0.83,
-      metalness: 0,
-      map: this.pigment,
-      bumpMap: this.bump,
-      bumpScale: Math.min(.09,b * 1.18),
-      envMapIntensity: 0.3,
+    const material=new T.MeshStandardMaterial({
+      color,roughness:.78,metalness:0,map:this.pigment,bumpMap:this.bump,
+      bumpScale:Math.min(.105,b*1.38),envMapIntensity:.3,
     });
+    // Mild clay pigment variation anchored to mesh coordinates, including instances.
+    material.onBeforeCompile=(shader)=>{
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vClayP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvClayP=position;');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vClayP;').replace('#include <color_fragment>',`#include <color_fragment>
+        vec3 p=vClayP;
+        float mottled=sin(p.x*13.1+sin(p.y*7.9))*sin(p.z*9.7+p.y*8.3);
+        float thumb=sin(p.x*27.5+p.y*28.+sin(p.z*15.2))*sin(p.y*19.5-p.z*22.);
+        diffuseColor.rgb *= 1.0+.035*mottled+.023*thumb;
+      `);
+    };
+    return material;
+  }
+  private sculpt(p:T.Object3D,m:T.Material,parts:ClayVolume[],detail=34,blend=.055){
+    const g=sculptGeometry(parts,this.compatibilityMode?Math.max(20,detail-10):detail,blend,.0045);
+    this.heroSculpts.push(g);return this.mesh(g,m,0,0,0,1,1,1,p);
   }
 
   private mesh<G extends T.BufferGeometry, M extends T.Material>(
@@ -1316,8 +1347,8 @@ export class ClaytopiaEngine {
     this.heroSkin=skin;
     const boots = this.mat(0x9b634a);
     const trouser = this.mat(0x64898b);
-    this.blob(this.teal, 0, 0.69, 0, 0.39, 0.45, 0.29, this.body);
-    this.blob(skin, 0, 1.34, 0, 0.49, 0.48, 0.45, this.body);
+    this.sculpt(this.body,this.teal,[[0,.69,0,.38,.40,.28],[0,.89,0,.31,.22,.25],[0,.47,0,.32,.19,.258]],36,.055);
+    this.sculpt(this.body,skin,[[0,1.40,-.015,.465,.405,.425],[0,1.23,.035,.38,.26,.365],[-.255,1.26,.18,.19,.20,.24],[.255,1.26,.18,.19,.20,.24],[-.45,1.33,0,.125,.16,.13],[.45,1.33,0,.125,.16,.13],[0,1.285,.407,.12,.096,.112]],46,.055);
     this.basicHat.push(this.blob(this.hatMat, 0, 1.63, -0.035, 0.59, 0.2, 0.52, this.body));
     this.basicHat.push(this.blob(this.hatMat, 0, 1.81, -0.04, 0.43, 0.24, 0.42, this.body));
     this.basicHat.push(this.blob(this.leaf, 0, 2.03, -0.04, 0.075, 0.17, 0.075, this.body));
@@ -1333,15 +1364,19 @@ export class ClaytopiaEngine {
     );
     this.sprout.rotation.z = 0.5;
     this.basicHat.push(this.sprout);
-    this.blob(skin, -0.47, 1.32, 0, 0.12, 0.15, 0.13, this.body);
-    this.blob(skin, 0.47, 1.32, 0, 0.12, 0.15, 0.13, this.body);
-    for (const x of [-0.16, 0.16]) {
-      this.blob(this.dark, x, 1.38, 0.412, 0.056, 0.08, 0.034, this.body);
-      this.blob(this.white, x - 0.012, 1.404, 0.443, 0.016, 0.022, 0.01, this.body);
-      this.blob(this.pink, x * 2, 1.26, 0.36, 0.092, 0.045, 0.024, this.body);
+    for(const side of [-1,1]){
+      const eye=this.group(side*.172,1.405,.385,this.body);
+      this.blob(this.cream,0,0,.012,.107,.131,.065,eye);
+      this.blob(this.bark,side*-.012,-.006,.065,.071,.095,.032,eye);
+      this.blob(this.dark,side*-.012,-.006,.088,.055,.077,.022,eye);
+      this.blob(this.white,-.032,.031,.105,.022,.027,.013,eye);
+      this.blob(this.white,.019,-.036,.104,.010,.013,.008,eye);
+      this.heroEyes.push(eye);
+      this.blob(this.pink,side*.315,1.268,.369,.095,.047,.025,this.body);
+      this.blob(skin,side*.474,1.33,.088,.067,.09,.046,this.body);
     }
-    this.blob(skin, 0, 1.28, 0.446, 0.1, 0.075, 0.08, this.body);
-    this.blob(this.dark, 0, 1.16, 0.417, 0.075, 0.025, 0.018, this.body);
+    this.heroMouth=this.blob(this.dark,0,1.175,.397,.067,.031,.019,this.body);
+    this.blob(this.pink,0,1.162,.412,.042,.012,.012,this.body);
     const hair = this.mat(0x875d42);
     const hatBand = this.mat(0xb97b44);
     const stitch = this.mat(0xead6a2);
@@ -1373,9 +1408,8 @@ export class ClaytopiaEngine {
     brim.rotation.x = Math.PI / 2;
     brim.scale.z = 0.44;
     for (const x of [-0.16, 0.16]) {
-      const b = this.blob(hair, x, 1.505, 0.407, 0.105, 0.025, 0.029, this.body);
-      b.rotation.z = x * 0.6;
-      this.blob(skin, x * 3, 1.32, 0.08, 0.05, 0.075, 0.05, this.body);
+      const b = this.blob(hair, x, 1.557, .367, .120, .034, .035, this.body);
+      b.rotation.z = x*.6;this.heroBrows.push(b);
     }
     for (const x of [-0.12, 0.12]) {
       this.blob(this.yellow, x, 0.89, 0.266, 0.049, 0.053, 0.026, this.body);
@@ -1386,26 +1420,24 @@ export class ClaytopiaEngine {
     for (let i = 0; i < 5; i++) {
       this.blob(stitch, -0.16 + i * 0.08, 0.46, 0.309, 0.014, 0.027, 0.014, this.body);
     }
-    for (const s of [-1, 1]) {
-      const a = this.group(s * 0.36, 0.86, 0, this.body);
-      this.blob(this.teal, s * 0.08, -0.14, 0, 0.13, 0.24, 0.13, a);
-      this.blob(skin, s * 0.11, -0.33, 0, 0.12, 0.13, 0.12, a);
-      a.rotation.z = s * 0.15;
-      this.arms.push(a);
-      const l = this.group(s * 0.19, 0.43, 0, this.body);
-      this.blob(trouser, 0, -0.15, 0, 0.128, 0.24, 0.13, l);
-      this.blob(boots, 0, -0.34, 0.09, 0.16, 0.11, 0.23, l);
-      this.legs.push(l);
-    }
-    for (const l of this.legs) {
-      this.blob(this.dark, 0, -0.405, 0.09, 0.173, 0.04, 0.239, l);
-      for (let i = 0; i < 3; i++) {
-        this.blob(stitch, 0, -0.275, 0.21 - i * 0.06, 0.085, 0.017, 0.021, l);
-      }
-    }
-    for (const a of this.arms) {
-      this.blob(stitch, 0, -0.255, 0.02, 0.14, 0.026, 0.14, a);
-      this.blob(skin, 0.07, -0.31, 0.075, 0.07, 0.08, 0.08, a);
+    for(const side of [-1,1]){
+      const a=this.group(side*.35,.88,0,this.body);this.arms.push(a);
+      this.sculpt(a,this.teal,[[side*.035,-.09,0,.141,.15,.135],[side*.067,-.16,0,.117,.12,.117]],27,.035);
+      const elbow=this.group(side*.067,-.18,0,a);this.elbows.push(elbow);
+      this.sculpt(elbow,this.teal,[[0,-.055,0,.112,.115,.114]],26,.025);
+      this.blob(stitch,0,-.105,.005,.117,.038,.119,elbow);
+      this.sculpt(elbow,skin,[[side*.025,-.185,.006,.117,.127,.113],[side*.085,-.161,.064,.066,.078,.066],[side*.00,-.226,.05,.097,.055,.078]],29,.032);
+      for(let j=0;j<3;j++)this.blob(skin,(j-1)*.043,-.247,.067,.022,.027,.048,elbow);
+
+      const leg=this.group(side*.185,.43,0,this.body);this.legs.push(leg);
+      this.sculpt(leg,trouser,[[0,-.075,0,.136,.151,.14],[0,-.15,0,.122,.10,.12]],27,.028);
+      const knee=this.group(0,-.17,0,leg);this.knees.push(knee);
+      this.sculpt(knee,trouser,[[0,-.035,0,.12,.09,.12]],24,.025);
+      const boot=this.group(0,-.17,.035,knee);this.bootsRig.push(boot);
+      this.sculpt(boot,boots,[[0,.023,.018,.15,.13,.15],[0,-.025,.118,.16,.10,.20]],31,.04);
+      this.blob(this.dark,0,-.091,.10,.167,.032,.205,boot);
+      for(let i=0;i<3;i++)this.blob(stitch,0,.067,.14-i*.055,.075,.016,.019,boot);
+      this.blob(hatBand,side*.10,.02,.03,.025,.04,.07,boot);
     }
     this.blob(boots, 0, 0.76, -0.31, 0.29, 0.32, 0.16, this.body);
     this.blob(hatBand, 0, 0.92, -0.42, 0.28, 0.13, 0.06, this.body);
@@ -1420,8 +1452,7 @@ export class ClaytopiaEngine {
     // Accessories & weapons
     this.scarf = this.group(0, 0, 0, this.body);
     this.blob(this.red, 0, 1.045, 0, 0.36, 0.105, 0.31, this.scarf);
-    this.blob(this.red, 0.29, 0.9, -0.22, 0.13, 0.29, 0.06, this.scarf).rotation.z =
-      0.4;
+    this.scarfTail=this.blob(this.red, .29, .9, -.22, .13, .29, .06, this.scarf);this.scarfTail.rotation.z=.4;
     this.goggles = this.group(0, 0, 0, this.body);
     for (const side of [-1, 1]) {
       this.mesh(
@@ -1484,7 +1515,8 @@ export class ClaytopiaEngine {
     this.blob(this.cream,0,.42,.42,.16,.11,.08,this.petModel);
     this.blob(this.petColor,.16,.34,-.38,.14,.22,.25,this.petModel).rotation.x=-.45;
     this.petModel.visible=false;
-    const hand = this.group(0.1, -0.37, 0.11, this.arms[1]);
+    this.heroMotion=new HeroMotion(this.body,this.arms,this.elbows,this.legs,this.knees,this.heroEyes,this.heroBrows,this.heroMouth,this.scarfTail);
+    const hand = this.group(.035,-.19,.11,this.elbows[1]);
     const sword = this.group(0, 0, 0, hand);
     this.blob(this.bark, 0, -0.13, 0, 0.075, 0.15, 0.075, sword);
     this.blob(this.yellow, 0, -0.26, 0, 0.18, 0.055, 0.07, sword);
@@ -2303,7 +2335,7 @@ export class ClaytopiaEngine {
   ): BossFight {
     const g = this.group(arena.x, arena.h, arena.z - 0.6, root);
     this.worldArt.shadow(g,0,0,1.6,1.25);
-    const {body:b,arms}=this.worldArt.guardian(g,spec.theme,spec.boss![0]);
+    const {body:b,arms,eyes,brows}=this.worldArt.guardian(g,spec.theme,spec.boss![0]);
     const stars:T.Group[]=[];
     for(let i=0;i<3;i++){
       const a=this.group(0,3.25,0,g);
@@ -2313,7 +2345,7 @@ export class ClaytopiaEngine {
     return {
       g,
       b,
-      arms,
+      arms,eyes,brows,restScale:b.scale.clone(),
       stars,
       ring: r,
       max: spec.boss![1],
@@ -2789,6 +2821,7 @@ export class ClaytopiaEngine {
     );
     this.renderer.shadowMap.enabled = q !== 'low';
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.cinema?.configure(q,window.innerWidth,window.innerHeight);
     try {
       localStorage.setItem('claytopia.wardrobe', JSON.stringify(this.wardrobe));
     } catch {
@@ -2825,7 +2858,8 @@ export class ClaytopiaEngine {
     };
     b.g.visible = true;
     b.g.position.set(b.x, b.base, b.z);
-    b.b.scale.set(1, 1, 1);
+    b.b.scale.copy(b.restScale??new T.Vector3(1,1,1));b.b.rotation.set(0,0,0);b.b.position.y=0;
+    b.arms.forEach(a=>a.rotation.set(0,0,0));this.deathTime=0;
     b.ring.visible = false;
     for (const s of b.stars) s.visible = false;
     this.clearOrbs();
@@ -3314,10 +3348,13 @@ export class ClaytopiaEngine {
             b.arena.r - 0.2);
       if (trigger) {
         this.bossAwake = true;
+        if(!this.reducedMotion&&!this.compatibilityMode&&(this.challengeMode==='story'||this.challengeMode==='free'))this.shot={kind:'boss',duration:1.35,remaining:1.35};
         this.bossPhaseText = 'Approaching';
         this.emitHud(true);
         this.toast(`${b.name} awakens!`);
       } else {
+        b.b.scale.y=1+Math.sin(this.time*2.1)*.025;
+        if(b.eyes)for(const e of b.eyes)e.scale.y=Math.max(.05,1-Math.pow(Math.max(0,Math.cos(this.time*1.18)),42));
         return;
       }
     }
@@ -3371,7 +3408,7 @@ export class ClaytopiaEngine {
         );
         this.chargeWarning.rotation.set(-Math.PI / 2, 0, -a.heading);
       }
-      b.b.scale.y = 1.1 + Math.sin(a.elapsed * 29) * 0.055;
+
       if (a.elapsed >= wind) {
         a.phase = 'attack';
         a.elapsed = 0;
@@ -3441,7 +3478,7 @@ export class ClaytopiaEngine {
         if (this.bossHP === 0) {
           this.awardKill();
           this.bossDefeated = true;
-          g.visible = false;
+          if(this.stage>=5&&this.challengeMode!=='bossRush'){this.deathTime=.85;this.cameraShake=.28;}else g.visible=false;
           this.clearOrbs();
           this.bossPhaseText = 'Defeated';
           this.emitHud(true);
@@ -3469,22 +3506,24 @@ export class ClaytopiaEngine {
       }
     }
 
-    b.b.scale.y +=
-      ((a.phase === 'stunned' ? 0.78 : a.phase === 'windup' ? 1.1 : 1) -
-        b.b.scale.y) *
-      Math.min(1, dt * 10);
-    for (let i = 0; i < b.stars.length; i++) {
-      const q = this.time * 3 + i * 2.094;
-      b.stars[i].visible = this.bossStunned;
-      b.stars[i].position.set(
-        Math.cos(q) * 1.16,
-        3.12 + Math.sin(q * 2) * 0.12,
-        Math.sin(q) * 1.16,
-      );
+    const idle=Math.sin(this.time*3.1)*.027;
+    const windWeight=a.phase==='windup'?smooth(a.elapsed/wind):0;
+    const attackWeight=a.phase==='attack'?Math.sin(Math.PI*Math.min(1,a.elapsed/(a.mode===1?.65:.32))):0;
+    const stunned=a.phase==='stunned';
+    b.b.scale.y=damp(b.b.scale.y,stunned?.78:a.phase==='windup'?1.09+windWeight*.13:a.phase==='attack'&&a.mode===0?.82+attackWeight*.28:1+idle,dt,12);
+    b.b.rotation.x=damp(b.b.rotation.x,stunned?.17:a.mode===1&&(a.phase==='attack'||a.phase==='windup')?-.18:a.mode===0?-.14*windWeight:0,dt,10);
+    b.b.position.y=damp(b.b.position.y,a.phase==='attack'&&a.mode===0?.19*attackWeight:0,dt,14);
+    for(let i=0;i<b.stars.length;i++){
+      const q=this.time*3+i*2.094;b.stars[i].visible=this.bossStunned;b.stars[i].position.set(Math.cos(q)*1.16,3.12+Math.sin(q*2)*.12,Math.sin(q)*1.16);
+      b.stars[i].rotation.y=this.time*2;
     }
-    b.arms[0].rotation.z =
-      a.phase === 'windup' ? -0.9 : Math.sin(this.time * 5) * 0.14;
-    b.arms[1].rotation.z = -b.arms[0].rotation.z;
+    for(let i=0;i<b.arms.length;i++){
+      const side=i?1:-1,limb=b.arms[i];
+      limb.rotation.z=damp(limb.rotation.z,stunned?side*.28:side*(windWeight*(a.mode===0?1.35:.62)+attackWeight*.52)+Math.sin(this.time*4+i*Math.PI)*.13,dt,13);
+      limb.rotation.x=damp(limb.rotation.x,a.mode===2?-windWeight*.8-attackWeight*.72:a.mode===1?attackWeight*.35:0,dt,13);
+    }
+    if(b.eyes)for(const e of b.eyes)e.scale.y=damp(e.scale.y,stunned?.32:1-.92*Math.pow(Math.max(0,Math.cos(this.time*1.25)),48),dt,24);
+    if(b.brows)for(let i=0;i<b.brows.length;i++)b.brows[i].rotation.z=damp(b.brows[i].rotation.z,(i?1:-1)*(.14+windWeight*.44-(stunned?.32:0)),dt,14);
     if (a.phase !== 'stunned' && d < 0.95 && this.player.position.y < b.base + 0.7) {
       this.hurt();
     }
@@ -3541,6 +3580,7 @@ export class ClaytopiaEngine {
     if ((this.attackQueued||this.heavyQueued||(this.specialQueued&&this.specialCooldown<=0)) && this.strike <= 0) {
       this.attackBonus=this.specialQueued&&this.specialCooldown<=0?2:this.heavyQueued?1:0;
       this.strike = this.weapon().cool+(this.attackBonus>0 ? .25:0);
+      this.attackLength=this.strike;this.attackType=this.attackBonus;
       if(this.specialQueued&&this.specialCooldown<=0){
         this.specialCooldown=6;
         this.powerTime=Math.max(this.powerTime,2.5);
@@ -3556,10 +3596,7 @@ export class ClaytopiaEngine {
     this.swipe.visible = this.strike > 0;
     this.swipe.rotation.z = (this.weapon().cool - this.strike) * 17;
     this.swipe.scale.setScalar(this.weapon().range / 2.15);
-    if (this.strike > 0) {
-      this.arms[1].rotation.z = -0.6 + Math.sin(this.strike * 8) * 0.55;
-      this.arms[1].rotation.x = -0.8;
-    }
+
     if (this.stage === 2) this.reefCombat(dt, attacking);
     else if (this.stage === 4) {
       this.frostCombat();
@@ -3687,30 +3724,18 @@ export class ClaytopiaEngine {
       if (this.player.position.y < -1.1) this.respawn();
       this.tileTick(dt);
 
-      const gait = Math.min(1, Math.hypot(this.velX, this.velZ) / 4.8);
-      this.walkBlend += (gait - this.walkBlend) * (1 - Math.exp(-12 * dt));
-      this.walkPhase += dt * (7 + gait * 6);
-      this.landSpring *= Math.exp(-13 * dt);
-      const swing = Math.sin(this.walkPhase) * 0.6 * this.walkBlend;
-      const air = this.grounded ? 0 : 1;
-      this.arms[0].rotation.x = swing + air * -0.3;
-      this.arms[1].rotation.x = -swing + air * -0.3;
-      this.legs[0].rotation.x = -swing + air * 0.22;
-      this.legs[1].rotation.x = swing - air * 0.2;
-      this.arms[0].rotation.z = -0.15 - air * 0.22;
-      this.arms[1].rotation.z = 0.15 + air * 0.22;
-      this.body.position.y = this.grounded
-        ? Math.abs(Math.sin(this.walkPhase)) * this.walkBlend * 0.095 +
-          Math.sin(this.time * 2.5) * 0.013
-        : 0.045;
-      this.body.scale.y = 1 + air * 0.055 - this.landSpring * 0.15;
-      this.body.scale.x = this.body.scale.z =
-        1 - air * 0.018 + this.landSpring * 0.07;
-      this.body.rotation.z = Math.sin(this.walkPhase) * this.walkBlend * 0.055;
-      this.body.rotation.x = this.dodgeTime > 0 ? 0.55 : -this.walkBlend * 0.045;
-      this.sprout.rotation.z =
-        0.5 + Math.sin(this.walkPhase * 0.8) * this.walkBlend * 0.16;
-
+      const speedVisual=Math.hypot(this.velX,this.velZ);
+      this.walkBlend=damp(this.walkBlend,Math.min(1,speedVisual/4.8),dt,10);
+      this.walkPhase+=dt*(5+this.walkBlend*8);
+      this.landSpring*=Math.exp(-9*dt);
+      this.heroMotion.update({dt,time:this.time,speed:speedVisual,vy:this.vy,grounded:this.grounded,land:this.landSpring,dodge:this.dodgeTime,block:!!this.keys.control,strike:this.strike,attackLength:this.attackLength,attackType:this.attackType});
+      this.sprout.rotation.z=.5+Math.sin(this.walkPhase*.8)*this.walkBlend*.16;
+      if(this.bossDefeated&&this.deathTime>0&&this.hasBoss()){
+        const boss=this.activeBoss();
+        this.deathTime=Math.max(0,this.deathTime-dt);
+        const v=smooth(this.deathTime/.85);boss.b.scale.y=Math.max(.02,v);boss.b.scale.x=(boss.restScale?.x??1)*(1+.25*(1-v));boss.b.scale.z=(boss.restScale?.z??1)*(1+.25*(1-v));
+        if(this.deathTime===0)boss.g.visible=false;
+      }
       const surface = this.heightAt(
         this.player.position.x,
         this.player.position.z,
@@ -3847,6 +3872,9 @@ export class ClaytopiaEngine {
     const dist = this.wideView
       ? Math.max(17, this.orbitDistance * 2.2)
       : this.orbitDistance;
+    const userCamera=this.pointer!==null||!!(this.keys.w||this.keys.a||this.keys.s||this.keys.d||this.keys.arrowup||this.keys.arrowleft||this.keys.arrowdown||this.keys.arrowright||this.keys[' '])||Math.hypot(this.mobileX,this.mobileZ)>.08;
+    if(userCamera||this.wideView)this.shot=null;
+    if(this.shot){this.shot.remaining=Math.max(0,this.shot.remaining-dt);if(this.shot.remaining<=0)this.shot=null;}
     const cos = Math.cos(pitch);
     const sin = Math.sin(pitch);
     this.focus.set(
@@ -3873,6 +3901,19 @@ export class ClaytopiaEngine {
       this.focus.y + (this.wideView ? -0.5 : 0.42),
       this.focus.z - Math.cos(this.orbitYaw) * (this.wideView ? 1.2 : 1.8),
     );
+    if(this.shot){
+      const q=this.shot.remaining/this.shot.duration,w=smooth(q);
+      if(this.shot.kind==='intro'){
+        this.desired.x+=4.1*w;this.desired.z+=2.6*w;this.desired.y+=3.0*w;this.target.z-=2.3*w;
+      }else if(this.hasBoss()){
+        const b=this.activeBoss();const blend=Math.sin(Math.PI*(1-q))*.64;
+        const shotPos=b.g.position.clone().add(new T.Vector3(5,3.9,7));
+        this.desired.lerp(shotPos,blend);this.target.lerp(b.g.position.clone().add(new T.Vector3(0,1.4,0)),blend);
+      }
+    }
+    const baseFov=this.camera.aspect<1?57:41;
+    const fov=baseFov+(this.wideView?3:Math.min(3.8,Math.max(0,Math.hypot(this.velX,this.velZ)-4.6)*1.1));
+    this.camera.fov=damp(this.camera.fov,fov,dt,5);this.camera.updateProjectionMatrix();
     this.cameraShake = Math.max(0, this.cameraShake - dt);
     if (this.cameraShake > 0) {
       this.desired.x += Math.sin(now * 0.08) * this.cameraShake * 0.48;
@@ -3887,7 +3928,7 @@ export class ClaytopiaEngine {
       this.look.lerp(this.target, 1 - Math.exp(-dt * 10));
     }
     this.camera.lookAt(this.look);
-    this.renderer.render(this.scene, this.camera);
+    if(this.cinema)this.cinema.draw(this.scene,dt,this.time,this.camera.position.distanceTo(this.look));else this.renderer.render(this.scene,this.camera);
   };
 
   private initBindings(): void {
@@ -3933,6 +3974,7 @@ export class ClaytopiaEngine {
     const canvas = this.renderer.domElement;
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.button !== 2 && e.pointerType !== 'touch') return;
+      this.shot=null;
       this.pointer = e.pointerId;
       this.dragX = e.clientX;
       this.dragY = e.clientY;
@@ -3959,6 +4001,7 @@ export class ClaytopiaEngine {
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      this.shot=null;
       this.orbitZoom = T.MathUtils.clamp(
         this.orbitZoom + e.deltaY * 0.006,
         4.8,
@@ -4038,6 +4081,7 @@ export class ClaytopiaEngine {
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 1 ? 57 : 41;
     this.camera.updateProjectionMatrix();
+    this.cinema?.configure(this.compatibilityMode?'low':this.wardrobe.graphics,w,h);
   }
 
   private computeGoalText(): string {
@@ -4190,7 +4234,8 @@ export class ClaytopiaEngine {
     this.paused = this.won = false;
     this.vy = 0;
     this.grounded = true;
-    this.strike = 0;
+    this.strike = 0;this.attackLength=.4;this.attackType=0;this.deathTime=0;
+    this.heroMotion.reset();this.shot=(!this.reducedMotion&&!this.compatibilityMode&&(this.challengeMode==='story'||this.challengeMode==='free'))?{kind:'intro',duration:1.65,remaining:1.65}:null;
     this.immunity = 0;
     this.health = this.maxHealth();
     this.dodgeTime = this.dodgeCooldown = 0;
@@ -4596,6 +4641,7 @@ export class ClaytopiaEngine {
     window.clearTimeout(this.toastTimer);
     for (const fn of this.cleanupFns) fn();
     this.cleanupFns.length = 0;
+    this.cinema?.dispose();this.heroSculpts.forEach(g=>g.dispose());
     this.worldArt.geometries.forEach(g=>g.dispose());this.worldArt.materials.forEach(m=>m.dispose());this.worldArt.shadowMaterial.map?.dispose();this.worldArt.shadowMaterial.dispose();
     this.atmosphere.geometry.dispose();this.atmosphere.material.map?.dispose();this.atmosphere.material.dispose();
     this.renderer.dispose();
