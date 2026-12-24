@@ -1,0 +1,16 @@
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Bb]uild*/
+MemoryCaptures/
+.gradle/
+*.csproj
+*.sln
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+.env*
