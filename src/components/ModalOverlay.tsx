@@ -1,4 +1,5 @@
-import type { HudSnapshot } from '../game/types';
+import {today} from '../game/progress';
+import type { ChallengeMode,HudSnapshot } from '../game/types';
 
 interface ModalOverlayProps {
   hud: HudSnapshot;
@@ -6,6 +7,9 @@ interface ModalOverlayProps {
   onOpenWardrobe: () => void;
   onOpenShop: () => void;
   onSecondary: () => void;
+  onChallenge:(mode:ChallengeMode)=>void;
+  onClaimDaily:()=>void;
+  onClaimMission:()=>void;
 }
 
 export function ModalOverlay({
@@ -14,18 +18,23 @@ export function ModalOverlay({
   onOpenWardrobe,
   onOpenShop,
   onSecondary,
+  onChallenge,onClaimDaily,onClaimMission,
 }: ModalOverlayProps) {
   return (
     <div
       id="overlay"
       className={`overlay${hud.overlayVisible ? '' : ' hidden'}`}
     >
-      <div className="modal">
+      <div className={`modal${hud.menuMode==='menu' ? ' expanded-menu' : ''}`}>
         <span className="emoji" id="modalIcon">
           {hud.modalIcon}
         </span>
         <h2 id="modalTitle">{hud.modalTitle}</h2>
         <p id="modalText">{hud.modalText}</p>
+        {hud.menuMode==='menu' && <div className="explorer-summary">
+          <span><b>{hud.profile.coins}</b> explorer coins</span><span>Rank <b>{1+Math.floor(hud.profile.xp/100)}</b></span>
+          <span><b>{hud.progressCount}/{hud.totalStages}</b> complete</span>
+        </div>}
         <button className="primary" id="resume" onClick={onResume}>
           {hud.resumeLabel}
         </button>
@@ -39,6 +48,20 @@ export function ModalOverlay({
         <button className="secondary" id="menuShop" onClick={onOpenShop}>
           Clay shop &amp; rewards
         </button>
+        {hud.menuMode==='menu' && <>
+          <div className="menu-challenges">
+            <h3>Challenge modes</h3>
+            <div className="challenge-grid">
+              {[['trial','Time trial','100 seconds'],['treasure','Treasure hunt','Find 3 emeralds'],['bossRush','Boss rush','10 guardians'],['survival','Survival','Enemy waves'],['endless','Endless','Level streak']].map(([id,title,detail])=><button key={id} className="challenge-card" onClick={()=>onChallenge(id as ChallengeMode)}><b>{title}</b><small>{detail}</small></button>)}
+            </div>
+          </div>
+          <div className="daily-panel">
+            <div><b>Explorer journal</b><small>Daily mission: {Math.min(hud.profile.dailyCoins,15)}/15 coins · {Math.min(hud.profile.dailyKills,5)}/5 enemies</small></div>
+            <button className="secondary" disabled={hud.profile.dailyRewardDate===today()} onClick={onClaimDaily}>{hud.profile.dailyRewardDate===today()?'Daily reward claimed':'Claim daily +20'}</button>
+            <button className="secondary" disabled={hud.profile.missionClaimDate===today()||hud.profile.dailyCoins<15||hud.profile.dailyKills<5} onClick={onClaimMission}>{hud.profile.missionClaimDate===today()?'Mission claimed':'Claim mission +40'}</button>
+            <small>Best: Survival {hud.profile.bestSurvival} · Boss rush {hud.profile.bestBossRush}/10 · Endless {hud.profile.bestEndless}</small>
+          </div>
+        </>}
         <button className="secondary" id="newGame" onClick={onSecondary}>
           {hud.newGameLabel}
         </button>

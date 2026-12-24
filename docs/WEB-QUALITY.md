@@ -1,0 +1,25 @@
+# Web release acceptance checklist — 1.2.0
+
+The React/Three.js version is the preview target. Unity is not required.
+
+## Automated checks
+- `npm run lint`: TypeScript strict check.
+- `npm run build`: Vite production output.
+- `npm run test:campaign`: level count, unique names, 10 chapters, 25 boss encounters (including the two original special fights), generated route gap/elevation sanity, heroes/pets and daily reset.
+
+A headless Chromium smoke test of the production build in compatibility mode passed: startup with one WebGL canvas and no fatal error, level selector with exactly 100 options, story start, level 26 and level 100 loading, daily +20 coin claim, launch of Survival (wave 1), Boss Rush (guardian 1/10), Treasure Hunt (emerald counter), Time Trial (countdown) and Endless (streak counter), fox companion purchase/equip and persistence after reload. No page/console errors were captured. This uses software WebGL; default/high graphics performance and screenshot capture were not established.
+
+These checks do not prove every level can be cleared. Manual browser/device acceptance:
+- Open preview; verify the campaign menu says 100 levels and Choose level lists 1–100 grouped by chapter.
+- Start a story, inspect 26, 40, 50, 60, 70, 80, 90, 100 by free play, play and complete each.
+- Test keyboard/touch input, double jump, attack/heavy/skill/dodge/block, camera and checkpoint.
+- Defeat all boss types and verify gate requirements and next-level transitions.
+- Claim daily once; unlock a hero and pet with earned coins; reload and verify save.
+- Time Trial expires; Treasure Hunt requires all three emeralds; Boss Rush advances after a guardian dies; Survival advances after all guards die; Endless records consecutive levels.
+- Test Chrome desktop and Motorola Edge 40 browser, landscape touch game, memory and thermal performance after repeated level changes.
+- Test AI Studio preview after importing the current main branch. Native ads/billing and online services remain unavailable in pure browser builds.
+
+Existing saves use localStorage keys. An AI Studio preview in a different origin or iframe may use a separate storage area. The new explorer coin bank starts at zero; existing completed levels are not erased.
+
+## Art limitations
+Handmade look comes from procedural meshes and material textures. Unique professional sculpted models, rigged animation, cinematic cutscenes and individually authored level design remain a separate production art milestone.

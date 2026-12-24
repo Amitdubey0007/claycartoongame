@@ -1,33 +1,34 @@
-# Claytopia Adventure (React + Three.js)
+# Claytopia Adventure — Web edition v1.2.0
 
-A React, TypeScript, Vite, and Three.js rewrite of the imported Android **Claytopia Adventure** game.
+React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
-## Features Ported
-- **25 playable clay worlds across 5 chapters**: Golden Sprout Meadow, Mushroom Reef, Terracotta Canyon, Frosted Peaks, and 21 themed expansion worlds (`forest`, `lava`, `candy`, `crystal`, `sky`, `castle`).
-- **10 bosses** with multi-phase combat (approach, windup, attack, stunned, enraged, ground slam ring, charge warning, projectiles).
-- **Handmade plasticine visuals**: Procedural fingerprint bump & mottled pigment textures, rounded lathe terrain, instanced static mesh batching, contact shadows, particles, bees, and snail.
-- **Controls**: Keyboard (`WASD`/Arrows, `Space` jump, `Shift` sprint, `F` attack, `Q` dodge, `V` camera toggle, `Esc` pause), mouse/touch drag orbit camera, scroll zoom, and mobile virtual joystick + touch action buttons.
-- **Wardrobe & settings**: Selectable coats, hats, accessories (red scarf, explorer goggles, none), weapons (Sprout Blade, Clay Hammer, Star Wand, plus locked premium packs), and graphics quality (`low`, `medium`, `high`).
-- **Persistence & audio**: Completed levels and wardrobe settings saved in `localStorage`; procedural Web Audio API sound effects with mute toggle.
-- **Compatibility mode**: Append `?compat=1` to run with lower pixel ratio and shadows disabled; WebGL context loss displays a retry option.
-
-## Stubbed / Omitted (Native Android SDKs)
-- **Google Play Billing, AdMob, and UMP consent** (`Monetization.java`) are replaced with a TODO placeholder in `src/game/store.ts`. The Clay Shop UI remains accessible and shows products as unavailable on the web without fake purchases or fake ad rewards.
-- **Android WebView shell** (`MainActivity.java`) is replaced by the React app shell (`src/App.tsx`).
-
-## Development
-```bash
-npm install
+## Run
+```sh
+npm ci
 npm run dev
 ```
+Vite serves on port 3000 and listens on 0.0.0.0. In AI Studio re-import the latest main branch (or upload the repository ZIP), allow dependencies to install, and start Preview. No Unity editor, API key, database, external model server, or backend is necessary to play.
 
-Runs on port `3000` (`http://0.0.0.0:3000`).
-
-## Build & Type Check
-```bash
+```sh
 npm run lint
 npm run build
+npm run test:campaign
 ```
+The campaign data test uses Node 22+ with TypeScript strip-types support. AI Studio must support WebGL2 in its preview frame. If needed, append `?compat=1` for low graphics.
+
+## Features
+- Original 25 stages retain their order and names; 75 additional deterministic layouts extend the campaign to **100 levels in 10 chapters**. Use Choose level (free play) to inspect any of them. Level names, story, completion, next level, total progress and persistence use the full campaign size.
+- 12 procedural art themes, 25 boss encounters including original guardians, new themed props, floating rafts, hazards, coins and checkpoints. Generated stages are loaded on demand and prior generated-stage resources are released to bound browser memory. The levels are not 100 individually authored maps.
+- Six selectable heroes with silhouette variations and gameplay bonuses, four optional companions with passive effects, outfits, weapons, power-ups. Unlock heroes and pets with earned explorer coins. Five weapons are represented; premium weapon/outfit packs remain gated by real native entitlements (not a fake web purchase).
+- Story/free play; Time Trial (100 seconds), Treasure Hunt (three emeralds plus normal gate objective), Boss Rush (ten selected bosses), Survival (waves on a separate arena), Endless (chain stages and record streak).
+- Local explorer coins, XP ranks, daily login and daily mission rewards, challenge records, previous campaign/wardrobe saves. Offline data is client-side and not suited for real-valued purchases.
+- Desktop: WASD/arrow movement, Space double jump, Shift sprint, F attack, G heavy strike, E skill (six-second cooldown), Q dodge, Ctrl block, right/left drag orbit, wheel zoom, V view toggle, Esc pause. Mobile joystick and touch action buttons.
+
+## Monetization & online
+Native Android bridge callbacks remain available, but actual web billing/AdMob and multiplayer/cloud saves are not integrated. The web shop cannot grant fake purchases or paid entitlements. Review production privacy, consent and signed Android builds separately.
+
+## Validation
+TypeScript and Vite production build, deterministic campaign-data sanity checks. See browser test notes in docs. Complete playthroughs of all 100 levels, physical phone performance, Google AI Studio's own live preview and Play Store release remain separate acceptance tests. Procedural clay art is improved but is not individually sculpted cinematic art.
 
 ## License
-Three.js is licensed under the MIT License (see `LICENSE`).
+Three.js is licensed under the MIT License (see LICENSE).

@@ -3,7 +3,8 @@ import { GameHud } from './components/GameHud';
 import { ModalOverlay } from './components/ModalOverlay';
 import { ShopModal } from './components/ShopModal';
 import { WardrobeModal } from './components/WardrobeModal';
-import { DEFAULT_WARDROBE, WEAPON_INFO } from './game/constants';
+import { DEFAULT_WARDROBE, WEAPON_INFO, TOTAL_LEVELS } from './game/constants';
+import { defaultProfile } from './game/progress';
 import { ClaytopiaEngine } from './game/engine';
 import { INITIAL_STORE_STATE } from './game/store';
 import type { HudSnapshot, StoreState, WardrobeState } from './game/types';
@@ -14,6 +15,10 @@ const INITIAL_HUD: HudSnapshot = {
   score: 0,
   totalCoins: 18,
   health: 3,
+  maxHealth:3,
+  profile:defaultProfile(),
+  challengeMode:'story',
+  challengeText:'',
   canFight: false,
   hasBoss: false,
   bossAwake: false,
@@ -24,7 +29,7 @@ const INITIAL_HUD: HudSnapshot = {
   bossMaxHP: 5,
   goal: 'Collect every golden coin to open the garden gate.',
   progressCount: 0,
-  totalStages: 25,
+  totalStages: TOTAL_LEVELS,
   completedStages: [],
   stageNames: ['Golden Sprout Meadow'],
   powerStatus: '',
@@ -37,7 +42,7 @@ const INITIAL_HUD: HudSnapshot = {
   modalIcon: '🌱',
   modalTitle: 'Claytopia Adventure',
   modalText:
-    'Restore the Shattered Heart across five chapters and 25 clay worlds.',
+    'Restore the Shattered Heart across ten chapters and 100 clay levels.',
   resumeLabel: 'Start campaign',
   newGameLabel: 'Free play',
   overlayVisible: true,
@@ -114,10 +119,14 @@ export function App() {
         onOpenWardrobe={() => engineRef.current?.showWardrobe()}
         onOpenShop={() => engineRef.current?.openShop()}
         onSecondary={() => engineRef.current?.handleSecondaryModalAction()}
+        onChallenge={(mode)=>engineRef.current?.startChallenge(mode)}
+        onClaimDaily={()=>engineRef.current?.claimDaily()}
+        onClaimMission={()=>engineRef.current?.claimMission()}
       />
       <WardrobeModal
         visible={hud.wardrobeVisible}
         wardrobe={hud.wardrobe}
+        profile={hud.profile}
         weaponLabel={hud.weaponLabel}
         storeState={storeState}
         onClose={() => engineRef.current?.hideWardrobe()}

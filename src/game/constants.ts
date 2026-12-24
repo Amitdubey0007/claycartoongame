@@ -8,6 +8,8 @@ import type {
 } from './types';
 
 export const DEFAULT_WARDROBE: WardrobeState = {
+  hero: 'pip',
+  pet: 'none',
   coat: 'teal',
   hat: 'gold',
   weapon: 'sword',
@@ -89,9 +91,14 @@ export const WEAPON_OPTIONS: Array<{
 export const STORY_TITLES = [
   'The Lost Golden Sprouts',
   'The Mountain of Echoes',
-  'Secrets of the Kingdom',
-  'The Shattered Heart',
-  'The Final Crown',
+  'The Frozen Heart',
+  'Secrets of the Lost Desert',
+  'The Coral Crown',
+  'The Haunted Lanterns',
+  'The Candy Rebellion',
+  'The Amber Guardians',
+  'Beyond the Clouds',
+  'The Starfall Emperor',
 ];
 
 export const STORY_FIRST = [
@@ -113,6 +120,9 @@ export const POWER_LABELS: Record<string, string> = {
   shield: 'Shield active!',
   power: 'Power strike!',
 };
+
+export const TOTAL_LEVELS = 100;
+export const LEVELS_PER_CHAPTER = 10;
 
 export function createWorldSpecs(): WorldSpec[] {
   const worldSpecs: WorldSpec[] = [
@@ -308,6 +318,52 @@ export function createWorldSpecs(): WorldSpec[] {
       path,
       ferries,
     });
+  }
+
+  // The original four handcrafted levels and the 21 original expansion entries retain their IDs.
+  // New routes are deterministic; each chapter has its own palette, props, hazards and guardian.
+  const chapters: Array<{
+    theme: WorldSpec['theme']; place: string; palette: [number,number,number,number,number];
+    guardian: string; lore: string; hazard: 'sweep' | 'roll' | 'spitter';
+  }> = [
+    {theme:'ice',place:'Frostbound Kingdom',palette:[0xb9cddc,0x7fadc3,0xc9dce3,0x738fa8,0xc1f2ef],guardian:'Aurora Titan',lore:'Relight the frozen crystal beacons.',hazard:'roll'},
+    {theme:'desert',place:'Lost Sun Desert',palette:[0xe4caa5,0xbc9577,0xd6b17a,0x976a4b,0xe5bb59],guardian:'Sandstone Sphinx',lore:'Follow the ancient sun tablets through the ruins.',hazard:'sweep'},
+    {theme:'ocean',place:'Coral Kingdom',palette:[0x93c4cb,0x508a9e,0x76b1aa,0x517c86,0xe8a583],guardian:'Pearl Kraken',lore:'Restore the pearls of the miniature ocean.',hazard:'spitter'},
+    {theme:'haunted',place:'Haunted Hollow',palette:[0x85869e,0x4e546f,0x828d74,0x515268,0xe3ad70],guardian:'Moon Wraith',lore:'Guide the lantern spirits home.',hazard:'spitter'},
+    {theme:'candy',place:'Sugar Kingdom',palette:[0xf1cfdd,0xc39fbe,0xd59aa9,0xad738f,0x99d3c1],guardian:'Sugar Colossus',lore:'Free the sugar villages from the melting spell.',hazard:'roll'},
+    {theme:'prehistoric',place:'Amber Jungle',palette:[0xb8c5a2,0x7c9c86,0x849f59,0x776346,0xe6b35e],guardian:'Amber Rex',lore:'Recover the dinosaur sanctuary crystal.',hazard:'sweep'},
+    {theme:'sky',place:'Cloud Citadel',palette:[0xc4d9e8,0x8daec9,0xd7ded6,0x90a4bd,0xf1c573],guardian:'Storm Griffin',lore:'Cross the windswept cloud citadels.',hazard:'sweep'},
+    {theme:'space',place:'Starfall Planet',palette:[0x777da7,0x535d91,0x9c90ba,0x655a8c,0x91dcd0],guardian:'Shadow Emperor',lore:'Unite the lost crystals and restore the heart.',hazard:'spitter'},
+  ];
+  const routeNames=['Whispering Gate','Winding Causeway','Hidden Grove','Twin Peaks','Guardian Court','Drifting Stones','Echo Ridge','Secret Passage','Royal Approach','Crystal Sanctuary'];
+  for(let level=26;level<=TOTAL_LEVELS;level++){
+    const chapter=chapters[Math.floor((level-1)/10)-2];
+    const slot=(level-1)%10;
+    const boss=level%5===0;
+    const drifting=chapter.theme==='sky'||slot===3||slot===6;
+    const count=drifting?5:6+(slot%3===2?1:0);
+    const path:WorldSpec['path']=[];
+    const ferries:NonNullable<WorldSpec['ferries']>=[];
+    const step=drifting?6.25:4.05;
+    for(let i=0;i<count;i++){
+      const x=i===0||i===count-1?0:Math.sin(i*(1.3+slot*.065)+level*.83)*(drifting?1.75:2.45);
+      const z=12-i*step;
+      const r=i===0?3.9:i===count-1?(boss?5.0:4.1):2.45+(i%3)*.16;
+      // Elevation steps deliberately under jump height and ferry offsets overlap accessible ranges.
+      const h=i===0?0:Math.min(2.3,i*(.12+(slot%4)*.035)+(i%2)*.16);
+      path.push([x,z,r,h]);
+      if(drifting&&i>0){
+        const q=path[i-1];ferries.push([(q[0]+x)/2,(q[1]+z)/2,(q[3]+h)/2,1.65]);
+      }
+    }
+    const [sky,water,top,base,accent]=chapter.palette;
+    const name=chapter.place+' · '+routeNames[slot];
+    const bossName=level===100?chapter.guardian:chapter.guardian+(level%10===5?' Scout':'');
+    worldSpecs.push({name,theme:chapter.theme,sky,water,top,base,accent,
+      boss:boss?[bossName,Math.min(12,5+Math.floor(level/15))]:undefined,
+      goal:boss?'Gather every coin, defeat '+bossName+' and reach the exit.':'Collect every golden coin and reach the exit.',
+      lore:chapter.lore+' '+routeNames[slot]+' awaits.',
+      hazard:slot%3===0?'roll':slot%3===1?'sweep':chapter.hazard,path,ferries});
   }
 
   return worldSpecs;

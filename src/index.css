@@ -780,3 +780,26 @@ kbd {
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* Campaign and challenge UI, designed to fit short game-preview iframes as well as desktop. */
+.expanded-menu{width:min(650px,94vw);max-height:92vh;overflow:auto;padding:22px 24px;scrollbar-width:thin}
+.expanded-menu .emoji{font-size:34px}
+.expanded-menu h2{font-size:clamp(24px,4vw,34px)}
+.expanded-menu p{font-size:14px;margin:6px 0 13px}
+.explorer-summary{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:center;background:#e9eddd;color:#48634a;border:1px solid #d1d7bc;padding:9px 12px;border-radius:13px;font-size:13px;margin:8px 0 12px}
+.menu-challenges{margin:12px 0 8px;text-align:left}
+.menu-challenges h3{font-size:14px;margin:4px 0 8px;font-weight:900}
+.challenge-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.challenge-card{background:#f5e4bd;border:1px solid #dcc693;border-radius:13px;padding:10px 7px;text-align:left;display:flex;flex-direction:column;gap:3px;color:#514a30;box-shadow:0 2px 0 #c5ad78}
+.challenge-card:hover{background:#ffeac4}
+.challenge-card b{font-size:13px}
+.challenge-card small,.daily-panel small,.settings-grid small{font-size:11px;line-height:1.4}
+.daily-panel{background:#f2f3e7;border:1px solid #d8ddc6;border-radius:13px;padding:10px 12px;margin:12px 0;text-align:left;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.daily-panel>div,.daily-panel>small{grid-column:1/-1}
+.daily-panel>div{display:flex;flex-direction:column;gap:3px}
+.daily-panel .secondary{font-size:12px;margin:0;min-height:34px;padding:6px}
+.daily-panel button:disabled{opacity:.48;cursor:default}
+.wardrobe{max-height:92vh;overflow:auto}
+.extra-touch{position:absolute;bottom:84px;right:0;display:flex;gap:5px;pointer-events:auto}
+.extra-touch .attack{width:48px;height:48px;font-size:10px}
+@media(max-width:600px){.expanded-menu{padding:13px 15px}.challenge-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.expanded-menu .secondary{font-size:13px}.daily-panel{padding:8px}.extra-touch{bottom:78px}}

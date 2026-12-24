@@ -3,7 +3,9 @@ import {
   HAT_OPTIONS,
   WEAPON_OPTIONS,
 } from '../game/constants';
+import { HEROES,PETS } from '../game/progress';
 import type {
+  ExplorerProfile, HeroId,PetId,
   AccessoryId,
   CoatId,
   GraphicsQuality,
@@ -16,6 +18,7 @@ import type {
 interface WardrobeModalProps {
   visible: boolean;
   wardrobe: WardrobeState;
+  profile:ExplorerProfile;
   weaponLabel: string;
   storeState: StoreState;
   onClose: () => void;
@@ -28,6 +31,7 @@ interface WardrobeModalProps {
 export function WardrobeModal({
   visible,
   wardrobe,
+  profile,
   weaponLabel,
   storeState,
   onClose,
@@ -44,8 +48,8 @@ export function WardrobeModal({
       <div className="modal wardrobe">
         <div className="wardrobe-top">
           <div>
-            <h2>Customize Pip</h2>
-            <p>Choose your outfit, equipment and graphics.</p>
+            <h2>Explorer wardrobe</h2>
+            <p>Choose your hero, pet, outfit and graphics.</p>
           </div>
           <button
             className="circle"
@@ -56,7 +60,20 @@ export function WardrobeModal({
             ✕
           </button>
         </div>
+        <div className="explorer-summary">Available explorer coins: <b>{profile.coins}</b></div>
         <div className="settings-grid">
+          <label>Hero
+            <select aria-label="Hero" value={wardrobe.hero} onChange={e=>onChange('hero',e.target.value as HeroId)}>
+              {HEROES.map(h=><option key={h.id} value={h.id} disabled={!profile.heroes.includes(h.id)&&profile.coins<h.cost}>{h.name}{profile.heroes.includes(h.id)?'':' · '+h.cost+' coins'}</option>)}
+            </select>
+            <small>{HEROES.find(h=>h.id===wardrobe.hero)?.detail}</small>
+          </label>
+          <label>Companion
+            <select aria-label="Companion" value={wardrobe.pet} onChange={e=>onChange('pet',e.target.value as PetId)}>
+              {PETS.map(h=><option key={h.id} value={h.id} disabled={!profile.pets.includes(h.id)&&profile.coins<h.cost}>{h.name}{profile.pets.includes(h.id)?'':' · '+h.cost+' coins'}</option>)}
+            </select>
+            <small>{PETS.find(h=>h.id===wardrobe.pet)?.detail}</small>
+          </label>
           <label>
             Coat
             <select

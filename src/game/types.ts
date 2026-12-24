@@ -24,9 +24,29 @@ export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 export type StoreProductId = 'premium_weapons' | 'premium_outfits' | 'remove_ads';
 
-export type MenuMode = 'menu' | 'intro' | 'play' | 'pause' | 'win';
+export type MenuMode = 'menu' | 'intro' | 'play' | 'pause' | 'win' | 'fail';
+export type HeroId = 'pip' | 'mage' | 'ninja' | 'robot' | 'dragon' | 'titan';
+export type PetId = 'none' | 'fox' | 'dragon' | 'owl' | 'bot';
+export type ChallengeMode = 'story' | 'free' | 'trial' | 'treasure' | 'endless' | 'bossRush' | 'survival';
+export interface ExplorerProfile {
+  coins: number;
+  xp: number;
+  heroes: HeroId[];
+  pets: PetId[];
+  dailyDate: string;
+  dailyCoins: number;
+  dailyKills: number;
+  dailyRewardDate: string;
+  missionClaimDate: string;
+  bestTimes: Record<number, number>;
+  bestEndless: number;
+  bestBossRush: number;
+  bestSurvival: number;
+}
 
 export interface WardrobeState {
+  hero: HeroId;
+  pet: PetId;
   coat: CoatId;
   hat: HatId;
   accessory: AccessoryId;
@@ -55,6 +75,10 @@ export interface HudSnapshot {
   score: number;
   totalCoins: number;
   health: number;
+  maxHealth: number;
+  profile: ExplorerProfile;
+  challengeMode: ChallengeMode;
+  challengeText: string;
   canFight: boolean;
   hasBoss: boolean;
   bossAwake: boolean;
@@ -97,7 +121,7 @@ export interface WorldSpec {
   top: number;
   base: number;
   accent: number;
-  theme: 'forest' | 'lava' | 'candy' | 'crystal' | 'sky' | 'castle';
+  theme: 'forest' | 'lava' | 'candy' | 'crystal' | 'sky' | 'castle' | 'ice' | 'desert' | 'ocean' | 'haunted' | 'prehistoric' | 'space';
   goal: string;
   lore?: string;
   hazard?: 'sweep' | 'roll' | 'spitter';

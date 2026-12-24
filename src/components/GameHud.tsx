@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+import {LEVELS_PER_CHAPTER,STORY_TITLES,TOTAL_LEVELS} from '../game/constants';
 import type { HudSnapshot } from '../game/types';
 
 interface GameHudProps {
@@ -99,7 +100,7 @@ export function GameHud({
           </div>
           <div className="hearts" id="hearts" hidden={!hud.canFight}>
             {'♥'.repeat(Math.max(0, hud.health))}
-            {'♡'.repeat(Math.max(0, 3 - hud.health))}
+            {'♡'.repeat(Math.max(0, hud.maxHealth - hud.health))}
           </div>
         </div>
       </div>
@@ -123,7 +124,7 @@ export function GameHud({
       </div>
 
       <div className="objective">
-        <small>Island quest</small>
+        <small>{hud.challengeText||'Island quest'}</small>
         <div
           id="progress"
           style={{
@@ -133,7 +134,7 @@ export function GameHud({
             marginBottom: 4,
           }}
         >
-          {hud.progressCount} / {hud.totalStages} cleared
+          {hud.progressCount} / {hud.totalStages} cleared · {hud.profile.coins} coins
         </div>
         <div id="powerStatus" className="power-status">
           {hud.powerStatus}
@@ -161,14 +162,15 @@ export function GameHud({
             <kbd>D</kbd> Move
           </span>
           <span>
-            <kbd>SPACE</kbd> Jump
+            <kbd>SPACE</kbd> Double jump
           </span>
           <span>
             <kbd>SHIFT</kbd> Run
           </span>
           <span id="attackHint" hidden={!hud.canFight}>
-            <kbd>F</kbd> Attack
+            <kbd>F</kbd> Hit <kbd>G</kbd> Heavy
           </span>
+          <span hidden={!hud.canFight}><kbd>E</kbd> Skill <kbd>CTRL</kbd> Block</span>
           <span id="dodgeHint" hidden={!hud.canFight}>
             <kbd>Q</kbd> <span id="dodgeReady">{hud.dodgeReadyText}</span>
           </span>
@@ -205,16 +207,15 @@ export function GameHud({
             value={String(hud.stage)}
             onChange={(e) => onSelectStage(Number(e.target.value))}
           >
-            {hud.stageNames.map((name, idx) => {
-              const num = idx + 1;
-              const done = hud.completedStages.includes(num);
-              return (
-                <option key={num} value={String(num)}>
-                  {done ? '✓ ' : ''}
-                  {num} · {name}
-                </option>
-              );
-            })}
+            {hud.stage>TOTAL_LEVELS&&<option value={String(hud.stage)}>Survival arena</option>}
+            {Array.from({length:Math.ceil(hud.stageNames.length/LEVELS_PER_CHAPTER)},(_,chapter)=>
+              <optgroup key={chapter} label={`Chapter ${chapter+1} · ${STORY_TITLES[chapter]||''}`}>
+                {hud.stageNames.slice(chapter*LEVELS_PER_CHAPTER,(chapter+1)*LEVELS_PER_CHAPTER).map((name,idx)=>{
+                  const num=chapter*LEVELS_PER_CHAPTER+idx+1;
+                  return <option key={num} value={String(num)}>{hud.completedStages.includes(num)?'✓ ':''}{num} · {name}</option>;
+                })}
+              </optgroup>)}
+
           </select>
           <button
             className="circle"
@@ -299,6 +300,11 @@ export function GameHud({
           >
             HIT
           </button>
+          <div className="extra-touch">
+            <button className="attack" hidden={!hud.canFight} aria-label="Heavy attack" {...bindTouchButton('g')}>HEAVY</button>
+            <button className="attack" hidden={!hud.canFight} aria-label="Special power" {...bindTouchButton('e')}>SKILL</button>
+            <button className="attack" hidden={!hud.canFight} aria-label="Block" {...bindTouchButton('control')}>BLOCK</button>
+          </div>
           <button className="jump" aria-label="Jump" {...bindTouchButton(' ')}>
             ↑
             <br />
