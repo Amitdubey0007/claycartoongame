@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {applyClayFinish} from "./clayFinish.ts";
 import * as T from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -27,21 +28,7 @@ export async function loadStudioAssets():Promise<StudioAssets>{
 function finishMaterial(m:T.Material){
  if(!(m instanceof T.MeshStandardMaterial))return;
  m.roughness=.82;m.metalness=0;
- m.onBeforeCompile=shader=>{
-  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vSculpt;').replace('#include <begin_vertex>','#include <begin_vertex>\nvSculpt=position;');
-  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vSculpt;').replace('#include <color_fragment>',`#include <color_fragment>
-  float fleck=sin(vSculpt.x*16.+sin(vSculpt.z*13.))*sin(vSculpt.y*19.-vSculpt.z*7.);
-  float ridge=sin(95.*length(vSculpt.xy+vec2(.13,.22))+2.*sin(vSculpt.z*14.));
-  diffuseColor.rgb*=1.+.045*fleck+.016*ridge;
-  `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-  float relief=.006*fleck+.0015*ridge;
-  vec3 xS=dFdx(vViewPosition),yS=dFdy(vViewPosition);
-  vec3 r1=cross(yS,normal),r2=cross(normal,xS);
-  float det=dot(xS,r1);
-  normal=normalize(abs(det)*normal-sign(det)*(dFdx(relief)*r1+dFdy(relief)*r2)+vec3(0.,0.,.00001));
-  `);
- };
- m.customProgramCacheKey=()=> 'studio-clay-1';
+ applyClayFinish(m);
 }
 export class StudioArt {
  readonly geometries=new Set<T.BufferGeometry>();

@@ -1,3 +1,4 @@
+import {applyClayFinish} from './clayFinish';
 import {StudioArt,StudioHero,type StudioAssets} from './studioArt';
 import * as T from 'three';
 import {sculptGeometry,type ClayVolume} from './sculpt';
@@ -583,18 +584,9 @@ export class ClaytopiaEngine {
   private mat(color: number, b = 0.035): T.MeshStandardMaterial {
     const material=new T.MeshStandardMaterial({
       color,roughness:.78,metalness:0,map:this.pigment,bumpMap:this.bump,
-      bumpScale:Math.min(.105,b*1.38),envMapIntensity:.3,
+      bumpScale:Math.min(.012,b*.25),envMapIntensity:.3,
     });
-    // Mild clay pigment variation anchored to mesh coordinates, including instances.
-    material.onBeforeCompile=(shader)=>{
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vClayP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvClayP=position;');
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vClayP;').replace('#include <color_fragment>',`#include <color_fragment>
-        vec3 p=vClayP;
-        float mottled=sin(p.x*13.1+sin(p.y*7.9))*sin(p.z*9.7+p.y*8.3);
-        float thumb=sin(p.x*27.5+p.y*28.+sin(p.z*15.2))*sin(p.y*19.5-p.z*22.);
-        diffuseColor.rgb *= 1.0+.035*mottled+.023*thumb;
-      `);
-    };
+    applyClayFinish(material);
     return material;
   }
   private sculpt(p:T.Object3D,m:T.Material,parts:ClayVolume[],detail=34,blend=.055){
@@ -692,7 +684,7 @@ export class ClaytopiaEngine {
     cx.fillStyle = '#858585';
     cx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 25000; i++) {
-      const v = Math.floor(this.range(105, 166));
+      const v = Math.floor(this.range(124, 144));
       cx.fillStyle = `rgb(${v},${v},${v})`;
       cx.fillRect(
         this.rand() * 512,
@@ -701,28 +693,22 @@ export class ClaytopiaEngine {
         this.range(0.6, 2.8),
       );
     }
+    // Soft, irregular tiny dents instead of repeating fingerprint rings.
+    // Keep the same random stream consumption so level decoration stays stable.
     for (let i = 0; i < 38; i++) {
-      const x = this.range(0, 512);
-      const y = this.range(0, 512);
-      const ang = this.range(0, 6.28);
-      for (let j = 1; j < 13; j++) {
-        cx.strokeStyle =
-          j % 2 ? 'rgba(51,51,51,.12)' : 'rgba(230,230,230,.09)';
-        cx.lineWidth = this.range(0.7, 1.4);
-        cx.beginPath();
-        cx.ellipse(x, y, j * 3.6, j * 5.3, ang, 0.2, Math.PI * 1.45);
-        cx.stroke();
-      }
+      const x=this.range(0,512),y=this.range(0,512),ang=this.range(0,6.28);
+      for(let j=1;j<13;j++)this.range(.7,1.4);
+      const r=8+4*Math.cos(ang);
+      const g=cx.createRadialGradient(x,y,0,x,y,r);
+      g.addColorStop(0,'rgba(65,65,65,.075)');g.addColorStop(1,'rgba(65,65,65,0)');
+      cx.fillStyle=g;cx.fillRect(x-r,y-r,r*2,r*2);
     }
-    for (let i = 0; i < 180; i++) {
-      const x = this.range(0, 512);
-      const y = this.range(0, 512);
-      const r = this.range(0.8, 3.5);
-      cx.strokeStyle = 'rgba(50,50,50,.10)';
-      cx.lineWidth = 0.8;
-      cx.beginPath();
-      cx.ellipse(x, y, r, r * 0.66, this.range(0, 6.28), 0, Math.PI * 1.65);
-      cx.stroke();
+    for(let i=0;i<180;i++){
+      const x=this.range(0,512),y=this.range(0,512),r=this.range(.8,3.5);
+      this.range(0,6.28);
+      const g=cx.createRadialGradient(x,y,0,x,y,r);
+      g.addColorStop(0,'rgba(65,65,65,.07)');g.addColorStop(1,'rgba(65,65,65,0)');
+      cx.fillStyle=g;cx.fillRect(x-r,y-r,r*2,r*2);
     }
     this.bump = new T.CanvasTexture(tex);
     this.bump.wrapS = this.bump.wrapT = T.RepeatWrapping;
@@ -776,7 +762,7 @@ export class ClaytopiaEngine {
       roughness: 0.53,
       metalness: 0.12,
       bumpMap: this.bump,
-      bumpScale: 0.02,
+      bumpScale: 0.005,
     });
     this.inset = this.mat(0xf3a62c);
     this.gleam = this.mat(0xffe387);
@@ -1061,16 +1047,10 @@ export class ClaytopiaEngine {
         color: 0x68bec4,
         roughness: 0.58,
         bumpMap: this.bump,
-        bumpScale: 0.025,
+        bumpScale: 0.003,
       }),
     );
-    this.sea.material.onBeforeCompile=(shader)=>{
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vClaySea;').replace('#include <begin_vertex>','#include <begin_vertex>\nvClaySea=position.xy;');
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vClaySea;').replace('#include <color_fragment>',`#include <color_fragment>
-        float bands=sin(vClaySea.x*1.7+sin(vClaySea.y*.88)*1.7)+sin(vClaySea.y*2.14+sin(vClaySea.x*.64));
-        float flecks=sin(vClaySea.x*17.5+vClaySea.y*22.3)*sin(vClaySea.y*19.2-vClaySea.x*12.4);
-        diffuseColor.rgb*=.98+.055*bands+.022*flecks;`);
-    };
+    applyClayFinish(this.sea.material,'water');
     this.sea.rotation.x = -Math.PI / 2;
     this.sea.position.y = -1.05;
     this.sea.receiveShadow = true;
@@ -2248,7 +2228,7 @@ export class ClaytopiaEngine {
       color: 0xfff4da,
       roughness: 0.92,
       bumpMap: this.bump,
-      bumpScale: 0.015,
+      bumpScale: 0.004,
     });
     for (let i = 0; i < 7; i++) {
       const a = (i * Math.PI * 2) / 7;

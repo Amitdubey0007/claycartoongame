@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {applyClayFinish} from '../src/game/clayFinish.ts';
+for(const mode of ['clay','water'] as const){
+ const mat=new T.MeshStandardMaterial();
+ applyClayFinish(mat,mode);
+ const standard=T.ShaderLib.standard;
+ const shader={...standard,uniforms:{...standard.uniforms}};
+ mat.onBeforeCompile(shader,{} as T.WebGLRenderer);
+ assert.ok(shader.vertexShader.includes('vClaySurface=position'));
+ assert.ok(shader.fragmentShader.includes('float clayNoise'));
+ assert.ok(shader.fragmentShader.includes('#include <color_fragment>'));
+ assert.ok(!shader.fragmentShader.includes('float ridge='));
+ assert.ok(!shader.fragmentShader.includes('dFdx(relief)'));
+ assert.equal(shader.fragmentShader.split('#include <normal_fragment_maps>').length,standard.fragmentShader.split('#include <normal_fragment_maps>').length);
+ assert.equal(mat.customProgramCacheKey(),'smooth-clay-161-'+mode);
+}
+console.log('Clay and water use smooth 3D pigment without periodic raised ridges.');

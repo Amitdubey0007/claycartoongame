@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 1.6.0
+# Web release acceptance checklist — 1.6.1
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -34,6 +34,9 @@ Existing saves use localStorage keys. An AI Studio preview in a different origin
 - `npm run test:models`: Three.js GLTFLoader parses all 13 bundled models; validates skin weights, 16-bone hierarchy, six animation clips, valid landmark bounds/mesh batches, observed animated palm and knee movement and weapon attachment. All assets are original, constructed in Blender with fusion/remesh, rounded surfaces and material batching.
 - Offline Blender render of the exported Pip and woodland cottage visually inspected. It is an asset preview, not a browser gameplay screenshot. Production build and previous campaign/mesh checks pass. Browser and phone testing of this specific release are pending.
 - Models load from local files before the engine starts, with per-asset fallback; compatibility mode bypasses them. `art/build_models.py` reconstructs the editable Blender objects and actions.
+
+## v1.6.1 surface fix
+- Screenshot reported raised repeating stripes on Blender foliage, cottages and Pip. Removed sinusoidal normal relief; legacy clay and sea use irregular pigment noise and softer bump depth rather than repeating rings. Shader source regression check, model parser and production build pass. Live AI Studio rendering still needs visual confirmation.
 
 ## Art limitations
 Handmade look comes from procedural meshes and material textures. Pip and 12 signature landmarks now use imported Blender GLBs. Skeleton animation uses explicitly keyed clay puppet poses with rigid per-part skin weights rather than a studio motion-capture workflow. Other characters retain their wardrobe silhouette accessories; boss bodies and much secondary scenery use the prior procedural art. The campaign is still built from authored route archetypes, not 100 individually sculpted maps. Film-quality reference parity and physical mobile performance are not established.
