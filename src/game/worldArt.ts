@@ -1,3 +1,4 @@
+import type {StudioArt} from './studioArt';
 import * as T from 'three';
 import {sculptGeometry,clayTube,type ClayVolume} from './sculpt';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -5,6 +6,21 @@ import type {WorldSpec} from './types';
 
 export type Biome=WorldSpec['theme'];
 type Surface={x:number;z:number;h:number;r:number;rz:number;shape?:'box'|'ellipse';effect?:string};
+// Set dressing compositions chosen separately for each world, not just palette variations.
+const VISTA:Record<Biome,[number,number,number,number][]> = {
+ forest:[[-16,-19,1.7,.3],[15,-23,2.0,-.4],[-22,7,1.3,.75]],
+ lava:[[-20,-17,2.8,.1],[17,-23,2.2,.8],[25,1,1.7,-.4]],
+ candy:[[-17,-19,2.4,.4],[18,-17,2.1,-.4],[0,-30,1.5,.2]],
+ crystal:[[-17,-18,2.6,0],[18,-19,2.4,.9],[1,-28,2.9,1.6]],
+ sky:[[-21,-15,2.5,.35],[19,-23,2.0,-.3],[24,5,1.9,.25]],
+ castle:[[-17,-22,2.0,.1],[0,-30,2.7,0],[17,-22,2.0,-.1]],
+ ice:[[-15,-21,2.2,.4],[18,-19,1.7,-.6],[-24,4,1.4,.8]],
+ desert:[[-18,-24,2.1,.14],[2,-29,2.8,0],[19,-22,1.8,-.2]],
+ ocean:[[-19,-16,2.2,.6],[20,-20,2.3,-.6],[0,-30,2.7,.1]],
+ haunted:[[-20,-20,2.5,.35],[21,-18,1.8,-.5],[0,-31,2.2,.12]],
+ prehistoric:[[-17,-19,2.3,.4],[19,-22,2.3,.8],[23,2,1.65,-.6]],
+ space:[[-20,-22,2.6,.3],[19,-21,2.3,-.4],[24,3,1.65,.7]],
+};
 type Profile={name:string;hero:string;boss:string;key:number;fill:number;ground:number;fog:number;colors:[number,number,number,number,number]};
 export const BIOME_ART:Record<Biome,Profile>={
  forest:{name:'Mushroom woodland',hero:'Sprout ranger',boss:'Mushroom stag',key:0xffdbab,fill:0xbce4d1,ground:0x536f58,fog:.017,colors:[0x9c543e,0xf3c74f,0x447e49,0xf2e3bc,0xe68a6b]},
@@ -35,7 +51,7 @@ export class WorldArt{
  readonly crystal:T.OctahedronGeometry;
  readonly shadowPlane=new T.PlaneGeometry(2,2);
  readonly shadowMaterial:T.MeshBasicMaterial;
- constructor(private matFactory:(color:number)=>T.MeshStandardMaterial,lowDetail=false){
+ constructor(private matFactory:(color:number)=>T.MeshStandardMaterial,lowDetail=false,private studio?:StudioArt){
    this.lowDetail=lowDetail;
    this.sphere=new T.SphereGeometry(1,lowDetail?16:24,lowDetail?12:16);
    const a=this.sphere.attributes.position;
@@ -106,6 +122,10 @@ export class WorldArt{
  prop(parent:T.Object3D,theme:Biome,scale=1,variant=0){
    const g=this.group(parent);g.scale.setScalar(scale);const [a,b,c,d,e]=BIOME_ART[theme].colors;
    this.shadow(g,0,0,1.05,.82);
+   const model=variant%3!==1?this.studio?.landmark(theme):undefined;
+   if(model){
+     model.rotation.y=variant%3*.24;g.add(model);return g;
+   }
    switch(theme){
    case 'forest':
      if(variant%3!==1){this.mushroom(g,e,0,0,1.22,true);this.mushroom(g,a,-.72,.28,.58);this.mushroom(g,b,.73,-.18,.63);}
@@ -223,6 +243,16 @@ export class WorldArt{
  }
  skyline(root:T.Object3D,theme:Biome,seed:number){
    const [a,b,c,d,e]=BIOME_ART[theme].colors;
+   // Distant handmade miniature displays leave collision routes and objectives untouched.
+   if(this.studio){
+     for(const [x,z,s,rot] of VISTA[theme]){
+       const model=this.studio.landmark(theme);if(!model)break;
+       const display=this.group(root,x,-.68,z);
+       this.ball(display,a,0,-.4,0,s*1.25,.44,s*1.08);
+       this.ball(display,theme==='ice'||theme==='sky'?d:c,0,-.04,0,s*1.19,.21,s*.98);
+       model.position.y=.10;model.rotation.y=rot;model.scale.setScalar(s);display.add(model);
+     }
+   }
    for(let i=0;i<9;i++){
      const q=i*2*Math.PI/9+.17*(seed%5),r=22+(i%3)*3.1;
      const g=this.group(root,Math.cos(q)*r,-.7,Math.sin(q)*r);

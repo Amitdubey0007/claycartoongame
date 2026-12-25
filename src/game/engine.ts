@@ -1,3 +1,4 @@
+import {StudioArt,StudioHero,type StudioAssets} from './studioArt';
 import * as T from 'three';
 import {sculptGeometry,type ClayVolume} from './sculpt';
 import {CinemaRenderer,HeroMotion,damp,smooth} from './cinematic';
@@ -246,6 +247,10 @@ export class ClaytopiaEngine {
   private warningMat!: T.MeshBasicMaterial;
 
   private worldArt!:WorldArt;
+  private studio?:StudioArt;
+  private studioHero?:StudioHero;
+  private legacyHeroParts:T.Object3D[]=[];
+  private weaponGrip?:T.Group;
   private biomeOutfits=new Map<Biome,{g:T.Group;head:T.Group}>();
   private basicHat:T.Object3D[]=[];
   private keyLight!:T.DirectionalLight;
@@ -426,7 +431,7 @@ export class ClaytopiaEngine {
 
   private cleanupFns: Array<() => void> = [];
 
-  constructor(container: HTMLElement, callbacks: EngineCallbacks) {
+  constructor(container: HTMLElement, callbacks: EngineCallbacks, studioAssets?:StudioAssets) {
     this.container = container;
     this.callbacks = callbacks;
     this.compatibilityMode =
@@ -485,7 +490,8 @@ export class ClaytopiaEngine {
 
     this.initStorage();
     this.initLightsAndMaterials();
-    this.worldArt=new WorldArt(c=>this.mat(c,.055),this.compatibilityMode);
+    if(studioAssets)this.studio=new StudioArt(studioAssets);
+    this.worldArt=new WorldArt(c=>this.mat(c,.055),this.compatibilityMode,this.studio);
     this.initWorlds();
     this.initAtmosphere();
     if(!this.compatibilityMode&&this.renderer.extensions.has('EXT_color_buffer_float')){try{this.cinema=new CinemaRenderer(this.renderer,this.scene,this.camera);}catch(e){console.warn('Cinematic effects unavailable; using direct rendering.');}}
@@ -525,7 +531,7 @@ export class ClaytopiaEngine {
     this.ambientLight.groundColor.setHex(art.ground);this.ambientLight.color.setHex(art.fill);
     this.keyLight.intensity=theme==='haunted'||theme==='space'?2.15:2.75;
     this.rimLight.intensity=theme==='haunted'||theme==='space'?1.45:1.05;
-    (this.scene.fog as T.FogExp2).density=art.fog;
+    (this.scene.fog as T.FogExp2).density=art.fog*(this.studio&&!this.compatibilityMode?.87:1);
     this.renderer.toneMappingExposure=theme==='haunted'||theme==='space'?1.03:1.12;
     this.sea.material.roughness=theme==='lava'||theme==='desert'||theme==='space'?.9:.56;
     const cloudVisible=['forest','ice','sky','candy','castle','desert','prehistoric'].includes(theme);
@@ -1439,6 +1445,8 @@ export class ClaytopiaEngine {
       for(let i=0;i<3;i++)this.blob(stitch,0,.067,.14-i*.055,.075,.016,.019,boot);
       this.blob(hatBand,side*.10,.02,.03,.025,.04,.07,boot);
     }
+    // Core procedural geometry retained as a graceful fallback.
+    this.body.traverse(o=>{if(o instanceof T.Mesh&&!this.basicHat.includes(o))this.legacyHeroParts.push(o);});
     this.blob(boots, 0, 0.76, -0.31, 0.29, 0.32, 0.16, this.body);
     this.blob(hatBand, 0, 0.92, -0.42, 0.28, 0.13, 0.06, this.body);
     for (const x of [-0.2, 0.2]) {
@@ -1446,8 +1454,8 @@ export class ClaytopiaEngine {
       this.blob(this.yellow, x, 0.78, -0.47, 0.035, 0.035, 0.018, this.body);
     }
     this.blob(this.yellow, 0, 0.74, -0.44, 0.1, 0.07, 0.035, this.body);
-    this.blob(boots, 0, 0.75, 0.28, 0.055, 0.42, 0.035, this.body).rotation.z =
-      0.6;
+    const legacyStrap=this.blob(boots, 0, 0.75, 0.28, 0.055, 0.42, 0.035, this.body);
+    legacyStrap.rotation.z=.6;this.legacyHeroParts.push(legacyStrap);
 
     // Accessories & weapons
     this.scarf = this.group(0, 0, 0, this.body);
@@ -1571,6 +1579,12 @@ export class ClaytopiaEngine {
     }
     this.blob(this.cream, 0, -0.81, 0.075, 0.12, 0.12, 0.035, sunstaff);
     this.equipMeshes = { sword, hammer, wand, crystal, sunstaff };
+    this.weaponGrip=hand;
+    this.studioHero=this.studio?.makeHero(this.body);
+    if(this.studioHero){
+      this.legacyHeroParts.forEach(o=>o.visible=false);
+      this.body.attach(hand);
+    }
 
     // Snail & bees
     this.snail = this.group(-3.4, 0, 6);
@@ -2804,6 +2818,7 @@ export class ClaytopiaEngine {
     }
     const hero=HEROES.find(h=>h.id===this.wardrobe.hero)||HEROES[0];
     this.heroSkin.color.setHex(hero.color);
+    this.studioHero?.colors(this.heroSkin.color,this.teal.color);
     this.applyBiomeLook(this.currentStage().theme||'forest');
     for(const id of Object.keys(this.heroVariants))this.heroVariants[id].visible=id===hero.id;
     this.petModel.visible=this.wardrobe.pet!=='none';
@@ -3728,7 +3743,9 @@ export class ClaytopiaEngine {
       this.walkBlend=damp(this.walkBlend,Math.min(1,speedVisual/4.8),dt,10);
       this.walkPhase+=dt*(5+this.walkBlend*8);
       this.landSpring*=Math.exp(-9*dt);
-      this.heroMotion.update({dt,time:this.time,speed:speedVisual,vy:this.vy,grounded:this.grounded,land:this.landSpring,dodge:this.dodgeTime,block:!!this.keys.control,strike:this.strike,attackLength:this.attackLength,attackType:this.attackType});
+      const motion={dt,time:this.time,speed:speedVisual,vy:this.vy,grounded:this.grounded,land:this.landSpring,dodge:this.dodgeTime,block:!!this.keys.control,strike:this.strike,attackLength:this.attackLength,attackType:this.attackType};
+      this.heroMotion.update(motion);
+      if(this.studioHero&&this.weaponGrip)this.studioHero.update(motion,this.weaponGrip);
       this.sprout.rotation.z=.5+Math.sin(this.walkPhase*.8)*this.walkBlend*.16;
       if(this.bossDefeated&&this.deathTime>0&&this.hasBoss()){
         const boss=this.activeBoss();
@@ -4193,6 +4210,7 @@ export class ClaytopiaEngine {
     Object.values(this.pickupMaterials).forEach(m=>mats.add(m));
     this.worldArt.geometries.forEach(g=>geos.add(g));
     this.worldArt.materials.forEach(m=>mats.add(m));mats.add(this.worldArt.shadowMaterial);
+    this.studio?.geometries.forEach(g=>geos.add(g));this.studio?.materials.forEach(m=>mats.add(m));
     this.scene.traverse(o=>{if(o instanceof T.Mesh){geos.add(o.geometry);for(const m of (Array.isArray(o.material)?o.material:[o.material]))mats.add(m);}});
     const deadGeos=new Set<T.BufferGeometry>(),deadMats=new Set<T.Material>();
     root.traverse(o=>{if(o instanceof T.Mesh){if(!geos.has(o.geometry))deadGeos.add(o.geometry);
@@ -4235,7 +4253,7 @@ export class ClaytopiaEngine {
     this.vy = 0;
     this.grounded = true;
     this.strike = 0;this.attackLength=.4;this.attackType=0;this.deathTime=0;
-    this.heroMotion.reset();this.shot=(!this.reducedMotion&&!this.compatibilityMode&&(this.challengeMode==='story'||this.challengeMode==='free'))?{kind:'intro',duration:1.65,remaining:1.65}:null;
+    this.heroMotion.reset();this.studioHero?.reset();this.shot=(!this.reducedMotion&&!this.compatibilityMode&&(this.challengeMode==='story'||this.challengeMode==='free'))?{kind:'intro',duration:1.65,remaining:1.65}:null;
     this.immunity = 0;
     this.health = this.maxHealth();
     this.dodgeTime = this.dodgeCooldown = 0;
@@ -4641,7 +4659,7 @@ export class ClaytopiaEngine {
     window.clearTimeout(this.toastTimer);
     for (const fn of this.cleanupFns) fn();
     this.cleanupFns.length = 0;
-    this.cinema?.dispose();this.heroSculpts.forEach(g=>g.dispose());
+    this.studioHero?.dispose();this.studio?.dispose();this.cinema?.dispose();this.heroSculpts.forEach(g=>g.dispose());
     this.worldArt.geometries.forEach(g=>g.dispose());this.worldArt.materials.forEach(m=>m.dispose());this.worldArt.shadowMaterial.map?.dispose();this.worldArt.shadowMaterial.dispose();
     this.atmosphere.geometry.dispose();this.atmosphere.material.map?.dispose();this.atmosphere.material.dispose();
     this.renderer.dispose();

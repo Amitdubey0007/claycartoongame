@@ -1,3 +1,4 @@
+import {loadStudioAssets} from './game/studioArt';
 import { useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
 import { ModalOverlay } from './components/ModalOverlay';
@@ -64,26 +65,34 @@ export function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [storeState, setStoreState] = useState<StoreState>(INITIAL_STORE_STATE);
   const [fatalError, setFatalError] = useState('');
+  const [loadingArt,setLoadingArt]=useState(true);
 
   useEffect(() => {
     const container = worldRef.current;
     if (!container) return;
 
     let instance: ClaytopiaEngine | null = null;
-    try {
-      instance = new ClaytopiaEngine(container, {
-        onHudChange: (snapshot) => setHud(snapshot),
-        onStoreChange: (state) => setStoreState(state),
-        onError: (message) => setFatalError(message),
-      });
-      engineRef.current = instance;
-    } catch {
-      setFatalError(
-        'This game needs WebGL. Enable hardware acceleration or try another browser.',
-      );
-    }
+    let cancelled=false;
+    void loadStudioAssets().then(assets=>{
+      if(cancelled)return;
+      try {
+        instance = new ClaytopiaEngine(container, {
+          onHudChange: (snapshot) => setHud(snapshot),
+          onStoreChange: (state) => setStoreState(state),
+          onError: (message) => setFatalError(message),
+        },assets);
+        engineRef.current = instance;
+      } catch {
+        setFatalError(
+          'This game needs WebGL. Enable hardware acceleration or try another browser.',
+        );
+      } finally {
+        setLoadingArt(false);
+      }
+    });
 
     return () => {
+      cancelled=true;
       instance?.dispose();
       engineRef.current = null;
     };
@@ -102,6 +111,7 @@ export function App() {
   return (
     <>
       <main id="world" ref={worldRef} aria-label="Claytopia 3D game" />
+      {loadingArt&&<div role="status" aria-live="polite" style={{position:'fixed',inset:0,zIndex:10000,display:'grid',placeItems:'center',background:'#203a34',color:'#fff4d7',fontWeight:700,fontSize:'1.2rem'}}>Loading Claytopia studio models…</div>}
       <GameHud
         hud={hud}
         onSelectStage={(s) => engineRef.current?.selectStageFromDropdown(s)}

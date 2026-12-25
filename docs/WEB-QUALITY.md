@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 1.5.0
+# Web release acceptance checklist — 1.6.0
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -30,5 +30,10 @@ Existing saves use localStorage keys. An AI Studio preview in a different origin
 - Chromium software-WebGL runtime harness checked 13 representative boss-stage variants, hero knee articulation, jump stretch, block pose, boss windup, maze/crumble mechanics and rendered scenes at 5, 30, 50, 80 and 100 in compatibility and High-quality modes without page/shader errors. This is targeted scene/animation testing, not a full campaign playthrough.
 - Select High graphics in the wardrobe for screen-space ambient occlusion and distance softening; Medium includes grading/FXAA, Low/compat bypasses post-processing. Camera reveals can be interrupted by movement or orbit input. Physical mobile frame rates and AI Studio's live iframe remain unverified.
 
+## v1.6 Blender studio art acceptance
+- `npm run test:models`: Three.js GLTFLoader parses all 13 bundled models; validates skin weights, 16-bone hierarchy, six animation clips, valid landmark bounds/mesh batches, observed animated palm and knee movement and weapon attachment. All assets are original, constructed in Blender with fusion/remesh, rounded surfaces and material batching.
+- Offline Blender render of the exported Pip and woodland cottage visually inspected. It is an asset preview, not a browser gameplay screenshot. Production build and previous campaign/mesh checks pass. Browser and phone testing of this specific release are pending.
+- Models load from local files before the engine starts, with per-asset fallback; compatibility mode bypasses them. `art/build_models.py` reconstructs the editable Blender objects and actions.
+
 ## Art limitations
-Handmade look comes from procedural meshes and material textures. The new models and articulated motion are generated in Three.js, with short in-engine camera reveals. Artist-authored imported meshes, full skeletal animation clips, film-quality cutscenes and 100 individually authored levels remain a separate production art milestone.
+Handmade look comes from procedural meshes and material textures. Pip and 12 signature landmarks now use imported Blender GLBs. Skeleton animation uses explicitly keyed clay puppet poses with rigid per-part skin weights rather than a studio motion-capture workflow. Other characters retain their wardrobe silhouette accessories; boss bodies and much secondary scenery use the prior procedural art. The campaign is still built from authored route archetypes, not 100 individually sculpted maps. Film-quality reference parity and physical mobile performance are not established.

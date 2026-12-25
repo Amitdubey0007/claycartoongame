@@ -1,7 +1,7 @@
 {
   "name": "claytopia-adventure",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
@@ -9,7 +9,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "lint": "tsc --noEmit",
     "test:campaign": "node --experimental-strip-types tests/campaign.test.ts",
-    "test:art": "node --experimental-strip-types tests/sculpt.test.ts"
+    "test:art": "node --experimental-strip-types tests/sculpt.test.ts",
+    "test:models": "node --experimental-strip-types tests/models.test.ts"
   },
   "dependencies": {
     "react": "^19.0.0",
