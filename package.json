@@ -1,7 +1,7 @@
 {
   "name": "claytopia-adventure",
   "private": true,
-  "version": "1.9.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
@@ -14,7 +14,8 @@
     "test:finish": "node --experimental-strip-types tests/finish.test.ts",
     "test:environment": "node --experimental-transform-types tests/environment.test.ts",
     "test:biomes": "node --experimental-transform-types tests/biomeModels.test.ts",
-    "test:exploration": "node --experimental-transform-types tests/exploration.test.ts"
+    "test:exploration": "node --experimental-transform-types tests/exploration.test.ts",
+    "test:overworld": "node --experimental-transform-types tests/overworld.test.ts"
   },
   "dependencies": {
     "react": "^19.0.0",

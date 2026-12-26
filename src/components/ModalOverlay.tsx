@@ -35,6 +35,7 @@ export function ModalOverlay({
           <span><b>{hud.profile.coins}</b> explorer coins</span><span>Rank <b>{1+Math.floor(hud.profile.xp/100)}</b></span>
           <span><b>{hud.progressCount}/{hud.totalStages}</b> complete</span>
         </div>}
+        {hud.menuMode==='menu'&&<button className="primary open-world-start" onClick={()=>onChallenge('overworld')}>Explore open world<span>12 connected kingdoms · no level gates</span></button>}
         <button className="primary" id="resume" onClick={onResume}>
           {hud.resumeLabel}
         </button>

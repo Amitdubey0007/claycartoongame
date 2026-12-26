@@ -81,3 +81,16 @@ export function expeditionPlan(level:number,theme:WorldSpec['theme'],start:Surfa
 }
 export function questClaimed(claimed:number[],level:number){return claimed.includes(level);}
 export function claimQuest(claimed:number[],level:number){return questClaimed(claimed,level)?claimed:[...claimed,level];}
+
+/** A cave is a sealed horizontal footprint at every altitude, not a low obstacle.
+ * Once opened the front passage is clear, but cliff/side/back walls remain solid. */
+export function caveBlocked(plan:ExpeditionPlan,sealed:boolean,x:number,z:number){
+ const dx=x-plan.cave.x,dz=z-plan.cave.z,a=plan.angle;
+ const u=dx*Math.cos(a)-dz*Math.sin(a),v=dx*Math.sin(a)+dz*Math.cos(a);
+ // Include the mouth immediately in front of the arch and every possible roof/side approach.
+ if(sealed)return Math.abs(u)<2.55&&v>=-3.3&&v<=2.85;
+ const wall=Math.abs(u)>=1.73&&Math.abs(u)<2.55&&v>=-2.35&&v<=2.85;
+ const rear=Math.abs(u)<2.55&&v>=1.95&&v<=2.85;
+ const front=Math.abs(u)>=1.32&&Math.abs(u)<2.55&&v>=-2.60&&v<=-1.85;
+ return wall||rear||front;
+}

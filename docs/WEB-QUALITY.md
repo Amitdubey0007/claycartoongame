@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 1.9.0
+# Web release acceptance checklist — 2.0.0
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -56,3 +56,9 @@ Handmade look comes from procedural meshes and material textures. Pip and 12 sig
 ## v1.9 exploration and coin-layout release
 - `npm run test:exploration`: checks 853 generated coins across 96 stages, 84 distinct quantized start arrangements (including intentionally empty starts), deterministic placement, wall clearance, grounded side expedition objects, walkable route continuity, twelve rendered-object biome kits, three quest kinds, gate blocking/removal, quest progression and duplicate reward prevention, and older local-profile migration. Tests instantiate actual Three.js scene objects without a WebGL renderer.
 - Existing model, terrain, campaign, shader and sculpt tests, TypeScript and production build pass. The available Chromium launcher had no browser binary, so real browser rendering, live AI Studio preview and physical mobile controls/performance are not verified for this release. Manual acceptance: levels 1, 2, 3, 4, 5, 19 and 100, walk behind start, talk to guide, enter cave, complete all three objective types, claim reward once, restart, and verify main progression and challenge-mode behavior.
+
+
+## v2.0 continuous overworld and cave seal
+- `npm run test:overworld`: checks 12 matching terrain patch seams (positions, normals, vertex colors), all regions reachable through 14,782 connected ground cells with every cave closed, 105 terrain-grounded coin positions, full closed footprints and reachable entrances in all 100 campaign cave plans, and actual regional cave collision at negative, ground and jump heights up to 50 units; checks legal front access, all 12 quest completions, duplicate reward prevention, and save migration.
+- A headless engine-method harness constructed the actual continuous map, 12 guardian rigs, 36 guards and 105 coins; confirmed region changes preserve the same scene and player coordinates, completed twelve cave rewards, and restored defeated guardians. This harness invokes engine methods without a WebGL renderer and does not establish a real browser frame rate or a complete boss playthrough.
+- Production build and automated regressions pass. Full real-time browser/AI Studio and physical phone testing remain outstanding (local Chromium executable missing). Manual acceptance: enter Explore open world, walk from Whisperwood through neighboring regions, verify no level reset, map marker, region lighting, obstacle and boss fights, saved pickup progress, and attempt repeated jumps/dodges over the cave before and after destroying its seal. Campaign and challenge selection remain available.

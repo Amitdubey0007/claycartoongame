@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {LEVELS_PER_CHAPTER,STORY_TITLES,TOTAL_LEVELS} from '../game/constants';
 import type { HudSnapshot } from '../game/types';
+import {OPEN_WORLD_STAGE,REGION_PLANS} from '../game/overworld';
+import {ENVIRONMENT} from '../game/environment';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -150,6 +152,17 @@ export function GameHud({
         </div>}
       </div>
 
+      {hud.openWorld&&<div className="world-map" aria-label="Open world region map">
+        <div className="world-map-title"><strong>World map</strong><small>{hud.openWorld.visited.length}/12 discovered</small></div>
+        <div className="world-map-grid">
+          {REGION_PLANS.map(r=>{
+            const current=hud.openWorld!.region===r.theme,visited=hud.openWorld!.visited.includes(r.theme),boss=hud.openWorld!.bosses.includes(r.theme),quest=hud.openWorld!.quests.includes(r.theme);
+            return <div key={r.theme} className={`world-map-region${current?' current':''}${visited?' visited':''}`} style={{background:'#'+ENVIRONMENT[r.theme].top.toString(16).padStart(6,'0')}} title={`${r.name}${boss?' · Guardian defeated':''}${quest?' · Cave complete':''}`}><span>{r.name.split(' ')[0]}</span><small>{boss?'★':''}{quest?'◆':''}</small></div>;
+          })}
+          <span className="map-player" aria-label="Your position" style={{left:`${Math.max(0,Math.min(100,hud.openWorld.x*100))}%`,top:`${Math.max(0,Math.min(100,hud.openWorld.z*100))}%`}}/>
+        </div>
+        <small className="world-map-legend">★ guardian · ◆ cave · ● you</small>
+      </div>}
       <div
         className={`toast${hud.toastVisible ? ' show' : ''}`}
         id="toast"
@@ -216,7 +229,8 @@ export function GameHud({
             value={String(hud.stage)}
             onChange={(e) => onSelectStage(Number(e.target.value))}
           >
-            {hud.stage>TOTAL_LEVELS&&<option value={String(hud.stage)}>Survival arena</option>}
+            <option value={String(OPEN_WORLD_STAGE)}>Open world · 12 regions</option>
+            {hud.stage===TOTAL_LEVELS+1&&<option value={String(hud.stage)}>Survival arena</option>}
             {Array.from({length:Math.ceil(hud.stageNames.length/LEVELS_PER_CHAPTER)},(_,chapter)=>
               <optgroup key={chapter} label={`Chapter ${chapter+1} · ${STORY_TITLES[chapter]||''}`}>
                 {hud.stageNames.slice(chapter*LEVELS_PER_CHAPTER,(chapter+1)*LEVELS_PER_CHAPTER).map((name,idx)=>{

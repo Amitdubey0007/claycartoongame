@@ -27,7 +27,7 @@ export type StoreProductId = 'premium_weapons' | 'premium_outfits' | 'remove_ads
 export type MenuMode = 'menu' | 'intro' | 'play' | 'pause' | 'win' | 'fail';
 export type HeroId = 'pip' | 'mage' | 'ninja' | 'robot' | 'dragon' | 'titan';
 export type PetId = 'none' | 'fox' | 'dragon' | 'owl' | 'bot';
-export type ChallengeMode = 'story' | 'free' | 'trial' | 'treasure' | 'endless' | 'bossRush' | 'survival';
+export type ChallengeMode = 'story' | 'free' | 'trial' | 'treasure' | 'endless' | 'bossRush' | 'survival' | 'overworld';
 export interface ExplorerProfile {
   coins: number;
   xp: number;
@@ -43,6 +43,7 @@ export interface ExplorerProfile {
   bestBossRush: number;
   bestSurvival: number;
   secretMissions: number[];
+  openWorld: {region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][];coins:string[]};
 }
 
 export interface WardrobeState {
@@ -84,6 +85,7 @@ export interface HudSnapshot {
   levelStyle: string;
   missionProgress: string;
   expedition?: {title:string;text:string;action:string};
+  openWorld?: {x:number;z:number;region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][]};
   canFight: boolean;
   hasBoss: boolean;
   bossAwake: boolean;

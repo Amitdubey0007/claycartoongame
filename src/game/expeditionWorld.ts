@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {BIOME_ART,type WorldArt,type Biome} from './worldArt.ts';
-import {expeditionPlan,type Point,type Surface,type ExpeditionPlan} from './exploration.ts';
+import {caveBlocked,expeditionPlan,type Point,type Surface,type ExpeditionPlan} from './exploration.ts';
 export interface ExpeditionEvent {message:string;at?:Point;reward?:number;heal?:boolean}
 type Item={g:T.Group;point:Point;broken:boolean;kind:'gate'|'pot'|'crate'|'relic'|'lantern';hp:number};
 export class ExpeditionWorld {
@@ -14,11 +14,11 @@ export class ExpeditionWorld {
  private props:Item[]=[];
  private accepted=false;
  private claimed=false;
- constructor(a:WorldArt,parent:T.Object3D,level:number,theme:Biome,start:Surface){
-  this.plan=expeditionPlan(level,theme,start);
+ constructor(a:WorldArt,parent:T.Object3D,level:number,theme:Biome,start:Surface,options?:{plan?:ExpeditionPlan;continuous?:boolean}){
+  this.plan=options?.plan??expeditionPlan(level,theme,start);
   const p=this.plan,[base,accent,detail,other,trim]=BIOME_ART[theme].colors;
   this.root=a.group(parent);this.root.name='expedition-'+level;
-  for(const [i,f] of p.floors.entries()){
+  for(const [i,f] of (options?.continuous?[]:p.floors).entries()){
    a.environment.terrain(this.root,f,theme,level*97+i);
    if(i<2){
     const bridge=a.group(this.root,f.x,f.h,f.z);bridge.rotation.y=p.angle;
@@ -105,10 +105,10 @@ export class ExpeditionWorld {
   a.ball(cave,detail,-2.15,.30,-1.4,.38,.30,.42);
   a.ball(cave,detail,2.08,.35,-1.4,.38,.34,.46);
   const create=(point:Point,kind:Item['kind'],i:number)=>{
-   const g=a.group(this.root,point.x,point.h,point.z);g.rotation.y=p.angle+(i%3-1)*.2;
+   const g=a.group(this.root,point.x,point.h,point.z);g.rotation.y=p.angle+(kind==='gate'?0:(i%3-1)*.2);
    a.shadow(g,0,0,kind==='gate'?1.02:.38,.34);
    if(kind==='gate'){
-    a.sculpt(g,rock,[[0,.56,0,.82,.60,.45],[-.58,.72,0,.47,.80,.39],[.55,.54,.03,.52,.58,.40],[.05,1.23,.05,.56,.51,.36]],24,.08);
+    a.sculpt(g,rock,[[0,.68,0,1.15,.73,.45],[-.73,.95,0,.65,.95,.41],[.73,.85,.03,.68,.88,.44],[.05,1.70,.05,.87,.67,.41]],24,.08);
     for(const s of [-1,1])a.branch(g,trim,[s*.22,.30,-.40],[s*.08,.86,-.44],.035);
    }else if(kind==='crate'){
     a.cube(g,base,0,.37,0,.40,.37,.40);
@@ -142,7 +142,7 @@ export class ExpeditionWorld {
  }
  status(position:T.Vector3){
   const near=this.nearby(position);
-  const text=this.claimed?'Secret mission complete':!this.accepted?'Explore behind the starting island · '+this.plan.guide+' ('+Math.round(Math.hypot(position.x-this.plan.npc.x,position.z-this.plan.npc.z))+'m)':
+  const text=this.claimed?'Secret mission complete':!this.accepted?'Find the guide · '+this.plan.guide+' ('+Math.round(Math.hypot(position.x-this.plan.npc.x,position.z-this.plan.npc.z))+'m)':
    this.done?'Return to '+this.plan.guide+' for your reward.':!this.gate.broken?'Break the cracked cave entrance.':this.plan.brief+' '+this.targets.filter(i=>i.broken).length+'/'+this.targets.length;
   const action=near?(near[0]==='guide'?'Talk to '+this.plan.guide:near[0]==='relic'?'Take keepsake':near[0]==='lantern'?'Restore crystal':near[0]==='gate'?'Break cracked rock':'Break '+near[0]):'';
   return {text,action,title:this.plan.title};
@@ -151,12 +151,10 @@ export class ExpeditionWorld {
   this.beacon.position.y=1.9+Math.sin(time*3)*.13;
   this.beacon.rotation.y=time*1.8;
   const distance=this.distance(this.plan.cave,position);
-  this.roof.visible=distance>2.85;
+  this.roof.visible=!this.gate.broken||distance>2.85;
  }
- blocked(x:number,z:number,y:number){
-  if(this.gate.broken||Math.abs(y-this.gate.point.h)>1.05)return false;
-  const dx=x-this.gate.point.x,dz=z-this.gate.point.z,a=this.plan.angle;
-  return Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<1.19&&Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<.58;
+ blocked(x:number,z:number,_y:number){
+  return caveBlocked(this.plan,!this.gate.broken,x,z);
  }
  private breakItem(i:Item,damage:number):ExpeditionEvent {
   if(i.broken)return {message:''};
