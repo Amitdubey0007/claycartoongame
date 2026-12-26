@@ -171,6 +171,7 @@ export class EnvironmentArt{
  feature(root:T.Object3D,g:T.Object3D,theme:Biome,index:number,major:boolean){
   const a=this.art,p=ENVIRONMENT[theme],v=(index+7)%5;
   g.name='setpiece-'+theme+'-'+v;
+  if(major&&index===0&&a.modelLandmark(g,theme,.88,0))return;
   switch(theme){
    case 'forest':
     if((major&&index===0)||v===0){a.prop(g,'forest',.82,v===0?0:2);this.plant(g,.76,.35,.8,0x5e954e,0xffd373);}

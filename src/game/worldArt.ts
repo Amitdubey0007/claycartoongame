@@ -107,10 +107,13 @@ export class WorldArt{
    const m=this.mesh(parent,this.shadowPlane,this.shadowMaterial,x,y,z,rx,rz,1);
    m.rotation.x=-Math.PI/2;m.castShadow=false;m.receiveShadow=false;m.renderOrder=1;return m;
  }
+ modelLandmark(parent:T.Object3D,theme:Biome,scale=1,variant=0){
+   const model=this.studio?.landmark(theme,variant);if(!model)return false;model.scale.multiplyScalar(scale);parent.add(model);return true;
+ }
  prop(parent:T.Object3D,theme:Biome,scale=1,variant=0){
    const g=this.group(parent);g.scale.setScalar(scale);const [a,b,c,d,e]=BIOME_ART[theme].colors;
    this.shadow(g,0,0,1.05,.82);
-   const model=variant%3!==1?this.studio?.landmark(theme):undefined;
+   const model=variant%3!==1?this.studio?.landmark(theme,variant):undefined;
    if(model){
      model.rotation.y=variant%3*.24;g.add(model);return g;
    }
@@ -307,6 +310,7 @@ export class WorldArt{
  /** Each guardian has a different anatomy, not a recolored common body. Its two
   * primary limbs stay compatible with the existing telegraphed attack animation. */
  guardian(p:T.Object3D,theme:Biome,name:string){
+   const rig=this.studio?.creature(theme,'Boss',p);if(rig)return rig;
    const b=this.group(p),[a,gold,c,d,e]=BIOME_ART[theme].colors;
    const arms:T.Group[]=[],faceEyes:T.Group[]=[],brows:T.Object3D[]=[];const dark=0x302a3e,eye=0xffedcc;
    let eyeY=2.05,eyeX=.34,eyeZ=.71;

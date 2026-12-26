@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v1.7.0
+# Claytopia Adventure — Web edition v1.8.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -17,10 +17,13 @@ npm run test:art
 npm run test:models
 npm run test:finish
 npm run test:environment
+npm run test:biomes
 ```
 The campaign data test uses Node 22+ with TypeScript strip-types support. AI Studio must support WebGL2 in its preview frame. If needed, append `?compat=1` for low graphics.
 
 ## Features
+- Studio art 1.8: 12 new original Blender GLB packs, each with a different boss, local enemy and alternate landmark (36 new sculpts, 4.3 MB total). Forest mushroom monarch, lava golem, candy confectioner, crystal beetle, sky griffin, castle knight, ice mammoth, desert sphinx, ocean kraken, haunted wraith, prehistoric dinosaur and space robot. Each creature has separate animated limb, eye and brow pivots; the existing hero uses a separate skeletal animation rig. All packs use the smooth clay finish and local asset fallback. The Blender modelling source is in `art/build_biome_models.py` (run `blender -b -t 2 --python art/build_biome_models.py`).
+- Combat 1.8: generated guards telegraph attacks, lock their aim, then expose a recovery opening; heavy strikes and skill can interrupt a windup, and shield guards become vulnerable during recovery. Survival waves mix the three roles. Boss projectile patterns vary in spread/count for crystal, ocean and space. Existing campaign routes, missions and saves remain intact.
 - Environment 1.7: twelve independently styled terrain, skyline, palette and scenery kits. Normal generated surfaces have custom rounded terrain meshes, visible earth/rock layers, castle masonry, desert terraces, jungle vines and themed low-profile pathways; crumble/spring and moving-platform visuals/colliders remain unchanged. Unique set pieces include castle courtyards, fountain and markets; forest trees and cottages; icy pines, snow peaks and cabins; volcano and furnace; candy shops; crystal clusters; windmills; temples and oasis; coral and shells; lanterns and crooked trees; jungle foliage and fossil nests; space habitat and satellite dishes. Animated decorative inhabitants, pennants, rotors and selected elevated waterfalls/lava cascades. Theme-specific gradient sky, atmospheric colors, lighting and water. Original GLB assets remain integrated. First four original stages receive new decor and backgrounds without changing their base collision geometry. All campaign routes, progress and combat remain unchanged.
 - 1.6.1 surface hotfix: removes periodic ridge-based shader normal distortion and repetitive fingerprint ring bump textures. Smooth model-space irregular pigmentation preserves the Blender silhouettes and normal shading.
 - Studio art 1.6: 13 original Blender-exported binary glTF models bundled in `public/models` (16-bone Pip hero and 12 world landmark models). Six exported animation clips (Idle, Run, Jump, Block, Attack, Dodge), mixer crossfades, palm bone weapon attachment, skin/coat customization, separate manually composed landmark vistas for each biome, local clay surface shading and existing cinematic effects. No AI API or external model host. Compatibility mode retains the lightweight 1.5 model path; files that fail loading fall back individually. The original Python modelling source is in `art/build_models.py`; run `blender -b -t 2 --python art/build_models.py` using Blender 4.3+.
@@ -37,7 +40,7 @@ The campaign data test uses Node 22+ with TypeScript strip-types support. AI Stu
 Native Android bridge callbacks remain available, but actual web billing/AdMob and multiplayer/cloud saves are not integrated. The web shop cannot grant fake purchases or paid entitlements. Review production privacy, consent and signed Android builds separately.
 
 ## Validation
-TypeScript and Vite production build, deterministic campaign-data sanity checks. See browser test notes in docs. Complete playthroughs of all 100 levels, physical phone performance, Google AI Studio's own live preview and Play Store release remain separate acceptance tests. All new art is original procedural real-time 3D mesh sculpture and canvas materials, not photoreal CGI or a set of imported professional sculpted assets. Biomes and their boss families are reused across stages with named variations; full playthrough and physical-device performance tests remain outstanding.
+TypeScript and Vite production build, deterministic campaign-data sanity checks. See browser test notes in docs. Complete playthroughs of all 100 levels, physical phone performance, Google AI Studio's own live preview and Play Store release remain separate acceptance tests. Art combines original Blender-generated GLB sculptures, runtime terrain meshes and clay shaders; it is not offline studio CGI or a pixel-exact reproduction of reference images. Biomes and their boss families are reused across stages with named variations; full playthrough and physical-device performance tests remain outstanding.
 
 ## License
 Three.js is licensed under the MIT License (see LICENSE).

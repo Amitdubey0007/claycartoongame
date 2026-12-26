@@ -1,6 +1,6 @@
 import {ENVIRONMENT} from './environment';
 import {applyClayFinish} from './clayFinish';
-import {StudioArt,StudioHero,type StudioAssets} from './studioArt';
+import {StudioArt,StudioHero,type StudioAssets,type CreatureRig} from './studioArt';
 import * as T from 'three';
 import {sculptGeometry,type ClayVolume} from './sculpt';
 import {CinemaRenderer,HeroMotion,damp,smooth} from './cinematic';
@@ -104,6 +104,10 @@ interface WorldEnemy {
   hp: number;
   maxHP?: number;
   role?: 'scout'|'shield'|'caster';
+  rig?:CreatureRig;
+  warning?:T.Mesh;
+  attackPhase?:'windup'|'recovery';
+  heading?:number;
   t: number;
   cool: number;
   alive: boolean;
@@ -1742,6 +1746,7 @@ export class ClaytopiaEngine {
     const makeSlime = (x: number, z: number, phase: number): CritterEnemy => {
       const g = this.group(x, 0, z, reef);
       const b = this.group(0, 0, 0, g);
+      if(this.studio?.creature('forest','Enemy',b))return {g,b,x,z,phase,alive:true};
       this.blob(lilac, 0, 0.54, 0, 0.61, 0.58, 0.53, b);
       this.blob(this.violet, 0, 0.22, 0, 0.67, 0.21, 0.55, b);
       for (let k = -1; k <= 1; k += 2) {
@@ -1832,6 +1837,9 @@ export class ClaytopiaEngine {
       x: 0,
       z: -10,
     };
+
+    const mushroomRig=this.studio?.creature('forest','Boss',boss);
+    if(mushroomRig){bossBody.removeFromParent();Object.assign(this.mushroomFight,{b:mushroomRig.body,arms:mushroomRig.arms,eyes:mushroomRig.eyes,brows:mushroomRig.brows,restScale:mushroomRig.body.scale.clone()});}
 
     // Contact shadow & attack swipe
     const shadowCanvas = document.createElement('canvas');
@@ -2138,6 +2146,9 @@ export class ClaytopiaEngine {
       z: -9.6,
     };
 
+    const frostRig=this.studio?.creature('ice','Boss',frostBoss);
+    if(frostRig){frostBody.removeFromParent();Object.assign(this.iceFight,{b:frostRig.body,arms:frostRig.arms,eyes:frostRig.eyes,brows:frostRig.brows,restScale:frostRig.body.scale.clone()});}
+
     this.chargeWarning = this.mesh(
       new T.PlaneGeometry(1.6, 4.7),
       new T.MeshBasicMaterial({
@@ -2222,7 +2233,7 @@ export class ClaytopiaEngine {
         ...this.frostCoins.map((c) => c.g),
         ...this.iceFloes.map((f) => f.g),
         ...this.frostHazards.map((h) => h.g),
-        this.frostExit.g,
+        this.frostExit.g,frostBoss,
       ]),
     );
     canyon.visible = false;
@@ -2379,6 +2390,8 @@ export class ClaytopiaEngine {
       const g=this.group(x,h,z,root),b=this.group(0,0,0,g);
       this.worldArt.shadow(g,0,0,.7,.62);
       const role=design?.objective==='guards'?(['scout','shield','caster'] as const)[enemies.length%3]:'scout';
+      const rig=this.studio?.creature(spec.theme,'Enemy',b);
+      if(!rig){
       this.blob(role==='caster'?this.violet:role==='shield'?this.stone:accent,0,.46,0,.5,.48,.46,b);
       this.blob(base,0,.78,0,.39,.19,.38,b);
       for(const side of [-1,1]){
@@ -2399,6 +2412,7 @@ export class ClaytopiaEngine {
       else if(spec.theme==='candy'){this.worldArt.ball(themed,0xffefd6,0,.71,0,.46,.22,.43);this.worldArt.ball(themed,0xde6680,0,.93,0,.12);}
       else if(spec.theme==='sky'){for(const side of [-1,1])this.worldArt.ball(themed,0xffe9c7,side*.49,.41,0,.29,.18,.12).rotation.z=side*.4;}
       else if(spec.theme==='desert'){this.worldArt.drum(themed,spec.accent,0,.66,0,.49,.08);this.worldArt.ball(themed,spec.base,0,.8,0,.36,.22,.35);}
+      }
       if(role==='shield'){
         this.blob(this.blue,0,.38,.43,.36,.43,.14,b);
         this.blob(this.gold,0,.4,.56,.13,.15,.07,b);
@@ -2408,7 +2422,7 @@ export class ClaytopiaEngine {
         this.blob(this.gleam,.38,.75,.17,.15,.15,.15,b);
       }
       const hp=(design?.objective==='guards'?2+Math.floor(k/35):2)+(role==='shield'?1:0);
-      enemies.push({g,b,x,z,h,hp,maxHP:hp,role,t:0,cool:0,alive:true});
+      enemies.push({g,b,x,z,h,hp,maxHP:hp,role,rig,warning:this.groundRing(g,1.35),t:0,cool:0,alive:true});
     };
     const makeHazard=(x:number,z:number,h:number,kind:WorldHazard['kind'])=>{
       const g=this.group(x,h+.48,z,root);
@@ -3294,38 +3308,41 @@ export class ClaytopiaEngine {
       const d = Math.hypot(dx, dz);
       const eligible = Math.abs(this.player.position.y - e.h) < 1.0;
       e.t=Math.max(0,e.t-dt);
-      const speed=e.role==='scout'?2.15:e.role==='shield'?1.15:1.7;
-      if(e.role==='caster'&&eligible&&d<5.2&&d>1.5&&e.t===0){
-        this.spawnOrb(e.g.position.x,e.h+.7,e.g.position.z,Math.atan2(dx,dz),4.8,'spore');e.t=2.7;
+      const speed=e.role==='shield'?1.15:e.role==='caster'?1.7:2.15;
+      const ranged=e.role==='caster';
+      const reach=ranged?5.2:1.35;
+      if(e.attackPhase==='recovery'&&e.t===0)e.attackPhase=undefined;
+      if(!e.attackPhase){
+        e.g.rotation.y=Math.atan2(dx,dz);
+        if(eligible&&d<reach){
+          e.attackPhase='windup';e.t=ranged?.75:.58;e.heading=e.g.rotation.y;
+        }else if(eligible&&d>0.01&&d<6.5){
+          const x=e.g.position.x+dx/d*dt*speed,z=e.g.position.z+dz/d*dt*speed;
+          if(Math.abs(this.heightAt(x,z)-e.h)<.05&&!this.wallBlocked(x,z,e.h)){e.g.position.x=x;e.g.position.z=z;}
+        }
+      }else if(e.attackPhase==='windup'&&e.t===0){
+        e.attackPhase='recovery';e.t=ranged?1.5:.92;
+        if(ranged){this.spawnOrb(e.g.position.x,e.h+.65,e.g.position.z,e.heading??e.g.rotation.y,4.8,'spore');}
+        else if(eligible&&d<reach)this.hurt();
       }
-      const chase=e.role==='caster'?d>3.0:d>1.35;
-      if (eligible && d < 4.6 && chase) {
-        const x = e.g.position.x + (dx / d) * dt * speed;
-        const z = e.g.position.z + (dz / d) * dt * speed;
-        if (Math.abs(this.heightAt(x, z) - e.h) < 0.05&&!this.wallBlocked(x,z,e.h)) {
-          e.g.position.x = x;
-          e.g.position.z = z;
-        }
+      const wind=e.attackPhase==='windup';
+      if(e.warning){e.warning.visible=wind;e.warning.scale.setScalar(1+.07*Math.sin(this.time*15));}
+      e.b.scale.y=wind?.84+.045*Math.sin(this.time*19):1+Math.sin(this.time*8)*.045;
+      if(e.rig){
+        e.rig.arms.forEach((arm,i)=>{arm.rotation.x=wind?-1.1:e.attackPhase==='recovery'?.32:Math.sin(this.time*8+i*Math.PI)*.23;});
+        e.rig.eyes.forEach(eye=>{eye.scale.y=wind?1.18:Math.max(.08,1-Math.pow(Math.max(0,Math.cos(this.time*1.1)),48));});
       }
-      e.g.rotation.y = Math.atan2(dx, dz);
-      e.b.scale.y = 1 + Math.sin(this.time * 9) * 0.09;
-      if (eligible && attacking && d < this.attackRange() && e.cool === 0) {
-        if(e.role==='shield'&&this.attackBonus===0&&this.powerTime<=0){
-          e.cool=.35;this.toast('Shield blocked! Use G heavy or E skill.');continue;
+      if(eligible&&attacking&&d<this.attackRange()&&e.cool===0){
+        if(e.role==='shield'&&this.attackBonus===0&&this.powerTime<=0&&e.attackPhase!=='recovery'){
+          e.cool=.35;this.toast('Shield blocked! Dodge then counter, or use G heavy.');continue;
         }
-        e.hp = Math.max(0, e.hp - this.attackDamage());
-        e.cool = 0.35;
-        this.burst(e.g.position.clone().add(new T.Vector3(0, 0.5, 0)));
-        this.sound(700);
-        if (!e.hp) {
-          this.awardKill();
-          e.alive = false;
-          e.g.visible = false;
-          this.toast('Guard defeated!');
+        e.hp=Math.max(0,e.hp-this.attackDamage());e.cool=.35;
+        if(e.attackPhase==='windup'&&(this.attackBonus>0||this.powerTime>0)){
+          e.attackPhase='recovery';e.t=.85;if(e.warning)e.warning.visible=false;
+          this.toast('Interrupted! Counterattack now.');
         }
-      } else if (eligible && d < 0.83 && e.cool === 0) {
-        this.hurt();
-        e.cool = 0.7;
+        this.burst(e.g.position.clone().add(new T.Vector3(0,.5,0)));this.sound(700);
+        if(!e.hp){this.awardKill();e.alive=false;e.g.visible=false;this.toast('Guard defeated! +8 XP');}
       }
     }
     if (info.fight) this.bossBattle(dt, attacking);
@@ -3425,13 +3442,15 @@ export class ClaytopiaEngine {
           }
         }
         if (a.mode === 2) {
-          const count = enraged ? 7 : 5;
+          const theme=this.currentStage().theme;
+          const count = theme==='space'||theme==='ocean'?(enraged?9:7):enraged?7:5;
+          const spread=theme==='crystal'?.32:theme==='ocean'?.19:.24;
           for (let i = 0; i < count; i++) {
             this.spawnOrb(
               g.position.x,
               b.base + 0.8,
               g.position.z,
-              a.heading + (i - (count - 1) / 2) * 0.24,
+              a.heading + (i - (count - 1) / 2) * spread,
               enraged ? 6.9 : 5.8,
               b.kind,
             );
@@ -4292,7 +4311,7 @@ export class ClaytopiaEngine {
         for (const e of this.currentStage().enemies || []) {
           e.alive = true;
           e.hp = e.maxHP??2;
-          e.cool = 0;e.t=0;
+          e.cool = 0;e.t=0;e.attackPhase=undefined;if(e.warning)e.warning.visible=false;
           e.g.visible = true;
           e.g.position.set(e.x, e.h, e.z);
         }
@@ -4367,6 +4386,8 @@ export class ClaytopiaEngine {
     for(let i=0;i<count;i++){
       const a=i*Math.PI*2/count,x=Math.sin(a)*6,z=Math.cos(a)*6;
       const g=this.group(x,0,z,info.world),b=this.group(0,0,0,g);
+      const rig=this.studio?.creature(info.theme??'castle','Enemy',b);
+      if(!rig){
       this.blob(this.stone,0,.45,0,.47,.46,.45,b);
       this.blob(this.yellow,0,.26,.39,.29,.16,.07,b);
       for(const side of [-1,1]){
@@ -4374,7 +4395,8 @@ export class ClaytopiaEngine {
         this.blob(this.dark,side*.16,.49,.43,.05,.07,.03,b);
         this.blob(this.orange,side*.36,.36,0,.16,.26,.15,b);
       }
-      info.enemies.push({g,b,x,z,h:0,hp:2+Math.floor(this.survivalWave/3),t:0,cool:0,alive:true});
+      }
+      info.enemies.push({g,b,x,z,h:0,hp:2+Math.floor(this.survivalWave/3),role:(['scout','shield','caster'] as const)[i%3],rig,warning:this.groundRing(g,1.35),t:0,cool:0,alive:true});
     }
   }
   private challengeTick(dt:number){

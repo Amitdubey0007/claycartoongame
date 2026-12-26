@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 1.7.0
+# Web release acceptance checklist — 1.8.0
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -45,3 +45,9 @@ Existing saves use localStorage keys. An AI Studio preview in a different origin
 
 ## Art limitations
 Handmade look comes from procedural meshes and material textures. Pip and 12 signature landmarks now use imported Blender GLBs. Skeleton animation uses explicitly keyed clay puppet poses with rigid per-part skin weights rather than a studio motion-capture workflow. Other characters retain their wardrobe silhouette accessories; boss bodies and much secondary scenery use the prior procedural art. The campaign is still built from authored route archetypes, not 100 individually sculpted maps. Film-quality reference parity and physical mobile performance are not established.
+
+
+## v1.8 creature and combat release
+- `npm run test:biomes`: parse twelve new GLBs and verify 36 distinct geometry signatures, grounded bounds, 144 named joint groups, independent instance poses, actual limb rotation, and enemy fit.
+- All existing campaign, environment, finish, rig and mesh checks pass along with TypeScript and Vite build. Model packs are generated with Blender 4.3; editable, reproducible modelling source is bundled.
+- Guard windup, locked aim, recovery, interrupt and shield vulnerability are integrated into the runtime; manual combat playthroughs, real-device frame rate and the live AI Studio preview remain acceptance items. These are articulated joint groups, not separate motion-capture or skeletal animation clips for each enemy. The 100 levels still reuse route archetypes and biome families.
