@@ -1,26 +1,12 @@
+import {EnvironmentArt} from './environment.ts';
 import type {StudioArt} from './studioArt';
 import * as T from 'three';
-import {sculptGeometry,clayTube,type ClayVolume} from './sculpt';
+import {sculptGeometry,clayTube,type ClayVolume} from './sculpt.ts';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type {WorldSpec} from './types';
 
 export type Biome=WorldSpec['theme'];
 type Surface={x:number;z:number;h:number;r:number;rz:number;shape?:'box'|'ellipse';effect?:string};
-// Set dressing compositions chosen separately for each world, not just palette variations.
-const VISTA:Record<Biome,[number,number,number,number][]> = {
- forest:[[-16,-19,1.7,.3],[15,-23,2.0,-.4],[-22,7,1.3,.75]],
- lava:[[-20,-17,2.8,.1],[17,-23,2.2,.8],[25,1,1.7,-.4]],
- candy:[[-17,-19,2.4,.4],[18,-17,2.1,-.4],[0,-30,1.5,.2]],
- crystal:[[-17,-18,2.6,0],[18,-19,2.4,.9],[1,-28,2.9,1.6]],
- sky:[[-21,-15,2.5,.35],[19,-23,2.0,-.3],[24,5,1.9,.25]],
- castle:[[-17,-22,2.0,.1],[0,-30,2.7,0],[17,-22,2.0,-.1]],
- ice:[[-15,-21,2.2,.4],[18,-19,1.7,-.6],[-24,4,1.4,.8]],
- desert:[[-18,-24,2.1,.14],[2,-29,2.8,0],[19,-22,1.8,-.2]],
- ocean:[[-19,-16,2.2,.6],[20,-20,2.3,-.6],[0,-30,2.7,.1]],
- haunted:[[-20,-20,2.5,.35],[21,-18,1.8,-.5],[0,-31,2.2,.12]],
- prehistoric:[[-17,-19,2.3,.4],[19,-22,2.3,.8],[23,2,1.65,-.6]],
- space:[[-20,-22,2.6,.3],[19,-21,2.3,-.4],[24,3,1.65,.7]],
-};
 type Profile={name:string;hero:string;boss:string;key:number;fill:number;ground:number;fog:number;colors:[number,number,number,number,number]};
 export const BIOME_ART:Record<Biome,Profile>={
  forest:{name:'Mushroom woodland',hero:'Sprout ranger',boss:'Mushroom stag',key:0xffdbab,fill:0xbce4d1,ground:0x536f58,fog:.017,colors:[0x9c543e,0xf3c74f,0x447e49,0xf2e3bc,0xe68a6b]},
@@ -40,6 +26,7 @@ export const BIOME_ART:Record<Biome,Profile>={
 /** Shared low-poly-count clay sculptures, all original, rendered as actual 3D geometry. */
 export class WorldArt{
  readonly geometries:T.BufferGeometry[];
+ readonly environment:EnvironmentArt;
  private sculptCache=new Map<string,T.BufferGeometry>();
  private lowDetail:boolean;
  readonly materials=new Map<number,T.MeshStandardMaterial>();
@@ -53,6 +40,7 @@ export class WorldArt{
  readonly shadowMaterial:T.MeshBasicMaterial;
  constructor(private matFactory:(color:number)=>T.MeshStandardMaterial,lowDetail=false,private studio?:StudioArt){
    this.lowDetail=lowDetail;
+   this.environment=new EnvironmentArt(this,lowDetail);
    this.sphere=new T.SphereGeometry(1,lowDetail?16:24,lowDetail?12:16);
    const a=this.sphere.attributes.position;
    for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i),z=a.getZ(i);const d=1+.026*Math.sin(7*x+3*y)*Math.cos(5*z-4*y)+.011*Math.sin(13*x+9*z);a.setXYZ(i,x*d,y*d,z*d);}
@@ -197,85 +185,9 @@ export class WorldArt{
    }
    return g;
  }
- /** Sculpt platform edges and populate only peripheral space; no collision geometry changes. */
- dress(p:T.Object3D,f:Surface,theme:Biome,index:number,major:boolean){
-   if(f.effect)return;
-   const [a,b,c,d,e]=BIOME_ART[theme].colors;
-   const g=this.group(p,f.x,f.h,f.z);
-   const count=major?16:10;
-   for(let i=0;i<count;i++){
-     let q=i*2*Math.PI/count+index*.29,rx=Math.cos(q),rz=Math.sin(q);
-     if(f.shape==='box'){const max=Math.max(Math.abs(rx),Math.abs(rz));rx/=max;rz/=max;}
-     const x=rx*f.r*.92,z=rz*f.rz*.92;
-     this.ball(g,i%3?a:c,x,-.22,z,.27+(i%3)*.055,.29+(i%2)*.07,.35);
-     if(i%2===0){
-       if(theme==='forest'||theme==='prehistoric'||theme==='desert'){
-         for(let j=0;j<3;j++)this.ball(g,theme==='desert'?c:i%4?c:b,x*.87+.07*j,.09+j*.04,z*.87,.057,.19,.06).rotation.z=(j-1)*.38;
-         if(i%4===0)this.ball(g,e,x*.85,.17,z*.85,.11,.095,.11);
-       }else if(theme==='ice'||theme==='crystal'||theme==='space'){
-         this.gem(g,i%4?b:d,x*.86,.17,z*.86,.12,.25);
-       }else if(theme==='ocean'){
-         this.branch(g,b,[x*.86,0,z*.86],[x*.85,.35,z*.85+.1],.08);
-       }else if(theme==='lava'){this.ball(g,b,x*.86,.055,z*.86,.23,.065,.13);}
-       else if(theme==='candy'){this.ball(g,i%4?b:e,x*.86,.10,z*.86,.13,.14,.13);}
-       else{this.cube(g,a,x*.86,.05,z*.86,.18,.06,.14);}
-     }
-   }
-   // Restrict tall scenery to edges, leaving the center clear for jumping, combat and markers.
-   if(f.r>=2.5&&f.rz>=2.2){
-     const loc=this.group(g,(index%2?1:-1)*f.r*.72,0,f.rz*.17);
-     this.prop(loc,theme,major?1.12:.83,index);
-     if(major&&f.r>3.5){const other=this.group(g,(index%2?-1:1)*f.r*.7,0,-f.rz*.22);this.prop(other,theme,.67,index+1);}
-   }
-   // Hand pressed stepping marks, clay flowers, coral buds, and surface inlays.
-   const amount=major?15:8;
-   for(let i=0;i<amount;i++){
-     const q=i*2.399+index*.6,rad=.35+(i%5)*.105;
-     const xx=Math.cos(q)*f.r*rad,zz=Math.sin(q)*f.rz*rad;
-     this.ball(g,i%3===0?a:i%3===1?d:c,xx,.009,zz,.12+(i%3)*.07,.021,.11+(i%2)*.07).rotation.y=i*.53;
-     if(i%3===0&&theme==='forest'){
-       this.ball(g,c,xx,.09,zz,.045,.11,.045);
-       for(let j=0;j<5;j++){const v=j*1.257;this.ball(g,e,xx+Math.cos(v)*.09,.18,zz+Math.sin(v)*.09,.065,.03,.06);}
-       this.ball(g,b,xx,.205,zz,.055,.035,.055);
-     }
-     if(i%4===0&&theme==='ocean')this.ball(g,d,xx,.045,zz,.11,.075,.095);
-   }
- }
- skyline(root:T.Object3D,theme:Biome,seed:number){
-   const [a,b,c,d,e]=BIOME_ART[theme].colors;
-   // Distant handmade miniature displays leave collision routes and objectives untouched.
-   if(this.studio){
-     for(const [x,z,s,rot] of VISTA[theme]){
-       const model=this.studio.landmark(theme);if(!model)break;
-       const display=this.group(root,x,-.68,z);
-       this.ball(display,a,0,-.4,0,s*1.25,.44,s*1.08);
-       this.ball(display,theme==='ice'||theme==='sky'?d:c,0,-.04,0,s*1.19,.21,s*.98);
-       model.position.y=.10;model.rotation.y=rot;model.scale.setScalar(s);display.add(model);
-     }
-   }
-   for(let i=0;i<9;i++){
-     const q=i*2*Math.PI/9+.17*(seed%5),r=22+(i%3)*3.1;
-     const g=this.group(root,Math.cos(q)*r,-.7,Math.sin(q)*r);
-     let s=2.3+(i%3)*.6;
-     if(theme==='space'){
-       this.ball(g,i%2?a:c,0,4+i%3*2,0,s,s,s);const h=this.hoop(g,b,0,4+i%3*2,0,s*1.45,s*1.45,s*.14);h.rotation.x=1.1;h.rotation.z=.3;
-     }else if(theme==='lava'||theme==='desert'||theme==='ice'){
-       for(let j=0;j<3;j++){
-         if(theme==='desert'){
-           for(let k=0;k<4;k++)this.cube(g,k%2?d:a,(j-1)*s*.9,.42+k*s*.40,0,s*(.68-k*.14),s*.22,s*(.68-k*.14));
-         }else if(theme==='lava'){
-           this.ball(g,a,(j-1)*s*.68,s*.68+j*.30,0,s*.82,s*1.07,s*.71).rotation.z=(j-1)*.24;
-           this.ball(g,c,(j-1)*s*.68,s*1.47+j*.30,0,s*.39,s*.49,s*.38);
-         }else this.gem(g,j%2?a:d,(j-1)*s*.65,s*.96+j*.35,0,s*.80,s*1.29,s*.74).rotation.z=(j-1)*.18;
-       }
-       if(theme==='ice')this.taper(g,d,0,s*1.78,0,s*.35,s*.46,s*.35);
-       if(theme==='lava')this.ball(g,b,0,s*2.18,0,s*.31,.27,s*.25);
-     }else{
-       this.ball(g,a,0,-.1,0,s,.7,s*.79);this.ball(g,theme==='sky'?d:c,0,.35,0,s*.96,.45,s*.76);
-       this.prop(g,theme,1.5+(i%3)*.30,i);if(i%2===0){const q=this.group(g,s*.55,.25,-s*.15);this.prop(q,theme,.86,i+1);}
-     }
-   }
- }
+ /** Terrain and scenography are separate from physical floors. */
+ dress(root:T.Object3D,f:Surface,theme:Biome,index:number,major:boolean){this.environment.dress(root,f,theme,index,major);}
+ skyline(root:T.Object3D,theme:Biome,seed:number){this.environment.skyline(root,theme,seed);}
  /** Landmark architecture and readable arena center. Scenery is non-colliding and stays at the rim. */
  court(parent:T.Object3D,f:Surface,theme:Biome,boss:boolean){
    const g=this.group(parent,f.x,f.h,f.z),[a,b,c,d,e]=BIOME_ART[theme].colors;
@@ -301,7 +213,7 @@ export class WorldArt{
        this.branch(loc,d,[0,0,0],[-.12,1.65,0],.18);
        for(let j=0;j<4;j++)this.branch(loc,d,[0,.4+j*.30,0],[side*.49,.7+j*.31,.17],.10);
        this.ball(loc,a,0,.09,0,.43,.1,.36);
-     }else this.prop(loc,theme,1.0,i);
+     }else this.environment.feature(parent,loc,theme,i+1,false);
    }
    if(boss){
      this.drum(g,a,0,.013,0,.64,.017);

@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 1.6.1
+# Web release acceptance checklist — 1.7.0
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -37,6 +37,11 @@ Existing saves use localStorage keys. An AI Studio preview in a different origin
 
 ## v1.6.1 surface fix
 - Screenshot reported raised repeating stripes on Blender foliage, cottages and Pip. Removed sinusoidal normal relief; legacy clay and sea use irregular pigment noise and softer bump depth rather than repeating rings. Shader source regression check, model parser and production build pass. Live AI Studio rendering still needs visual confirmation.
+
+## v1.7 environment acceptance
+- `npm run test:environment`: constructs all 12 scenery families, gradient sky textures, animation groups, shape variants, normal direction and visual terrain dimensions for campaign floors. Each visual-only terrain cap is staggered by a few millimeters to avoid coplanar overlap artifacts; collision dimensions stay unchanged.
+- Offline Blender renders of representative forest and castle terrain/scenery were inspected during development. They are artwork reviews, not live AI Studio screenshots. Full browser GPU and phone performance/visual QA is pending.
+- Each biome has distinct authored set-piece recipes, landscape silhouettes and ambient inhabitants. Artwork remains a mixture of existing Blender exports and newly authored real-time Three.js geometry. This is not a reconstruction of the reference images or 100 bespoke handcrafted maps. Decorative distant bridges/inhabitants and waterfalls are scenery, not new traversal mechanics or interactive NPCs.
 
 ## Art limitations
 Handmade look comes from procedural meshes and material textures. Pip and 12 signature landmarks now use imported Blender GLBs. Skeleton animation uses explicitly keyed clay puppet poses with rigid per-part skin weights rather than a studio motion-capture workflow. Other characters retain their wardrobe silhouette accessories; boss bodies and much secondary scenery use the prior procedural art. The campaign is still built from authored route archetypes, not 100 individually sculpted maps. Film-quality reference parity and physical mobile performance are not established.

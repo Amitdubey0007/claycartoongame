@@ -1,3 +1,4 @@
+import {ENVIRONMENT} from './environment';
 import {applyClayFinish} from './clayFinish';
 import {StudioArt,StudioHero,type StudioAssets} from './studioArt';
 import * as T from 'three';
@@ -527,14 +528,17 @@ export class ClaytopiaEngine {
     }a.needsUpdate=true;
   }
   private applyBiomeLook(theme:Biome){
-    const art=BIOME_ART[theme];
-    this.keyLight.color.setHex(art.key);this.rimLight.color.setHex(art.fill);
-    this.ambientLight.groundColor.setHex(art.ground);this.ambientLight.color.setHex(art.fill);
-    this.keyLight.intensity=theme==='haunted'||theme==='space'?2.15:2.75;
-    this.rimLight.intensity=theme==='haunted'||theme==='space'?1.45:1.05;
-    (this.scene.fog as T.FogExp2).density=art.fog*(this.studio&&!this.compatibilityMode?.87:1);
-    this.renderer.toneMappingExposure=theme==='haunted'||theme==='space'?1.03:1.12;
-    this.sea.material.roughness=theme==='lava'||theme==='desert'||theme==='space'?.9:.56;
+    const art=BIOME_ART[theme],look=ENVIRONMENT[theme];
+    this.keyLight.color.setHex(look.key);this.rimLight.color.setHex(look.fill);
+    this.ambientLight.groundColor.setHex(art.ground);this.ambientLight.color.setHex(look.fill);
+    this.keyLight.intensity=look.sun;this.rimLight.intensity=theme==='haunted'||theme==='space'?1.35:1.05;
+    this.ambientLight.intensity=theme==='haunted'||theme==='space'?1.12:1.42;
+    (this.scene.fog as T.FogExp2).density=look.fog;
+    (this.scene.fog as T.FogExp2).color.setHex(look.horizon);
+    this.scene.background=this.compatibilityMode?new T.Color(look.horizon):this.worldArt.environment.sky(theme);
+    this.renderer.toneMappingExposure=look.exposure;
+    this.sea.material.color.setHex(look.sea);
+    this.sea.material.roughness=theme==='lava'||theme==='desert'||theme==='space'?.87:.55;
     const cloudVisible=['forest','ice','sky','candy','castle','desert','prehistoric'].includes(theme);
     this.skyClouds.forEach(g=>g.visible=cloudVisible);
     if(this.atmosphere){
@@ -662,10 +666,10 @@ export class ClaytopiaEngine {
       this.compatibilityMode ? 512 : 2048,
     );
     Object.assign(sun.shadow.camera, {
-      left: -19,
-      right: 19,
-      top: 19,
-      bottom: -19,
+      left: -24,
+      right: 24,
+      top: 24,
+      bottom: -24,
       near: 1,
       far: 65,
     });
@@ -1010,6 +1014,7 @@ export class ClaytopiaEngine {
   }
 
   private batchStatic(root: T.Object3D, excluded: Set<T.Object3D>): void {
+    this.worldArt.environment.animated(root).forEach(o=>excluded.add(o));
     root.updateMatrixWorld(true);
     const sets = new Map<string, T.Mesh[]>();
     root.traverse((o) => {
@@ -2190,7 +2195,7 @@ export class ClaytopiaEngine {
     const meadowArt=this.group(0,0,0,meadow);
     this.worldArt.dress(meadowArt,{x:0,z:0,h:0,r:12,rz:12},'forest',1,false);
     this.worldArt.skyline(meadowArt,'forest',1);
-    this.batchStatic(meadowArt,new Set());
+    this.batchStatic(meadowArt,new Set(this.worldArt.environment.animated(meadowArt)));
     this.worldArt.dress(reef,{x:0,z:9,h:0,r:8.5,rz:4.8},'forest',0,true);
     this.worldArt.dress(reef,{x:0,z:-9,h:0,r:8.5,rz:4.8},'forest',2,true);
     this.worldArt.skyline(reef,'forest',2);
@@ -2426,7 +2431,10 @@ export class ClaytopiaEngine {
       const [x, z, r, h] = spec.path[i];
       const art=design?.floors[i],rz=art?.depth??r,ground=art?.effect==='crumble'?cracked:top;
       let tile:T.Group;
-      if(art?.shape==='box'){
+      if(!art?.effect){
+        const floor:PlatformFloor={x,z,r,rz,h,shape:art?.shape==='box'?'box':undefined};
+        floors.push(floor);tile=this.worldArt.environment.terrain(root,floor,spec.theme,i+k*13);
+      }else if(art?.shape==='box'){
         tile=this.group(x,h,z,root);
         this.mesh(this.slab,base,0,-(h+.55)/2-.16,0,r*.98,(h+.55)/.48,rz*.98,tile);
         this.mesh(this.slab,ground,0,-.24,0,r,1,rz,tile);
@@ -3618,6 +3626,7 @@ export class ClaytopiaEngine {
     if (!this.paused) {
       this.time += dt;
       this.updateAtmosphere(dt);
+      this.worldArt.environment.update(this.currentStage().world,this.time);
       this.challengeTick(dt);
       if(this.paused)return;
       if (this.stage === 2) this.moveFerries(this.time);
@@ -4190,6 +4199,7 @@ export class ClaytopiaEngine {
     Object.values(this.pickupMaterials).forEach(m=>mats.add(m));
     this.worldArt.geometries.forEach(g=>geos.add(g));
     this.worldArt.materials.forEach(m=>mats.add(m));mats.add(this.worldArt.shadowMaterial);
+    this.worldArt.environment.materials.forEach(m=>mats.add(m));this.worldArt.environment.release(root);
     this.studio?.geometries.forEach(g=>geos.add(g));this.studio?.materials.forEach(m=>mats.add(m));
     this.scene.traverse(o=>{if(o instanceof T.Mesh){geos.add(o.geometry);for(const m of (Array.isArray(o.material)?o.material:[o.material]))mats.add(m);}});
     const deadGeos=new Set<T.BufferGeometry>(),deadMats=new Set<T.Material>();
@@ -4210,9 +4220,6 @@ export class ClaytopiaEngine {
       if (entry?.world) entry.world.visible = i === next;
     }
     const updated = this.currentStage();
-    (this.scene.background as T.Color).setHex(updated.sky);
-    (this.scene.fog as T.FogExp2).color.setHex(updated.sky);
-    this.sea.material.color.setHex(updated.water);
     this.applyBiomeLook(updated.theme||'forest');
     this.reset();
   }
@@ -4640,7 +4647,7 @@ export class ClaytopiaEngine {
     for (const fn of this.cleanupFns) fn();
     this.cleanupFns.length = 0;
     this.studioHero?.dispose();this.studio?.dispose();this.cinema?.dispose();this.heroSculpts.forEach(g=>g.dispose());
-    this.worldArt.geometries.forEach(g=>g.dispose());this.worldArt.materials.forEach(m=>m.dispose());this.worldArt.shadowMaterial.map?.dispose();this.worldArt.shadowMaterial.dispose();
+    this.worldArt.environment.dispose();this.worldArt.geometries.forEach(g=>g.dispose());this.worldArt.materials.forEach(m=>m.dispose());this.worldArt.shadowMaterial.map?.dispose();this.worldArt.shadowMaterial.dispose();
     this.atmosphere.geometry.dispose();this.atmosphere.material.map?.dispose();this.atmosphere.material.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {

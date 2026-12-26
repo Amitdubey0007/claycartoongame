@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v1.6.1
+# Claytopia Adventure — Web edition v1.7.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -16,10 +16,12 @@ npm run test:campaign
 npm run test:art
 npm run test:models
 npm run test:finish
+npm run test:environment
 ```
 The campaign data test uses Node 22+ with TypeScript strip-types support. AI Studio must support WebGL2 in its preview frame. If needed, append `?compat=1` for low graphics.
 
 ## Features
+- Environment 1.7: twelve independently styled terrain, skyline, palette and scenery kits. Normal generated surfaces have custom rounded terrain meshes, visible earth/rock layers, castle masonry, desert terraces, jungle vines and themed low-profile pathways; crumble/spring and moving-platform visuals/colliders remain unchanged. Unique set pieces include castle courtyards, fountain and markets; forest trees and cottages; icy pines, snow peaks and cabins; volcano and furnace; candy shops; crystal clusters; windmills; temples and oasis; coral and shells; lanterns and crooked trees; jungle foliage and fossil nests; space habitat and satellite dishes. Animated decorative inhabitants, pennants, rotors and selected elevated waterfalls/lava cascades. Theme-specific gradient sky, atmospheric colors, lighting and water. Original GLB assets remain integrated. First four original stages receive new decor and backgrounds without changing their base collision geometry. All campaign routes, progress and combat remain unchanged.
 - 1.6.1 surface hotfix: removes periodic ridge-based shader normal distortion and repetitive fingerprint ring bump textures. Smooth model-space irregular pigmentation preserves the Blender silhouettes and normal shading.
 - Studio art 1.6: 13 original Blender-exported binary glTF models bundled in `public/models` (16-bone Pip hero and 12 world landmark models). Six exported animation clips (Idle, Run, Jump, Block, Attack, Dodge), mixer crossfades, palm bone weapon attachment, skin/coat customization, separate manually composed landmark vistas for each biome, local clay surface shading and existing cinematic effects. No AI API or external model host. Compatibility mode retains the lightweight 1.5 model path; files that fail loading fall back individually. The original Python modelling source is in `art/build_models.py`; run `blender -b -t 2 --python art/build_models.py` using Blender 4.3+.
 - Cinematic 1.5 upgrade: original fused clay meshes with organic surface irregularities, sculpted hero faces and articulated hands/boots, tapered boss trunks and tentacles, remodeled mushroom houses and trees, and coral details. Blended gait, jump/landing squash and stretch, dodge, block and attack poses, eye blinks, brows and scarf motion. Bosses visibly wind up, attack, stagger and collapse. Cancelable level and boss camera reveals, sprint FOV, subtle film grading and FXAA; High adds screen-space ambient occlusion and distance softening. Low/compatibility bypasses the post pipeline. These are procedural runtime models, not imported artist-authored assets.
