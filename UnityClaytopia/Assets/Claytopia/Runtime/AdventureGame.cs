@@ -33,7 +33,7 @@ namespace Claytopia
         Transform player, model, pet, sun;
         CharacterController controller;
         Camera cam;
-        float yaw, pitch=21, zoom=7.5f, vSpeed, attack, attackCooldown, dodge, dodgeCooldown, shield, haste, hitCooldown, elapsed, petClock, nextWave;
+        float yaw, pitch=25, zoom=8.5f, vSpeed, attack, attackCooldown, dodge, dodgeCooldown, shield, haste, hitCooldown, elapsed, petClock, nextWave;
         int hp, maxHP, jumps, checkpoint, gems, runCoins, level=1, wave=1, combo, lastStars;
         bool win, jumpPressed, attackPressed, heavyPressed, dodgePressed, skillPressed, block, cameraReady;
         Vector3 dodgeDirection;
@@ -52,9 +52,12 @@ namespace Claytopia
             Screen.orientation=ScreenOrientation.LandscapeLeft;
             cam=Camera.main;
             if(cam==null){var o=new GameObject("Cinematic camera");o.tag="MainCamera";cam=o.AddComponent<Camera>();o.AddComponent<AudioListener>();}
-            cam.clearFlags=CameraClearFlags.SolidColor;cam.fieldOfView=57;cam.nearClipPlane=.12f;cam.farClipPlane=140;
-            var l=new GameObject("Miniature studio sunlight");sun=l.transform;sun.rotation=Quaternion.Euler(48,-37,0);
-            var light=l.AddComponent<Light>();light.type=LightType.Directional;light.color=new Color(1,.92f,.75f);light.intensity=1.3f;light.shadows=LightShadows.Soft;
+            cam.clearFlags=CameraClearFlags.SolidColor;cam.fieldOfView=54;cam.nearClipPlane=.12f;cam.farClipPlane=140;
+            var l=new GameObject("Miniature studio sunlight");sun=l.transform;sun.rotation=Quaternion.Euler(44,-38,0);
+            var light=l.AddComponent<Light>();light.type=LightType.Directional;light.color=new Color(1,.86f,.68f);light.intensity=1.05f;light.shadows=LightShadows.Soft;light.shadowStrength=.83f;light.shadowBias=.08f;light.shadowNormalBias=.28f;
+            var fill=new GameObject("Cool bounce");fill.transform.rotation=Quaternion.Euler(24,140,0);
+            var bounce=fill.AddComponent<Light>();bounce.type=LightType.Directional;bounce.color=new Color(.64f,.77f,.91f);bounce.intensity=.27f;bounce.shadows=LightShadows.None;
+            Physics.IgnoreLayerCollision(0,9,true);
             RenderSettings.ambientMode=AmbientMode.Flat;ApplyQuality();
             StartLevel(Progress.Data.unlocked,GameMode.Story,false);
             Change(ScreenState.Home);
@@ -64,7 +67,7 @@ namespace Claytopia
             int q=Progress.Data.quality;
             QualitySettings.antiAliasing=q==0?0:q==1?2:4;
             QualitySettings.shadowDistance=q==0?0:q==1?32:65;
-            QualitySettings.shadows=q==0?ShadowQuality.Disable:ShadowQuality.All;
+            QualitySettings.shadows=q==0?UnityEngine.ShadowQuality.Disable:UnityEngine.ShadowQuality.All;
             Application.targetFrameRate=q==0?30:60;
             if(sun!=null)sun.GetComponent<Light>().shadows=q==0?LightShadows.None:LightShadows.Soft;
             if(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
@@ -102,7 +105,7 @@ namespace Claytopia
                 }
             } else pet=null;
             maxHP=Progress.Data.hero==5?7:5;hp=maxHP;
-            yaw=0;pitch=21;zoom=7.5f;cameraReady=false;vSpeed=-2;jumps=0;checkpoint=0;gems=runCoins=combo=0;
+            yaw=0;pitch=25;zoom=8.5f;cameraReady=false;vSpeed=-2;jumps=0;checkpoint=0;gems=runCoins=combo=0;
             attack=attackCooldown=dodge=dodgeCooldown=shield=haste=hitCooldown=elapsed=petClock=nextWave=0;
             wave=1;lastStars=0;win=false;message="";
             if(stage.ArenaOnly)SpawnWave();
@@ -118,8 +121,8 @@ namespace Claytopia
         void Spawn(Vector3 pos,bool boss)
         {
             var p=ClayArt.Group(stage.Root,boss?Progress.Bosses[stage.World]:"Mischief creature",pos);
-            float scale=boss?1.65f:.76f+stage.World*.021f;
-            var m=ClayArt.Character(p,Color.Lerp(Progress.Ground[stage.World],new Color(.77f,.24f,.28f),.65f),1,true,boss);m.localScale=Vector3.one*scale;
+            float scale=boss?1.40f:.76f+stage.World*.021f;
+            var m=ClayArt.Character(p,Color.Lerp(Progress.Ground[stage.World],new Color(.77f,.24f,.28f),.65f),1,true,boss,stage.World);m.localScale=Vector3.one*scale;
             var tell=ClayArt.Part(p,"Attack warning",PrimitiveType.Cylinder,new Vector3(0,.035f,0),new Vector3(boss?4.2f:2.6f,.025f,boss?4.2f:2.6f),new Color(.96f,.37f,.12f)).transform;
             tell.gameObject.SetActive(false);
             float vitality=boss?32+stage.World*5+wave*2:3+stage.World*.45f+wave*.35f;
@@ -233,6 +236,11 @@ namespace Claytopia
             {
                 if(screen!=ScreenState.Playing)break;
                 if(e.Dead)continue;
+                if(e.Tell.gameObject.activeSelf)
+                {
+                    float extent=e.Radius*2*(e.Boss?1+e.Phase*.09f:1);
+                    e.Tell.localScale=new Vector3(extent,.026f,extent);
+                }
                 float d=Vector3.Distance(player.position,e.Body.position);
                 if(d>16){e.Tell.gameObject.SetActive(false);continue;}
                 e.Phase=e.HP<e.Max*.33f?2:e.HP<e.Max*.67f?1:0;
@@ -328,9 +336,9 @@ namespace Claytopia
         void CameraTick(float dt)
         {
             if(player==null)return;
-            Vector3 focus=player.position+Vector3.up*1.26f;
+            Vector3 focus=player.position+Vector3.up*1.45f+player.forward*.45f;
             Vector3 desired=focus-Quaternion.Euler(pitch,yaw,0)*Vector3.forward*zoom;
-            if(Physics.SphereCast(focus,.22f,(desired-focus).normalized,out var h,(desired-focus).magnitude,1<<8))desired=focus+(desired-focus).normalized*Mathf.Max(1,h.distance-.2f);
+            if(Physics.SphereCast(focus,.22f,(desired-focus).normalized,out var h,(desired-focus).magnitude,(1<<8)|(1<<9)))desired=focus+(desired-focus).normalized*Mathf.Max(1.7f,h.distance-.30f);
             cam.transform.position=cameraReady?Vector3.Lerp(cam.transform.position,desired,1-Mathf.Exp(-dt*12)):desired;
             cam.transform.rotation=Quaternion.LookRotation(focus-cam.transform.position);cameraReady=true;
         }
@@ -358,7 +366,7 @@ namespace Claytopia
         void Styles()
         {
             if(title!=null)return;
-            guiPanel=Solid(new Color(.062f,.12f,.15f,.94f));guiButton=Solid(new Color(.15f,.34f,.33f,1));
+            guiPanel=Solid(new Color(.07f,.10f,.09f,.84f));guiButton=Solid(new Color(.22f,.34f,.24f,1));
             title=new GUIStyle(GUI.skin.label){fontSize=35,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleLeft,wordWrap=true};title.normal.textColor=new Color(1,.91f,.65f);
             text=new GUIStyle(GUI.skin.label){fontSize=20,wordWrap=true};text.normal.textColor=Color.white;
             small=new GUIStyle(text){fontSize=15};
@@ -509,20 +517,20 @@ namespace Claytopia
         }
         void HUD()
         {
-            Box(new Rect(15,12,425,82));
-            Label(new Rect(25,17,420,36),$"♥ {hp}/{maxHP}   •   Coins {Progress.Data.coins}   •   Lv {level}",stat);
-            Label(new Rect(28,53,400,30),$"{Progress.Worlds[stage.World]}  |  {mode}   {elapsed:0}s",small);
+            Box(new Rect(15,12,300,70));
+            Label(new Rect(22,17,286,30),$"♥ {hp}/{maxHP}   •   Coins {Progress.Data.coins}   •   Lv {level}",stat);
+            Label(new Rect(24,47,295,28),$"{Progress.Worlds[stage.World]}  |  {mode}   {elapsed:0}s",small);
             if(Btn(new Rect(877,17,105,44),"Pause")&&screen==ScreenState.Playing)Change(ScreenState.Pause);
-            if(stage.ArenaOnly)Label(new Rect(450,15,400,35),"Wave "+wave,stat);
+            if(stage.ArenaOnly)Label(new Rect(695,15,155,35),"Wave "+wave,stat);
             if(stage.RequiredGems>0)Label(new Rect(450,15,400,35),"Emeralds "+gems+"/3",stat);
             if(shield>0||haste>0)Label(new Rect(450,50,400,30),(shield>0?"SHIELD  ":"")+(haste>0?"SPEED UP":""),stat);
             var boss=enemies.Find(e=>e.Boss&&!e.Dead&&Vector3.Distance(player.position,e.Body.position)<18);
             if(boss!=null)
             {
-                Box(new Rect(335,100,330,56));Label(new Rect(340,103,320,25),Progress.Bosses[stage.World]+"  •  Phase "+(boss.Phase+1),stat);
-                GUI.color=new Color(.9f,.30f,.27f);GUI.DrawTexture(new Rect(345,137,310*Mathf.Clamp01(boss.HP/boss.Max),9),Texture2D.whiteTexture);GUI.color=Color.white;
+                Box(new Rect(330,14,350,58));Label(new Rect(337,18,336,27),Progress.Bosses[stage.World]+"  •  Phase "+(boss.Phase+1),stat);
+                GUI.color=new Color(.9f,.30f,.27f);GUI.DrawTexture(new Rect(342,53,325*Mathf.Clamp01(boss.HP/boss.Max),8),Texture2D.whiteTexture);GUI.color=Color.white;
             }
-            if(Time.unscaledTime<messageEnd){Box(new Rect(300,442,400,44));Label(new Rect(307,445,386,38),message,stat);}
+            if(Time.unscaledTime<messageEnd){Box(new Rect(315,486,370,36));Label(new Rect(319,487,362,34),message,stat);}
             if(Application.isMobilePlatform)
             {
                 Box(new Rect(42,350,166,166));Label(new Rect(48,395,155,65),"MOVE",stat);

@@ -87,15 +87,15 @@ namespace Claytopia
             "Defeat the Shadow Emperor and reunite the ten crystals."
         };
         public static readonly Color[] Ground = {
-            new Color(.27f,.65f,.33f),new Color(.44f,.21f,.18f),new Color(.67f,.86f,.96f),new Color(.91f,.65f,.32f),
-            new Color(.22f,.68f,.66f),new Color(.35f,.27f,.48f),new Color(.91f,.47f,.64f),new Color(.45f,.59f,.22f),
+            new Color(.28f,.46f,.28f),new Color(.44f,.21f,.18f),new Color(.67f,.79f,.85f),new Color(.76f,.55f,.32f),
+            new Color(.25f,.52f,.48f),new Color(.35f,.27f,.48f),new Color(.74f,.42f,.53f),new Color(.38f,.49f,.24f),
             new Color(.57f,.74f,.88f),new Color(.36f,.35f,.70f)
         };
         public static readonly Color[] Sky = {
-            new Color(.65f,.83f,.86f),new Color(.87f,.56f,.39f),new Color(.72f,.86f,.99f),new Color(.97f,.81f,.57f),
+            new Color(.61f,.75f,.76f),new Color(.87f,.56f,.39f),new Color(.72f,.86f,.99f),new Color(.97f,.81f,.57f),
             new Color(.28f,.64f,.76f),new Color(.36f,.32f,.52f),new Color(.99f,.72f,.82f),new Color(.73f,.80f,.57f),
             new Color(.60f,.79f,.99f),new Color(.22f,.24f,.43f)
         };
-        public static readonly Color[] Clothes = {new Color(.19f,.67f,.40f),new Color(.57f,.32f,.82f),new Color(.86f,.23f,.28f),new Color(.17f,.53f,.91f),new Color(.99f,.68f,.16f)};
+        public static readonly Color[] Clothes = {new Color(.24f,.46f,.33f),new Color(.57f,.32f,.82f),new Color(.86f,.23f,.28f),new Color(.17f,.53f,.91f),new Color(.99f,.68f,.16f)};
     }
 }
