@@ -125,6 +125,7 @@ export function App() {
           engineRef.current?.setTouchKey(k, pressed, trigger)
         }
         onJoystickMove={(x, z) => engineRef.current?.setJoystickVector(x, z)}
+        onInteract={() => engineRef.current?.interact()}
       />
       <ModalOverlay
         hud={hud}

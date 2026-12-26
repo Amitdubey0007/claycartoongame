@@ -18,7 +18,7 @@ export const PETS: {id:PetId;name:string;detail:string;cost:number;color:number}
 const KEY='claytopia.explorer.v2';
 export const today=()=>new Date().toISOString().slice(0,10);
 export function defaultProfile():ExplorerProfile{
-  return {coins:0,xp:0,heroes:['pip'],pets:['none'],dailyDate:today(),dailyCoins:0,dailyKills:0,dailyRewardDate:'',missionClaimDate:'',bestTimes:{},bestEndless:0,bestBossRush:0,bestSurvival:0};
+  return {coins:0,xp:0,heroes:['pip'],pets:['none'],dailyDate:today(),dailyCoins:0,dailyKills:0,dailyRewardDate:'',missionClaimDate:'',bestTimes:{},bestEndless:0,bestBossRush:0,bestSurvival:0,secretMissions:[]};
 }
 export function refreshDay(p:ExplorerProfile){
   if(p.dailyDate!==today()){p.dailyDate=today();p.dailyCoins=0;p.dailyKills=0;}
@@ -33,6 +33,7 @@ export function loadProfile():ExplorerProfile {
     p.heroes=Array.isArray(p.heroes)?HEROES.filter(h=>h.id==='pip'||p.heroes.includes(h.id)).map(h=>h.id):['pip'];
     p.pets=Array.isArray(p.pets)?PETS.filter(h=>h.id==='none'||p.pets.includes(h.id)).map(h=>h.id):['none'];
     p.bestTimes=p.bestTimes&&typeof p.bestTimes==='object'?p.bestTimes:{};
+    p.secretMissions=Array.isArray(p.secretMissions)?Array.from(new Set(p.secretMissions.filter(n=>Number.isInteger(n)&&n>=1&&n<=100))):[];
     refreshDay(p);return p;
   }catch{return initial;}
 }

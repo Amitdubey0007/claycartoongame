@@ -14,6 +14,7 @@ interface GameHudProps {
   onPause: () => void;
   onTouchKey: (key: string, pressed: boolean, trigger?: boolean) => void;
   onJoystickMove: (x: number, z: number) => void;
+  onInteract: () => void;
 }
 
 export function GameHud({
@@ -27,6 +28,7 @@ export function GameHud({
   onPause,
   onTouchKey,
   onJoystickMove,
+  onInteract,
 }: GameHudProps) {
   const joystickRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLDivElement | null>(null);
@@ -141,6 +143,11 @@ export function GameHud({
         </div>
         <div style={{fontWeight:900,color:"#68492e",marginBottom:4}}>{hud.levelStyle}{hud.missionProgress?" · "+hud.missionProgress:""}</div>
         <span id="goal">{hud.goal}</span>
+        {hud.expedition&&<div className="expedition-card">
+          <strong>{hud.expedition.title}</strong>
+          <span>{hud.expedition.text}</span>
+          {!hud.paused&&hud.expedition.action&&<button className="expedition-action" onClick={onInteract}><kbd>R</kbd> {hud.expedition.action}</button>}
+        </div>}
       </div>
 
       <div
@@ -168,6 +175,7 @@ export function GameHud({
           <span>
             <kbd>SHIFT</kbd> Run
           </span>
+          {hud.expedition&&<span><kbd>R</kbd> Interact</span>}
           <span id="attackHint" hidden={!hud.canFight}>
             <kbd>F</kbd> Hit <kbd>G</kbd> Heavy
           </span>

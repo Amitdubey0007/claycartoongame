@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 1.8.0
+# Web release acceptance checklist — 1.9.0
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -51,3 +51,8 @@ Handmade look comes from procedural meshes and material textures. Pip and 12 sig
 - `npm run test:biomes`: parse twelve new GLBs and verify 36 distinct geometry signatures, grounded bounds, 144 named joint groups, independent instance poses, actual limb rotation, and enemy fit.
 - All existing campaign, environment, finish, rig and mesh checks pass along with TypeScript and Vite build. Model packs are generated with Blender 4.3; editable, reproducible modelling source is bundled.
 - Guard windup, locked aim, recovery, interrupt and shield vulnerability are integrated into the runtime; manual combat playthroughs, real-device frame rate and the live AI Studio preview remain acceptance items. These are articulated joint groups, not separate motion-capture or skeletal animation clips for each enemy. The 100 levels still reuse route archetypes and biome families.
+
+
+## v1.9 exploration and coin-layout release
+- `npm run test:exploration`: checks 853 generated coins across 96 stages, 84 distinct quantized start arrangements (including intentionally empty starts), deterministic placement, wall clearance, grounded side expedition objects, walkable route continuity, twelve rendered-object biome kits, three quest kinds, gate blocking/removal, quest progression and duplicate reward prevention, and older local-profile migration. Tests instantiate actual Three.js scene objects without a WebGL renderer.
+- Existing model, terrain, campaign, shader and sculpt tests, TypeScript and production build pass. The available Chromium launcher had no browser binary, so real browser rendering, live AI Studio preview and physical mobile controls/performance are not verified for this release. Manual acceptance: levels 1, 2, 3, 4, 5, 19 and 100, walk behind start, talk to guide, enter cave, complete all three objective types, claim reward once, restart, and verify main progression and challenge-mode behavior.

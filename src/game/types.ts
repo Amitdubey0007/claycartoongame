@@ -42,6 +42,7 @@ export interface ExplorerProfile {
   bestEndless: number;
   bestBossRush: number;
   bestSurvival: number;
+  secretMissions: number[];
 }
 
 export interface WardrobeState {
@@ -82,6 +83,7 @@ export interface HudSnapshot {
   challengeText: string;
   levelStyle: string;
   missionProgress: string;
+  expedition?: {title:string;text:string;action:string};
   canFight: boolean;
   hasBoss: boolean;
   bossAwake: boolean;

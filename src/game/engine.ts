@@ -1,4 +1,6 @@
 import {ENVIRONMENT} from './environment';
+import {coinLayout,claimQuest,questClaimed} from './exploration';
+import {ExpeditionWorld,type ExpeditionEvent} from './expeditionWorld';
 import {applyClayFinish} from './clayFinish';
 import {StudioArt,StudioHero,type StudioAssets,type CreatureRig} from './studioArt';
 import * as T from 'three';
@@ -162,6 +164,7 @@ interface StageEntry {
   name: string;
   world: T.Group | null;
   coins: CoinItem[];
+  expedition?: ExpeditionWorld;
   spawn: [number, number, number];
   sky: number;
   water: number;
@@ -2236,6 +2239,11 @@ export class ClaytopiaEngine {
         this.frostExit.g,frostBoss,
       ]),
     );
+    const classicStarts:PlatformFloor[]=[{x:0,z:0,h:0,r:12.35,rz:12.05},{x:0,z:9,h:0,r:9.04,rz:5.2},this.canyonFloors[0],this.frostFloors[0]];
+    for(let i=1;i<=4;i++){
+      const info=this.stageInfo[i]!;
+      info.expedition=new ExpeditionWorld(this.worldArt,info.world!,i,info.theme||'forest',classicStarts[i-1]);
+    }
     canyon.visible = false;
     frost.visible = false;
 
@@ -2469,14 +2477,6 @@ export class ClaytopiaEngine {
           for(let j=0;j<3;j++)this.mesh(this.torus,this.cream,0,.18+j*.07,0,.50,.50,.43,tile).rotation.x=Math.PI/2;
         }
       }
-      this.makeCoin(root, cc, x, z, h);
-      if (i === 0 || i === spec.path.length - 1) {
-        this.makeCoin(root, cc, x - 1.45, z + 0.6, h);
-        this.makeCoin(root, cc, x + 1.45, z - 0.6, h);
-      }
-      if (i > 0 && i < spec.path.length - 1 && k % 2 === 0) {
-        this.makeCoin(root, cc, x - 0.65, z + 0.95, h);
-      }
       if(!art?.effect&&design?.layout!=='maze')this.worldArt.dress(root,p,spec.theme,i,i===0||i===spec.path.length-1);
       if(design?.layout==='maze'&&i!==1&&!art?.effect)this.worldArt.dress(root,p,spec.theme,i,true);
       if (!design && i > 0 && i < spec.path.length - 1) {
@@ -2534,6 +2534,7 @@ export class ClaytopiaEngine {
       }
     }
 
+    for(const coin of coinLayout(k+5,spec))this.makeCoin(root,cc,coin.x,coin.z,coin.h);
     if(design?.layout==='maze'){
       const f=floors[1];
       for(const side of [-1,1]){
@@ -2596,8 +2597,9 @@ export class ClaytopiaEngine {
       ]),
     );
     root.visible = false;
+    const expedition=k+5<=TOTAL_LEVELS?new ExpeditionWorld(this.worldArt,root,k+5,spec.theme,floors[0]):undefined;
     const entry: StageEntry = {
-      ...spec,
+      ...spec,expedition,
       world: root,
       coins: cc,
       floors,
@@ -2722,6 +2724,24 @@ export class ClaytopiaEngine {
 
   private currentStage(): StageEntry {
     return this.stageInfo[this.stage]!;
+  }
+
+  private activeExpedition(){
+    const site=this.currentStage()?.expedition;
+    return site?.root.visible?site:undefined;
+  }
+  private expeditionEvent(event:ExpeditionEvent){
+    if(event.at)this.burst(new T.Vector3(event.at.x,event.at.h+.5,event.at.z));
+    if(event.heal)this.health=Math.min(this.maxHealth(),this.health+1);
+    if(event.reward&&!questClaimed(this.profile.secretMissions,this.stage)){
+      this.profile.secretMissions=claimQuest(this.profile.secretMissions,this.stage);
+      this.profile.coins+=event.reward;this.profile.xp+=25;saveProfile(this.profile);
+    }
+    if(event.message){this.toast(event.message);this.sound(event.reward?940:510);this.emitHud(true);}
+  }
+  public interact(){
+    if(this.paused||this.overlayVisible||this.shopVisible||this.wardrobeVisible)return;
+    const site=this.activeExpedition();if(site)this.expeditionEvent(site.act(this.player.position));
   }
 
   private currentScore(): number {
@@ -2969,6 +2989,7 @@ export class ClaytopiaEngine {
     return p.shape==='box'?xx<1&&zz<1:xx*xx+zz*zz<1;
   }
   private wallBlocked(x:number,z:number,y:number){
+    if(this.activeExpedition()?.blocked(x,z,y))return true;
     return (this.currentStage().design?.walls||[]).some(([wx,wz,wy,w,d,h])=>
       Math.abs(x-wx)<w/2+.20&&Math.abs(z-wz)<d/2+.20&&y<wy+h-.08&&y+1.2>wy);
   }
@@ -3024,6 +3045,8 @@ export class ClaytopiaEngine {
     return 'COINS · '+this.currentScore()+'/'+info.coins.length;
   }
   private heightAt(x: number, z: number): number {
+    const side=this.activeExpedition()?.plan.floors.find(p=>this.floorContains(p,x,z));
+    if(side)return side.h;
     if (this.stage >= 5) {
       let h = -5;
       const info = this.currentStage();
@@ -3080,7 +3103,7 @@ export class ClaytopiaEngine {
       else this.player.position.set(...this.currentStage().spawn);
     } else {
       this.player.position.set(...this.currentStage().spawn);
-    this.petModel.position.copy(this.player.position).add(new T.Vector3(.8,.1,.4));
+      this.petModel.position.copy(this.player.position).add(new T.Vector3(.8,.1,.4));
     }
     this.velX = this.velZ = 0;
     this.vy = 0;
@@ -3619,6 +3642,10 @@ export class ClaytopiaEngine {
     this.swipe.rotation.z = (this.weapon().cool - this.strike) * 17;
     this.swipe.scale.setScalar(this.weapon().range / 2.15);
 
+    if(attacking){
+      const event=this.activeExpedition()?.strike(this.player.position,this.attackRange(),this.attackDamage());
+      if(event)this.expeditionEvent(event);
+    }
     if (this.stage === 2) this.reefCombat(dt, attacking);
     else if (this.stage === 4) {
       this.frostCombat();
@@ -3746,6 +3773,7 @@ export class ClaytopiaEngine {
 
       if (this.player.position.y < -1.1) this.respawn();
       this.tileTick(dt);
+      this.activeExpedition()?.update(this.time,this.player.position);
 
       const speedVisual=Math.hypot(this.velX,this.velZ);
       this.walkBlend=damp(this.walkBlend,Math.min(1,speedVisual/4.8),dt,10);
@@ -3986,6 +4014,7 @@ export class ClaytopiaEngine {
         if (k === 'g' && !e.repeat) this.heavyQueued=true;
         if (k === 'e' && !e.repeat) this.specialQueued=true;
       }
+      if(k==='r'&&!e.repeat){e.preventDefault();this.interact();}
       if (k === 'escape' && !e.repeat) this.pause();
       if (k === 'v' && !e.repeat) this.toggleView();
     };
@@ -4159,11 +4188,12 @@ export class ClaytopiaEngine {
       biomeName:BIOME_ART[info.theme||'forest'].name,
       levelStyle:info.design?.label||'Classic adventure',
       missionProgress:this.missionProgress(),
+      expedition:this.activeExpedition()?.status(this.player.position),
       score: this.currentScore(),
       totalCoins: info.coins.length,
       health: this.health,
       maxHealth:this.maxHealth(),
-      profile:{...this.profile,heroes:[...this.profile.heroes],pets:[...this.profile.pets]},
+      profile:{...this.profile,heroes:[...this.profile.heroes],pets:[...this.profile.pets],secretMissions:[...this.profile.secretMissions]},
       challengeMode:this.challengeMode,
       challengeText:this.challengeStatus(),
       canFight: this.canFight(),
@@ -4271,6 +4301,11 @@ export class ClaytopiaEngine {
     this.body.visible = true;
     this.swipe.visible = false;
     this.player.position.set(...this.currentStage().spawn);
+    const expedition=this.currentStage().expedition;
+    if(expedition){
+      expedition.root.visible=['story','free','endless'].includes(this.challengeMode);
+      expedition.reset(questClaimed(this.profile.secretMissions,this.stage));
+    }
     this.petModel.position.copy(this.player.position).add(new T.Vector3(.8,.1,.4));
     for (const c of this.currentStage().coins) {
       c.collected = false;
@@ -4400,8 +4435,9 @@ export class ClaytopiaEngine {
     }
   }
   private challengeTick(dt:number){
-    this.challengeElapsed+=dt;
     const design=this.currentStage().design;
+    const exploring=design?.objective==='race'&&this.activeExpedition()?.plan.floors.some(f=>this.floorContains(f,this.player.position.x,this.player.position.z));
+    if(!exploring)this.challengeElapsed+=dt;
     if(design?.objective==='race'&&this.challengeElapsed>=(design.timeLimit??90)){this.failChallenge('The clock ran out. Retry the dash!');return;}
     if(this.challengeMode==='trial'&&this.challengeElapsed>=100){this.failChallenge('Time ran out. Try a faster route!');return;}
     if(this.challengeMode==='treasure'){
@@ -4654,6 +4690,7 @@ export class ClaytopiaEngine {
       if (key === 'q') this.dodgeQueued = true;
       if(key==='g')this.heavyQueued=true;
       if(key==='e')this.specialQueued=true;
+      if(key==='r')this.interact();
     }
   }
 

@@ -803,3 +803,10 @@ kbd {
 .extra-touch{position:absolute;bottom:84px;right:0;display:flex;gap:5px;pointer-events:auto}
 .extra-touch .attack{width:48px;height:48px;font-size:10px}
 @media(max-width:600px){.expanded-menu{padding:13px 15px}.challenge-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.expanded-menu .secondary{font-size:13px}.daily-panel{padding:8px}.extra-touch{bottom:78px}}
+
+
+.expedition-card { margin-top: 9px; padding-top: 8px; border-top: 1px solid #b8c4a3; color: #385c52; font-size: 12px; line-height: 1.45; }
+.expedition-card strong { display: block; color: #79552d; font-size: 13px; margin-bottom: 2px; }
+.expedition-action { pointer-events: auto; display: block; width: 100%; margin-top: 7px; padding: 8px; border: 1px solid #b59954; border-radius: 9px; color: #423a25; background: #ffdc8c; font: inherit; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.expedition-action:focus-visible { outline: 2px solid #305e54; outline-offset: 2px; }
+@media (max-width: 800px) { .expedition-card { font-size: 10px; margin-top: 5px; padding-top: 4px; } .expedition-card strong { font-size: 11px; } }
