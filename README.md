@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v2.1.0
+# Claytopia Adventure — Web edition v2.2.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -21,10 +21,12 @@ npm run test:biomes
 npm run test:exploration
 npm run test:overworld
 npm run test:collision
+npm run test:physics
 ```
 The campaign data test uses Node 22+ with TypeScript strip-types support. AI Studio must support WebGL2 in its preview frame. If needed, append `?compat=1` for low graphics.
 
 ## Features
+- **Interactive physics 2.2:** the third-person camera boom shortens automatically when scenery, cave walls, closed gates or terrain obstruct it, and eases back out when clear. Surviving critters/guards recoil away from successful attacks with damped, swept knockback; heavier attacks carry more force and bosses resist movement inside their arenas. Walk into the optional crates and pots on expedition routes to push them with weight and friction. They respect ground edges, scenery, the cave seal, other props and protected mission objects. Press R or attack to break: matching clay chunks scatter, spin, bounce, settle and expire; broken objects stop blocking movement. Mission supply crates remain fixed so objectives retain their designed locations. Restart restores prop placements. Browser-friendly custom physics, not a general-purpose rigid-body solver.
 - **Solid scenery 2.1:** trees, cottages, castle structures, ruins and other substantial authored props use height-aware mesh-bound collision with a player capsule footprint. Sprint and dodge use swept movement checks; low solid objects allow jumping over or landing on top, and overhead objects constrain jumps. Small flowers, grass and inlaid paths remain cosmetic. NPCs and intact breakable pots/crates block movement; their collision disappears after destruction. Protected spawns, coins and mission points take priority over conflicting decor. The existing cave seal is unchanged. Applies to the web campaign and continuous overworld.
 - **Continuous open world 2.0:** select **Explore open world** from the main menu or the level picker. One 144 × 108 world-unit connected heightfield, containing twelve distinct regions in a 4 × 3 layout; matching mesh edge vertices, normals and blended pigments, traversable crossroads, different terrain relief, authored scenery arrangements, local original Blender landmarks and creatures, 105 scattered coins, 36 tactical guards, 12 hazard encounters, 12 boss courts, twelve NPC cave quests and a live region map. Travel freely across borders without stage changes, teleports, or reloads. The region's lighting, costume and active encounters change automatically. Discovery, cave rewards, guardian defeats, coins and last region are saved separately from campaign progress. A re-entry/restart uses the last region's checkpoint, not exact remembered coordinates. Distant decoration is culled while the seamless terrain remains present. The existing 100 campaign levels and challenge modes are unchanged.
 - **Cave collision fix:** the closed cave footprint is solid at every altitude, not just a small ground obstacle. It cannot be bypassed by jumping, double jumping, dodging or approaching from the side/back. Break the cracked entrance using R or a weapon; then the front corridor opens, with side and rear walls still solid. The roof cutaway activates only after it is opened. Applied to all 100 campaign caves and 12 overworld caves.

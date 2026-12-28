@@ -59,6 +59,10 @@ export class SceneryColliders {
   }
  }
  blocked(x:number,z:number,y:number){return this.near(x,z).some(s=>blocks(s,x,z,y));}
+ /** Finite 3D point/sphere test for the camera and fragments, not a full player capsule. */
+ pointBlocked(x:number,y:number,z:number,r=.20){
+  return this.near(x,z).some(s=>y+r>s.bottom&&y-r<s.top&&overlaps(s,x,z,r));
+ }
  /** Highest surface already below the feet; never snap onto a roof from the ground. */
  support(x:number,z:number,feet:number){
   let top=-Infinity;

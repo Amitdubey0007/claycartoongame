@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 2.1.0
+# Web release acceptance checklist — 2.2.0
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -66,3 +66,8 @@ Handmade look comes from procedural meshes and material textures. Pip and 12 sig
 ## v2.1 solid scenery
 - Mesh-derived, height-aware spatial grid is captured before static rendering batches; movement checks are subdivided for sprint/dodge. Collision uses conservative world-axis bounds of substantial meshes, not triangle-perfect physics. Low cosmetic detail remains passable. Conflicting scenic groups are omitted to keep spawn, pickup and quest access clear. Rotating animated details retain their initial bounds.
 - Collision regression checks solid obstacles, jump clearance, roof support, swept movement, all twelve procedural scenery families, safe starts and coin points, NPCs and intact/destroyed props. Overworld BFS uses actual terrain height. Browser/physical-device playtesting remains pending.
+
+## v2.2 interactive physics
+- `npm run test:physics` covers camera boom clipping and rooftop clearance, swept/damped impulse movement against actual mesh bounds, debris cap/bounce/lifetime cleanup, movable crate scene and collision position across all twelve procedural regional kits, interaction after displacement, destruction metadata, reset, and finite cave obstruction for the camera.
+- Optional crates/pots move on the ground with boundary and mission clearance checks. Quest supply crates are fixed; debris has simplified gravity, bounce, angular velocity and static collision, not fragment-to-fragment rigid body contacts. Boss recoil is deliberately small. Camera uses conservative mesh bounds rather than pixel-perfect geometry.
+- Run regression checks and production build. No actual GPU/browser or physical phone performance verification: the local Chromium wrapper has no executable.

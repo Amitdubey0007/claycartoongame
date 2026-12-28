@@ -1,9 +1,10 @@
 import * as T from 'three';
 import {PLAYER_RADIUS,PLAYER_HEIGHT} from './collision.ts';
+import {slideMove,dampImpulse,type Impulse} from './physics.ts';
 import {BIOME_ART,type WorldArt,type Biome} from './worldArt.ts';
 import {caveBlocked,expeditionPlan,type Point,type Surface,type ExpeditionPlan} from './exploration.ts';
-export interface ExpeditionEvent {message:string;at?:Point;reward?:number;heal?:boolean}
-type Item={g:T.Group;point:Point;broken:boolean;kind:'gate'|'pot'|'crate'|'relic'|'lantern';hp:number};
+export interface ExpeditionEvent {message:string;at?:Point;reward?:number;heal?:boolean;debris?:{kind:'gate'|'crate'|'pot';color:number;trim:number}}
+type Item={g:T.Group;point:Point;broken:boolean;kind:'gate'|'pot'|'crate'|'relic'|'lantern';hp:number;origin:Point;motion:Impulse;color:number;trim:number};
 export class ExpeditionWorld {
  readonly plan:ExpeditionPlan;
  readonly root:T.Group;
@@ -122,16 +123,16 @@ export class ExpeditionWorld {
     a.drum(g,rock,0,.12,0,.32,.18,.32);
     a.gem(g,kind==='relic'?0xffcc65:0x8ee9df,0,.54,0,.20,.31,.20);a.hoop(g,trim,0,.56,0,.30).rotation.x=Math.PI/2;
    }
-   return {g,point,kind,broken:false,hp:kind==='gate'?2:1} satisfies Item;
+   return {g,point:{...point},origin:{...point},kind,broken:false,hp:kind==='gate'?2:1,motion:{vx:0,vz:0},color:kind==='gate'?rock:kind==='crate'?base:accent,trim} satisfies Item;
   };
   this.gate=create(p.gate,'gate',0);
   this.targets=p.targets.map((point,i)=>create(point,p.kind==='relic'?'relic':p.kind==='lanterns'?'lantern':'crate',i));
-  this.props=p.props.map((point,i)=>create(point,i%2?'crate':'pot',i));
+  this.props=p.props.map((point,i)=>create(point,i%2?'pot':'crate',i));
  }
  private distance(p:Point,position:T.Vector3){return Math.abs(position.y-p.h)<1.4?Math.hypot(position.x-p.x,position.z-p.z):Infinity;}
  reset(claimed:boolean){
   this.claimed=claimed;this.accepted=false;
-  for(const i of [this.gate,...this.props,...this.targets]){i.broken=false;i.hp=i.kind==='gate'?2:1;i.g.visible=true;i.g.scale.setScalar(1);}
+  for(const i of [this.gate,...this.props,...this.targets]){i.broken=false;i.hp=i.kind==='gate'?2:1;i.g.visible=true;i.g.scale.setScalar(1);Object.assign(i.point,i.origin);i.g.position.set(i.point.x,i.point.h,i.point.z);i.motion.vx=i.motion.vz=0;}
   if(claimed)for(const i of this.targets){i.broken=true;i.g.visible=false;}
   this.roof.visible=true;this.beacon.visible=!claimed;
  }
@@ -146,7 +147,7 @@ export class ExpeditionWorld {
   const text=this.claimed?'Secret mission complete':!this.accepted?'Find the guide · '+this.plan.guide+' ('+Math.round(Math.hypot(position.x-this.plan.npc.x,position.z-this.plan.npc.z))+'m)':
    this.done?'Return to '+this.plan.guide+' for your reward.':!this.gate.broken?'Break the cracked cave entrance.':this.plan.brief+' '+this.targets.filter(i=>i.broken).length+'/'+this.targets.length;
   const action=near?(near[0]==='guide'?'Talk to '+this.plan.guide:near[0]==='relic'?'Take keepsake':near[0]==='lantern'?'Restore crystal':near[0]==='gate'?'Break cracked rock':'Break '+near[0]):'';
-  return {text,action,title:this.plan.title};
+  return {text:near?.[2]&&this.props.includes(near[2])?text+" · Walk into the prop to push it.":text,action,title:this.plan.title};
  }
  update(time:number,position:T.Vector3){
   this.beacon.position.y=1.9+Math.sin(time*3)*.13;
@@ -156,6 +157,57 @@ export class ExpeditionWorld {
  }
  blocked(x:number,z:number,_y:number){
   return caveBlocked(this.plan,!this.gate.broken,x,z);
+ }
+ /** The camera sees finite cave walls/roof even though the sealed gameplay footprint blocks all jumps. */
+ cameraBlocked(x:number,y:number,z:number,r=.20){
+  const p=this.plan,dy=y-p.cave.h,dx=x-p.cave.x,dz=z-p.cave.z;
+  const u=dx*Math.cos(p.angle)-dz*Math.sin(p.angle),v=dx*Math.sin(p.angle)+dz*Math.cos(p.angle);
+  if(dy+r>0&&dy-r<2.65){
+   if(caveBlocked(p,false,x,z))return true;
+   if(!this.gate.broken&&Math.abs(u)<1.35+r&&Math.abs(v+2.75)<.45+r&&dy<2.4+r)return true;
+   if(this.roof.visible&&dy>1.95-r&&Math.abs(u)<2.2+r&&v>-.1-r&&v<2.6+r)return true;
+  }
+  return this.solidItems().some(({point:q,r:radius,h})=>y+r>q.h&&y-r<q.h+h&&Math.hypot(x-q.x,z-q.z)<r+radius);
+ }
+ private radius(i:Item){return i.kind==='crate'?.43:.32;}
+ private canPlace(i:Item,x:number,z:number,height:(x:number,z:number)=>number,solid:(x:number,z:number,y:number)=>boolean){
+  const r=this.radius(i),h=height(x,z);
+  if(h<-3||Math.abs(h-i.point.h)>.20)return false;
+  for(const [dx,dz] of [[0,0],[r,0],[-r,0],[0,r],[0,-r]]){
+   const xx=x+dx,zz=z+dz;
+   if(Math.abs(height(xx,zz)-h)>.24||solid(xx,zz,h)||this.blocked(xx,zz,h))return false;
+  }
+  if(Math.hypot(x-this.plan.npc.x,z-this.plan.npc.z)<r+.65)return false;
+  // Keep the required gate/quest collectibles and guide conversation accessible.
+  if(!this.gate.broken&&Math.hypot(x-this.plan.gate.x,z-this.plan.gate.z)<r+1.25)return false;
+  if(this.targets.some(j=>!j.broken&&Math.hypot(x-j.point.x,z-j.point.z)<r+.70))return false;
+  return !this.props.some(j=>j!==i&&!j.broken&&Math.hypot(x-j.point.x,z-j.point.z)<r+this.radius(j)+.04);
+ }
+ private moveProp(i:Item,dx:number,dz:number,height:(x:number,z:number)=>number,solid:(x:number,z:number,y:number)=>boolean){
+  const p=i.point,q=slideMove(p.x,p.z,dx,dz,(x,z)=>this.canPlace(i,x,z,height,solid));
+  const travel=Math.hypot(q.x-p.x,q.z-p.z);if(travel<1e-5)return 0;p.x=q.x;p.z=q.z;p.h=height(q.x,q.z);
+  i.g.position.set(p.x,p.h,p.z);return travel;
+ }
+ /** Only optional props move; mission crates themselves remain at their designed objective points. */
+ push(position:T.Vector3,dx:number,dz:number,dt:number,height:(x:number,z:number)=>number,solid:(x:number,z:number,y:number)=>boolean){
+  const len=Math.hypot(dx,dz);if(len<.001||dt<=0)return false;
+  let pushed=false;
+  for(const i of this.props){
+   if(i.broken||Math.abs(position.y-i.point.h)>.24)continue;
+   const ox=i.point.x-position.x,oz=i.point.z-position.z;
+   if(ox*dx+oz*dz<=0||Math.hypot(position.x+dx-i.point.x,position.z+dz-i.point.z)>this.radius(i)+PLAYER_RADIUS+.035)continue;
+   const amount=Math.min(len,.16),mx=dx/len*amount,mz=dz/len*amount;
+   const travel=this.moveProp(i,mx,mz,height,solid);
+   if(travel>.002){i.motion.vx=mx/dt*.42;i.motion.vz=mz/dt*.42;pushed=true;}
+  }
+  return pushed;
+ }
+ physicsTick(dt:number,player:T.Vector3,height:(x:number,z:number)=>number,solid:(x:number,z:number,y:number)=>boolean){
+  for(const i of this.props){
+   if(i.broken||Math.hypot(i.motion.vx,i.motion.vz)<.08)continue;
+   const move=this.moveProp(i,i.motion.vx*dt,i.motion.vz*dt,height,(x,z,y)=>solid(x,z,y)||(Math.abs(y-player.y)<.6&&Math.hypot(x-player.x,z-player.z)<PLAYER_RADIUS+.08));
+   if(move<.001||!dampImpulse(i.motion,dt,11))i.motion.vx=i.motion.vz=0;
+  }
  }
  private solidItems(){
   return [ {point:this.plan.npc,r:.34,h:1.42},...this.props.concat(this.targets).filter(i=>!i.broken&&(i.kind==='crate'||i.kind==='pot')).map(i=>({point:i.point,r:i.kind==='crate'?.41:.30,h:i.kind==='crate'?.70:.51})) ];
@@ -175,7 +227,7 @@ export class ExpeditionWorld {
   if(i.hp>0){i.g.scale.setScalar(.94);return {message:'Cracked! Hit again.',at:i.point};}
   i.broken=true;i.g.visible=false;
   const target=this.targets.includes(i);
-  return {message:i.kind==='gate'?'Hidden entrance opened!':target?(this.done?'Secret objective complete! Return to the guide.':'Secret objective updated.'):'Smashed! A little clay dust.',at:i.point,heal:!target&&i.kind==='pot'};
+  return {message:i.kind==='gate'?'Hidden entrance opened!':target?(this.done?'Secret objective complete! Return to the guide.':'Secret objective updated.'):'Smashed! A little clay dust.',at:i.point,heal:!target&&i.kind==='pot',debris:i.kind==='gate'||i.kind==='crate'||i.kind==='pot'?{kind:i.kind,color:i.color,trim:i.trim}:undefined};
  }
  act(position:T.Vector3):ExpeditionEvent{
   const near=this.nearby(position);if(!near)return {message:'Move closer to a guide or an object.'};
