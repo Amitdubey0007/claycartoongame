@@ -1,7 +1,7 @@
 {
   "name": "claytopia-adventure",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
@@ -17,7 +17,8 @@
     "test:exploration": "node --experimental-transform-types tests/exploration.test.ts",
     "test:overworld": "node --experimental-transform-types tests/overworld.test.ts",
     "test:collision": "node --experimental-transform-types tests/collision.test.ts",
-    "test:physics": "node --experimental-transform-types tests/physics.test.ts"
+    "test:physics": "node --experimental-transform-types tests/physics.test.ts",
+    "test:ai": "node --experimental-transform-types tests/ai.test.ts && node tests/ai-runtime.test.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

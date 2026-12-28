@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 2.2.0
+# Web release acceptance checklist — 2.3.0
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -71,3 +71,7 @@ Handmade look comes from procedural meshes and material textures. Pip and 12 sig
 - `npm run test:physics` covers camera boom clipping and rooftop clearance, swept/damped impulse movement against actual mesh bounds, debris cap/bounce/lifetime cleanup, movable crate scene and collision position across all twelve procedural regional kits, interaction after displacement, destruction metadata, reset, and finite cave obstruction for the camera.
 - Optional crates/pots move on the ground with boundary and mission clearance checks. Quest supply crates are fixed; debris has simplified gravity, bounce, angular velocity and static collision, not fragment-to-fragment rigid body contacts. Boss recoil is deliberately small. Camera uses conservative mesh bounds rather than pixel-perfect geometry.
 - Run regression checks and production build. No actual GPU/browser or physical phone performance verification: the local Chromium wrapper has no executable.
+
+## v2.3 tactical enemy and guardian AI
+- `npm run test:ai` checks mesh-bound detours, cached pursuit, gaps/bridges, dynamic obstruction replanning, all 12 actual procedural biome scenes, distinct guardian signatures, rage wave timing and zone geometry. It also bundles the real engine and exercises its guard chase and 12 guardian signature/recovery state machines with headless Three.js objects, not a renderer.
+- Navigation uses bounded local A* with collision-checked shortcuts; no movement across unsupported platforms. At most two new searches per combat frame; individual paths have a replan delay. Intentionally no enemy jumping across disconnected islands. Guardian variants share biome styles with varied timings/secondary orders, not 25 bespoke combat rigs. Existing cover uses conservative bounds; actual browser visuals, mobile frame-rate and full combat playthrough remain unverified.
