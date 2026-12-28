@@ -1,3 +1,4 @@
+import {markSolid, SceneryColliders, missionClearance} from './collision.ts';
 import * as T from 'three';
 import {ENVIRONMENT} from './environment.ts';
 import {BIOME_ART,type Biome,type WorldArt} from './worldArt.ts';
@@ -90,6 +91,7 @@ const FEATURE_LAYOUTS:Record<Biome,number[][]>={
 export interface OpenRegion {plan:RegionPlan;root:T.Group;expedition:ExpeditionWorld}
 export class OverworldMap {
  readonly regions:OpenRegion[]=[];
+ readonly solids=new SceneryColliders();
  constructor(a:WorldArt,readonly root:T.Group){
   for(const [index,plan] of REGION_PLANS.entries()){
    const mesh=new T.Mesh(regionGeometry(plan),a.environment.terrainMat);mesh.name='terrain-'+plan.theme;mesh.receiveShadow=true;root.add(mesh);
@@ -108,7 +110,7 @@ export class OverworldMap {
    const [base,accent,detail,other,trim]=BIOME_ART[theme].colors;
    // Wayfinding cairns at all four entrances, not gates or loading portals.
    for(const [dx,dz] of [[-16,0],[16,0],[0,-16],[0,16]]){
-    const mark=a.group(g,plan.x+dx,0,plan.z+dz);a.drum(mark,base,0,.13,0,.43,.26);
+    const mark=a.group(g,plan.x+dx,0,plan.z+dz);markSolid(mark);a.drum(mark,base,0,.13,0,.43,.26);
     a.branch(mark,detail,[0,.1,0],[0,1.65,0],.10);a.gem(mark,accent,0,1.85,0,.22,.29,.22);
    }
    // Small scattered flora, rocks, and themed surface details beside trails.
@@ -117,7 +119,7 @@ export class OverworldMap {
     const dx=(rng()-.5)*30,dz=(rng()-.5)*30;
     if(Math.abs(dx)<2||Math.abs(dz)<2||Math.abs(dx)<7&&Math.abs(dz)<14||Math.hypot(dx-3,dz+9)<6.5)continue;
     const x=plan.x+dx,z=plan.z+dz,h=overworldHeight(x,z);
-    const loc=a.group(g,x,h,z);
+    const loc=a.group(g,x,h,z);markSolid(loc);
     if(theme==='ice'||theme==='crystal'||theme==='space'){a.gem(loc,accent,0,.22,0,.15,.36,.17);}
     else if(theme==='castle'||theme==='desert'){a.cube(loc,trim,0,.055,0,.24,.065,.17);}
     else {a.ball(loc,base,0,.09,0,.23,.11,.20);a.ball(loc,detail,.09,.22,0,.10,.19,.10);}
@@ -125,6 +127,7 @@ export class OverworldMap {
    const expedition=new ExpeditionWorld(a,g,index+201,theme,plan.guideStart,{continuous:true});
    // Move the spread-out pickup heights to their exact terrain surface.
    plan.coins.forEach(q=>q.h=overworldHeight(q.x,q.z));plan.guards.forEach(q=>q.h=overworldHeight(q.x,q.z));
+   this.solids.addScene(g,[...plan.coins,...plan.guards,plan.spawn,{x:plan.x+5,z:plan.z+2,h:overworldHeight(plan.x+5,plan.z+2)},...missionClearance(expedition.plan)]);
    this.regions.push({plan,root:g,expedition});
   }
  }
@@ -133,8 +136,11 @@ export class OverworldMap {
   // Geometry remains connected; distant decoration is culled, never a separate level.
   for(const r of this.regions)r.root.visible=Math.abs(r.plan.x-x)<58&&Math.abs(r.plan.z-z)<58;
  }
+ objectSupport(x:number,z:number,y:number){
+  let top=-Infinity;for(const r of this.regions)if(Math.hypot(r.plan.x-x,r.plan.z-z)<23)top=Math.max(top,r.expedition.objectSupport(x,z,y));return top;
+ }
  blocked(x:number,z:number,y:number){
   if(!inOverworld(x,z,.35))return true;
-  return this.regions.some(r=>Math.hypot(r.plan.x-x,r.plan.z-z)<23&&r.expedition.blocked(x,z,y));
+  return this.solids.blocked(x,z,y)||this.regions.some(r=>Math.hypot(r.plan.x-x,r.plan.z-z)<23&&(r.expedition.blocked(x,z,y)||r.expedition.objectBlocked(x,z,y)));
  }
 }

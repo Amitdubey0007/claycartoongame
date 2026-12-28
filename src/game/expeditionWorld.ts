@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {PLAYER_RADIUS,PLAYER_HEIGHT} from './collision.ts';
 import {BIOME_ART,type WorldArt,type Biome} from './worldArt.ts';
 import {caveBlocked,expeditionPlan,type Point,type Surface,type ExpeditionPlan} from './exploration.ts';
 export interface ExpeditionEvent {message:string;at?:Point;reward?:number;heal?:boolean}
@@ -155,6 +156,17 @@ export class ExpeditionWorld {
  }
  blocked(x:number,z:number,_y:number){
   return caveBlocked(this.plan,!this.gate.broken,x,z);
+ }
+ private solidItems(){
+  return [ {point:this.plan.npc,r:.34,h:1.42},...this.props.concat(this.targets).filter(i=>!i.broken&&(i.kind==='crate'||i.kind==='pot')).map(i=>({point:i.point,r:i.kind==='crate'?.41:.30,h:i.kind==='crate'?.70:.51})) ];
+ }
+ objectBlocked(x:number,z:number,y:number){
+  return this.solidItems().some(({point:p,r,h})=>Math.hypot(x-p.x,z-p.z)<r+PLAYER_RADIUS&&y<p.h+h-.045&&y+PLAYER_HEIGHT>p.h);
+ }
+ objectSupport(x:number,z:number,y:number){
+  let top=-Infinity;
+  for(const {point:p,r,h} of this.solidItems())if(Math.hypot(x-p.x,z-p.z)<r+.1&&p.h+h<=y+.045)top=Math.max(top,p.h+h);
+  return top;
  }
  private breakItem(i:Item,damage:number):ExpeditionEvent {
   if(i.broken)return {message:''};

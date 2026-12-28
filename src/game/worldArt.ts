@@ -1,3 +1,4 @@
+import {markSolid} from './collision.ts';
 import {EnvironmentArt} from './environment.ts';
 import type {StudioArt} from './studioArt';
 import * as T from 'three';
@@ -111,7 +112,7 @@ export class WorldArt{
    const model=this.studio?.landmark(theme,variant);if(!model)return false;model.scale.multiplyScalar(scale);parent.add(model);return true;
  }
  prop(parent:T.Object3D,theme:Biome,scale=1,variant=0){
-   const g=this.group(parent);g.scale.setScalar(scale);const [a,b,c,d,e]=BIOME_ART[theme].colors;
+   const g=this.group(parent);markSolid(g);g.scale.setScalar(scale);const [a,b,c,d,e]=BIOME_ART[theme].colors;
    this.shadow(g,0,0,1.05,.82);
    const model=variant%3!==1?this.studio?.landmark(theme,variant):undefined;
    if(model){
@@ -208,7 +209,7 @@ export class WorldArt{
      this.ball(g,c,x,.014,z,.30,.021,.19).rotation.y=q;
    }
    for(let i=0;i<2;i++){
-     const side=i?1:-1,loc=this.group(g,side*f.r*.71,0,-f.rz*.43);
+     const side=i?1:-1,loc=this.group(g,side*f.r*.71,0,-f.rz*.43);markSolid(loc);
      if(theme==='forest')this.mushroom(loc,e,0,0,1.15,true);
      else if(theme==='lava'){this.prop(loc,theme,1.02,i);this.ball(loc,b,0,.16,0,.55,.12,.54);}
      else if(theme==='space'){this.prop(loc,theme,1.11,i);this.branch(loc,a,[0,0,0],[0,2.45,0],.07);this.ball(loc,b,0,2.45,0,.18);}

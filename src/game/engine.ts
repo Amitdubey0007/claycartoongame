@@ -1,3 +1,4 @@
+import {markSolid, SceneryColliders, missionClearance, sweptBlocked} from './collision';
 import {ENVIRONMENT} from './environment';
 import {OPEN_WORLD_STAGE,OverworldMap,overworldHeight,REGION_PLANS,START_REGION,WORLD_WIDTH,WORLD_DEPTH,WORLD_MIN_X,WORLD_MIN_Z} from './overworld';
 import {coinLayout,claimQuest,questClaimed} from './exploration';
@@ -168,6 +169,7 @@ interface StageEntry {
   world: T.Group | null;
   coins: CoinItem[];
   expedition?: ExpeditionWorld;
+  solids?: SceneryColliders;
   spawn: [number, number, number];
   sky: number;
   water: number;
@@ -834,7 +836,7 @@ export class ClaytopiaEngine {
     scale = 1,
     tint: T.Material = this.leaf,
   ): T.Group {
-    const g = this.group(x, 0, z);
+    const g = this.group(x, 0, z);markSolid(g);
     g.scale.setScalar(scale);
     const trunk = this.blob(this.bark, 0, 0.8, 0, 0.32, 1.04, 0.34, g);
     trunk.rotation.z = 0.1;
@@ -883,7 +885,7 @@ export class ClaytopiaEngine {
   }
 
   private mushroom(x: number, z: number, s: number, m: T.Material): void {
-    const g = this.group(x, 0, z);
+    const g = this.group(x, 0, z);markSolid(g);
     g.scale.setScalar(s);
     this.blob(this.cream, 0, 0.31, 0, 0.19, 0.43, 0.19, g);
     this.blob(m, 0, 0.68, 0, 0.51, 0.25, 0.49, g);
@@ -1207,7 +1209,7 @@ export class ClaytopiaEngine {
     }
 
     // Cottage
-    const house = this.group(-5, 0, 2.9);
+    const house = this.group(-5, 0, 2.9);markSolid(house);
     this.blob(this.cream, 0, 0.77, 0, 1.22, 0.98, 1.03, house);
     this.mesh(this.cone, this.red, 0, 1.85, 0, 1.53, 1.4, 1.35, house);
     this.blob(this.red, 0, 1.14, 0, 1.54, 0.17, 1.36, house);
@@ -1267,6 +1269,7 @@ export class ClaytopiaEngine {
     const batches = new Map<string, T.Mesh[]>();
     this.scene.traverse((o) => {
       if (!(o instanceof T.Mesh)) return;
+      for(let parent:T.Object3D|null=o;parent;parent=parent.parent)if(parent.userData.solidScenery)return;
       const mat = Array.isArray(o.material) ? o.material[0] : o.material;
       const key = `${o.geometry.uuid}:${mat.uuid}:${o.castShadow}:${o.receiveShadow}`;
       const a = batches.get(key) || [];
@@ -1295,7 +1298,7 @@ export class ClaytopiaEngine {
     // Garden Gate
     const gate = this.group(0, 0, -9.1);
     for (const x of [-1.15, 1.15]) {
-      this.blob(this.bark, x, 1.13, 0, 0.34, 1.17, 0.34, gate);
+      markSolid(this.blob(this.bark, x, 1.13, 0, 0.34, 1.17, 0.34, gate));
       this.blob(this.leaf2, x, 2.22, 0, 0.53, 0.42, 0.5, gate);
     }
     this.mesh(this.torus, this.leaf, 0, 1.64, 0, 1.22, 1.2, 1.25, gate);
@@ -1720,7 +1723,7 @@ export class ClaytopiaEngine {
       const z = side * this.range(7, 12.4);
       const x = side * this.range(5.7, 8.1);
       if ((x / 8.8) ** 2 + ((Math.abs(z) - 9) / 5) ** 2 < 1) {
-        this.blob(this.stone, x, 0.12, z, 0.3, 0.22, 0.37, reef);
+        markSolid(this.blob(this.stone, x, 0.12, z, 0.3, 0.22, 0.37, reef));
       }
     }
     for (let i = 0; i < 2; i++) {
@@ -1906,7 +1909,7 @@ export class ClaytopiaEngine {
 
     const makeCactus = (x: number, z: number, h: number, s: number) => {
       const g = this.group(x, h, z, canyon);
-      g.scale.setScalar(s);
+      markSolid(g);g.scale.setScalar(s);
       this.blob(cactusMat, 0, 0.66, 0, 0.27, 0.74, 0.27, g);
       for (const d of [-1, 1]) {
         const a = this.blob(cactusMat, d * 0.25, 0.64, 0, 0.15, 0.43, 0.15, g);
@@ -2016,7 +2019,7 @@ export class ClaytopiaEngine {
     }
     const snowyTree = (x: number, z: number, h: number, s: number) => {
       const g = this.group(x, h, z, frost);
-      g.scale.setScalar(s);
+      markSolid(g);g.scale.setScalar(s);
       this.blob(this.bark, 0, 0.66, 0, 0.18, 0.74, 0.17, g);
       for (let i = 0; i < 3; i++) {
         const y = 0.75 + i * 0.52;
@@ -2215,7 +2218,7 @@ export class ClaytopiaEngine {
     const meadowArt=this.group(0,0,0,meadow);
     this.worldArt.dress(meadowArt,{x:0,z:0,h:0,r:12,rz:12},'forest',1,false);
     this.worldArt.skyline(meadowArt,'forest',1);
-    this.batchStatic(meadowArt,new Set(this.worldArt.environment.animated(meadowArt)));
+
     this.worldArt.dress(reef,{x:0,z:9,h:0,r:8.5,rz:4.8},'forest',0,true);
     this.worldArt.dress(reef,{x:0,z:-9,h:0,r:8.5,rz:4.8},'forest',2,true);
     this.worldArt.skyline(reef,'forest',2);
@@ -2223,9 +2226,20 @@ export class ClaytopiaEngine {
     this.worldArt.skyline(canyon,'desert',3);
     this.frostFloors.forEach((f,i)=>this.worldArt.dress(frost,f,'ice',i,i===0||i===this.frostFloors.length-1));
     this.worldArt.skyline(frost,'ice',4);
+    const classicStarts:PlatformFloor[]=[{x:0,z:0,h:0,r:12.35,rz:12.05},{x:0,z:9,h:0,r:9.04,rz:5.2},this.canyonFloors[0],this.frostFloors[0]];
+    for(let i=1;i<=4;i++){
+      const info=this.stageInfo[i]!;
+      info.expedition=new ExpeditionWorld(this.worldArt,info.world!,i,info.theme||'forest',classicStarts[i-1]);
+      const [x,h,z]=info.spawn;
+      const exit=i===3?this.canyonExit:i===4?this.frostExit:undefined;
+      info.solids=new SceneryColliders();
+      info.solids.addScene(info.world!,[{x,z,h},...info.coins.map(c=>({x:c.g.position.x,z:c.g.position.z,h:c.y-1})),...missionClearance(info.expedition.plan),...(exit?[{x:exit.g.position.x,z:exit.g.position.z,h:exit.g.position.y}]:[])]);
+    }
+    this.batchStatic(meadow,new Set([...meadow.children.filter(o=>!o.userData.solidScenery&&o!==meadowArt),...this.worldArt.environment.animated(meadowArt)]));
     this.batchStatic(
       reef,
       new Set([
+        this.stageInfo[2]!.expedition!.root,
         ...this.ferries.map((f) => f.g),
         ...this.reefCoins.map((c) => c.g),
         ...this.critters.map((c) => c.g),
@@ -2234,22 +2248,18 @@ export class ClaytopiaEngine {
     );
     this.batchStatic(
       canyon,
-      new Set([...this.canyonCoins.map((c) => c.g), this.canyonExit.g]),
+      new Set([this.stageInfo[3]!.expedition!.root,...this.canyonCoins.map((c) => c.g), this.canyonExit.g]),
     );
     this.batchStatic(
       frost,
       new Set([
+        this.stageInfo[4]!.expedition!.root,
         ...this.frostCoins.map((c) => c.g),
         ...this.iceFloes.map((f) => f.g),
         ...this.frostHazards.map((h) => h.g),
         this.frostExit.g,frostBoss,
       ]),
     );
-    const classicStarts:PlatformFloor[]=[{x:0,z:0,h:0,r:12.35,rz:12.05},{x:0,z:9,h:0,r:9.04,rz:5.2},this.canyonFloors[0],this.frostFloors[0]];
-    for(let i=1;i<=4;i++){
-      const info=this.stageInfo[i]!;
-      info.expedition=new ExpeditionWorld(this.worldArt,info.world!,i,info.theme||'forest',classicStarts[i-1]);
-    }
     canyon.visible = false;
     frost.visible = false;
 
@@ -2589,9 +2599,13 @@ export class ClaytopiaEngine {
       ? this.newGuardian(root, spec, arena, top, accent, base)
       : null;
     this.worldArt.skyline(root,spec.theme,k);
+    const expedition=k+5<=TOTAL_LEVELS?new ExpeditionWorld(this.worldArt,root,k+5,spec.theme,floors[0]):undefined;
+    const solids=new SceneryColliders();
+    solids.addScene(root,[{x:floors[0].x,z:floors[0].z+1.5,h:0},...cc.map(c=>({x:c.g.position.x,z:c.g.position.z,h:c.y-1})),...markers,...(expedition?missionClearance(expedition.plan):[]),{x:exit.g.position.x,z:exit.g.position.z,h:exit.g.position.y},...floors.map(f=>({x:f.x,z:f.z,h:f.h}))]);
     this.batchStatic(
       root,
       new Set([
+        ...(expedition?[expedition.root]:[]),
         ...cc.map((c) => c.g),
         ...moving.map((f) => f.g),
         ...hazards.map((h) => h.g),
@@ -2603,9 +2617,8 @@ export class ClaytopiaEngine {
       ]),
     );
     root.visible = false;
-    const expedition=k+5<=TOTAL_LEVELS?new ExpeditionWorld(this.worldArt,root,k+5,spec.theme,floors[0]):undefined;
     const entry: StageEntry = {
-      ...spec,expedition,
+      ...spec,expedition,solids,
       world: root,
       coins: cc,
       floors,
@@ -2676,6 +2689,7 @@ export class ClaytopiaEngine {
       this.worldArt.gem(pg,palette.accent,0,0,0,.26,.39,.26);
       this.worldArt.hoop(pg,0xffe9ca,0,0,0,.38).rotation.x=Math.PI/2;
       powerups.push({g:pg,h,kind,taken:false});dynamic.add(pg);
+      this.overworld.solids.addScene(court,[...p.coins,...p.guards,p.spawn,...missionClearance(region.expedition.plan),{x:spot.x,z:spot.z,h}]);
       this.batchStatic(region.root,dynamic);
       court.name='guardian-court-'+theme;
     }
@@ -3101,7 +3115,8 @@ export class ClaytopiaEngine {
   }
   private wallBlocked(x:number,z:number,y:number){
     if(this.stage===OPEN_WORLD_STAGE)return !!this.overworld?.blocked(x,z,y);
-    if(this.activeExpedition()?.blocked(x,z,y))return true;
+    if(this.stage===1&&this.gateFace.visible&&Math.abs(x)<1.26&&Math.abs(z+8.91)<.39&&y<2.1)return true;
+    if(this.activeExpedition()?.blocked(x,z,y)||this.activeExpedition()?.objectBlocked(x,z,y)||this.currentStage().solids?.blocked(x,z,y))return true;
     return (this.currentStage().design?.walls||[]).some(([wx,wz,wy,w,d,h])=>
       Math.abs(x-wx)<w/2+.20&&Math.abs(z-wz)<d/2+.20&&y<wy+h-.08&&y+1.2>wy);
   }
@@ -3859,12 +3874,13 @@ export class ClaytopiaEngine {
         const nx = px + this.velX * dt;
         const nz = pz + this.velZ * dt;
         const floor = this.heightAt(nx, nz);
-        if (floor <= py + 0.18&&!this.wallBlocked(nx,nz,py)) {
+        if (floor <= py + 0.18&&!sweptBlocked(px,pz,nx,nz,py,(x,z,y)=>this.wallBlocked(x,z,y))) {
           this.player.position.x = nx;
           this.player.position.z = nz;
         } else {
-          if (this.heightAt(nx, pz) <= py + 0.18&&!this.wallBlocked(nx,pz,py)) this.player.position.x = nx;
-          if (this.heightAt(px, nz) <= py + 0.18&&!this.wallBlocked(px,nz,py)) this.player.position.z = nz;
+          if (this.heightAt(nx, pz) <= py + 0.18&&!sweptBlocked(px,pz,nx,pz,py,(x,z,y)=>this.wallBlocked(x,z,y))) this.player.position.x = nx;
+          const slideX=this.player.position.x;
+          if (this.heightAt(slideX, nz) <= py + 0.18&&!sweptBlocked(slideX,pz,slideX,nz,py,(x,z,y)=>this.wallBlocked(x,z,y))) this.player.position.z = nz;
         }
         const facing = Math.atan2(this.velX, this.velZ);
         const diff = Math.atan2(
@@ -3881,13 +3897,18 @@ export class ClaytopiaEngine {
         this.sound(330);
       }
       this.jumpQueued = false;
-      const floor = this.heightAt(this.player.position.x, this.player.position.z);
+      const {x:footX,z:footZ}=this.player.position;
+      const solids=this.stage===OPEN_WORLD_STAGE?this.overworld?.solids:this.currentStage().solids;
+      const objectFloor=this.stage===OPEN_WORLD_STAGE?this.overworld?.objectSupport(footX,footZ,py):this.activeExpedition()?.objectSupport(footX,footZ,py);
+      const floor=Math.max(this.heightAt(footX,footZ),solids?.support(footX,footZ,py)??-Infinity,objectFloor??-Infinity);
       if (this.grounded && floor < this.player.position.y - 0.2) {
         this.grounded = false;
       }
       if (!this.grounded) {
         this.vy -= (this.currentStage().theme==='space'?12.2:15.5) * dt;
-        this.player.position.y += this.vy * dt;
+        const nextY=this.player.position.y+this.vy*dt;
+        this.player.position.y=this.vy>0&&solids?solids.ceiling(footX,footZ,py,nextY):nextY;
+        if(this.vy>0&&this.player.position.y<nextY-.001)this.vy=0;
         if (this.vy <= 0 && this.player.position.y <= floor && py >= floor - 0.2) {
           this.player.position.y = floor;
           this.landSpring = 1;

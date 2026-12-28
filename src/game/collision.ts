@@ -1,0 +1,81 @@
+import * as T from 'three';
+import type { Point, ExpeditionPlan } from './exploration.ts';
+
+export const PLAYER_RADIUS=.26, PLAYER_HEIGHT=1.28;
+const CELL=3, EPS=.045;
+type Solid={minX:number;maxX:number;minZ:number;maxZ:number;bottom:number;top:number};
+export function markSolid(object:T.Object3D){object.userData.solidScenery=true;return object;}
+function overlaps(s:Solid,x:number,z:number,r=PLAYER_RADIUS){
+ const dx=Math.max(s.minX-x,0,x-s.maxX),dz=Math.max(s.minZ-z,0,z-s.maxZ);
+ return dx*dx+dz*dz<r*r;
+}
+function blocks(s:Solid,x:number,z:number,y:number,r=PLAYER_RADIUS){
+ return y<s.top-EPS&&y+PLAYER_HEIGHT>s.bottom+EPS&&overlaps(s,x,z,r);
+}
+export function missionClearance(p:ExpeditionPlan):Point[]{
+ return [p.npc,p.gate,p.cave,...p.targets,...p.props,...p.floors.map(({x,z,h})=>({x,z,h})),
+ {x:p.cave.x-Math.sin(p.angle)*3.5,z:p.cave.z-Math.cos(p.angle)*3.5,h:p.cave.h}];
+}
+/** Static collision is captured before mesh instancing. Small cosmetic details remain passable. */
+export class SceneryColliders {
+ private cells=new Map<string,Solid[]>();
+ count=0;
+ private key(x:number,z:number){return Math.floor(x/CELL)+':'+Math.floor(z/CELL);}
+ private near(x:number,z:number){return this.cells.get(this.key(x,z))??[];}
+ private add(s:Solid){
+  this.count++;
+  for(let x=Math.floor((s.minX-PLAYER_RADIUS)/CELL);x<=Math.floor((s.maxX+PLAYER_RADIUS)/CELL);x++)
+   for(let z=Math.floor((s.minZ-PLAYER_RADIUS)/CELL);z<=Math.floor((s.maxZ+PLAYER_RADIUS)/CELL);z++){
+    const key=x+':'+z,cell=this.cells.get(key);if(cell)cell.push(s);else this.cells.set(key,[s]);
+   }
+ }
+ addScene(root:T.Object3D,protectedPoints:Point[]=[]){
+  root.updateWorldMatrix(true,true);
+  const groups:T.Object3D[]=[];
+  root.traverse(o=>{
+   if(!o.userData.solidScenery)return;
+   for(let p=o.parent;p&&p!==root.parent;p=p.parent)if(p.userData.solidScenery)return;
+   groups.push(o);
+  });
+  const box=new T.Box3();
+  for(const g of groups){
+   const shapes:Solid[]=[];
+   g.traverse(o=>{
+    if(!(o instanceof T.Mesh)||!o.visible)return;
+    const materials=Array.isArray(o.material)?o.material:[o.material];
+    if(materials.every(m=>m.transparent))return;
+    if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+    if(!o.geometry.boundingBox)return;
+    box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+    const w=box.max.x-box.min.x,d=box.max.z-box.min.z,h=box.max.y-box.min.y;
+    if(h<.25||Math.min(w,d)<.13||w*d<.018)return;
+    shapes.push({minX:box.min.x,maxX:box.max.x,minZ:box.min.z,maxZ:box.max.z,bottom:box.min.y,top:box.max.y});
+   });
+   // Omit conflicting decoration rather than leave an invisible/no-clip wall or hide a required pickup.
+   if(protectedPoints.some(p=>shapes.some(s=>blocks(s,p.x,p.z,p.h,.52)))){
+    g.removeFromParent();continue;
+   }
+   for(const s of shapes)this.add(s);
+  }
+ }
+ blocked(x:number,z:number,y:number){return this.near(x,z).some(s=>blocks(s,x,z,y));}
+ /** Highest surface already below the feet; never snap onto a roof from the ground. */
+ support(x:number,z:number,feet:number){
+  let top=-Infinity;
+  for(const s of this.near(x,z))if(s.top<=feet+EPS&&overlaps(s,x,z,.10))top=Math.max(top,s.top);
+  return top;
+ }
+ /** Stop upward movement when the capsule's head would cross the underside. */
+ ceiling(x:number,z:number,feet:number,next:number){
+  let result=next;
+  for(const s of this.near(x,z))if(overlaps(s,x,z)&&feet+PLAYER_HEIGHT<=s.bottom+EPS&&next+PLAYER_HEIGHT>s.bottom)
+   result=Math.min(result,s.bottom-PLAYER_HEIGHT-EPS);
+  return Math.max(feet,result);
+ }
+}
+/** Substeps prevent sprinting/dodging through slender obstacles between frames. */
+export function sweptBlocked(x:number,z:number,nx:number,nz:number,feet:number,blocked:(x:number,z:number,y:number)=>boolean){
+ const n=Math.max(1,Math.ceil(Math.hypot(nx-x,nz-z)/.12));
+ for(let i=1;i<=n;i++)if(blocked(x+(nx-x)*i/n,z+(nz-z)*i/n,feet))return true;
+ return false;
+}

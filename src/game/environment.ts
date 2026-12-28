@@ -1,3 +1,4 @@
+import {markSolid} from './collision.ts';
 import * as T from 'three';
 import type { WorldArt, Biome } from './worldArt';
 import { applyClayFinish } from './clayFinish.ts';
@@ -170,7 +171,7 @@ export class EnvironmentArt{
  /** Unique architecture/plant kit, chosen by the island's role rather than a repeated landmark. */
  feature(root:T.Object3D,g:T.Object3D,theme:Biome,index:number,major:boolean){
   const a=this.art,p=ENVIRONMENT[theme],v=(index+7)%5;
-  g.name='setpiece-'+theme+'-'+v;
+  g.name='setpiece-'+theme+'-'+v;markSolid(g);
   if(major&&index===0&&a.modelLandmark(g,theme,.88,0))return;
   switch(theme){
    case 'forest':

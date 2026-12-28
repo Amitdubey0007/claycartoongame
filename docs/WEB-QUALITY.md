@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 2.0.0
+# Web release acceptance checklist — 2.1.0
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -62,3 +62,7 @@ Handmade look comes from procedural meshes and material textures. Pip and 12 sig
 - `npm run test:overworld`: checks 12 matching terrain patch seams (positions, normals, vertex colors), all regions reachable through 14,782 connected ground cells with every cave closed, 105 terrain-grounded coin positions, full closed footprints and reachable entrances in all 100 campaign cave plans, and actual regional cave collision at negative, ground and jump heights up to 50 units; checks legal front access, all 12 quest completions, duplicate reward prevention, and save migration.
 - A headless engine-method harness constructed the actual continuous map, 12 guardian rigs, 36 guards and 105 coins; confirmed region changes preserve the same scene and player coordinates, completed twelve cave rewards, and restored defeated guardians. This harness invokes engine methods without a WebGL renderer and does not establish a real browser frame rate or a complete boss playthrough.
 - Production build and automated regressions pass. Full real-time browser/AI Studio and physical phone testing remain outstanding (local Chromium executable missing). Manual acceptance: enter Explore open world, walk from Whisperwood through neighboring regions, verify no level reset, map marker, region lighting, obstacle and boss fights, saved pickup progress, and attempt repeated jumps/dodges over the cave before and after destroying its seal. Campaign and challenge selection remain available.
+
+## v2.1 solid scenery
+- Mesh-derived, height-aware spatial grid is captured before static rendering batches; movement checks are subdivided for sprint/dodge. Collision uses conservative world-axis bounds of substantial meshes, not triangle-perfect physics. Low cosmetic detail remains passable. Conflicting scenic groups are omitted to keep spawn, pickup and quest access clear. Rotating animated details retain their initial bounds.
+- Collision regression checks solid obstacles, jump clearance, roof support, swept movement, all twelve procedural scenery families, safe starts and coin points, NPCs and intact/destroyed props. Overworld BFS uses actual terrain height. Browser/physical-device playtesting remains pending.

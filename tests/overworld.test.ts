@@ -67,7 +67,7 @@ const queue=[start],seen=new Set([start.join(',')]);
 for(let i=0;i<queue.length;i++){
  const [x,z]=queue[i];
  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
-  const xx=x+dx,zz=z+dz,key=xx+','+zz;if(seen.has(key)||map.blocked(xx,zz,0)||Math.abs(overworldHeight(x,z)-overworldHeight(xx,zz))>.62)continue;
+  const xx=x+dx,zz=z+dz,key=xx+','+zz;if(seen.has(key)||map.blocked(xx,zz,overworldHeight(xx,zz))||Math.abs(overworldHeight(x,z)-overworldHeight(xx,zz))>.62)continue;
   seen.add(key);queue.push([xx,zz]);
  }
 }
