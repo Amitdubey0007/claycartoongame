@@ -12,7 +12,7 @@ try {
  const makeEngine=()=>{
   const e=Object.create(ClaytopiaEngine.prototype);
   Object.assign(e,{stage:5,player:new T.Group(),time:0,velX:0,velZ:0,nav:new Map(),navBudget:2,impulses:new Map(),
-    bossAwake:true,bossDefeated:false,bossStunned:false,bossHP:10,grounded:true,vy:0,chargeWarning:new T.Mesh(),bossTargetWarning:new T.Mesh(),
+    bossAwake:true,bossDefeated:false,bossStunned:false,bossHP:10,bossForm:1,transformRemaining:0,sneaking:false,noiseUntil:0,detected:false,combo:{count:0,lights:0,until:0},comboDamage:0,swingConfirmed:false,clearOrbs:()=>{},grounded:true,vy:0,chargeWarning:new T.Mesh(),bossTargetWarning:new T.Mesh(),
     battleState:{phase:'approach',elapsed:0,round:0,move:'fan',heading:0,targetX:0,targetZ:0,fired:0,hit:false},
     attackBonus:0,powerTime:0,challengeMode:'story',reducedMotion:true,compatibilityMode:true,
     heightAt:()=>0,emitHud:()=>{},sound:()=>{},toast:()=>{},hurt:()=>{e.hits++},hits:0,
@@ -50,5 +50,24 @@ try {
  }
  assert.ok(detour>2.15,'engine guard walked around wall');
  assert.ok(Math.hypot(guard.g.position.x-e.player.position.x,guard.g.position.z-e.player.position.z)<1.5,'guard reaches hero instead of getting stuck');
+ // Confirm coordinated attacks with the actual guard tick (one melee and one ranged slot).
+ const group=makeEngine(),mk=(x,z,role)=>({g:new T.Group(),b:new T.Group(),x,z,h:0,hp:role==='elite'?8:3,maxHP:role==='elite'?8:3,t:0,cool:0,role,alive:true});
+ const guards=[mk(1,0,'scout'),mk(-1.1,0,'shield'),mk(0,4,'caster'),mk(0,-1.3,'elite')];
+ guards.forEach(q=>q.g.position.set(q.x,0,q.z));group.currentStage=()=>({theme:'forest',enemies:guards,hazards:[],design:{walls:[]}});
+ group.newWorldTick(.04,false);assert.equal(guards.filter(q=>q.attackPhase==='windup').length,2);assert.equal(guards.filter(q=>q.role!=='caster'&&q.attackPhase==='windup').length,1);
+ const stealth=makeEngine(),sentry=mk(0,0,'scout');stealth.player.position.set(0,0,-3);stealth.sneaking=true;
+ stealth.currentStage=()=>({theme:'forest',enemies:[sentry],hazards:[],design:{walls:[]}});
+ stealth.newWorldTick(.04,false);assert.equal(stealth.detected,false);
+ stealth.noiseUntil=1;stealth.newWorldTick(.04,false);assert.equal(stealth.detected,true);
+ const elite=makeEngine(),mini=mk(0,1.5,'elite');mini.g.position.set(0,0,1.5);
+ elite.currentStage=()=>({theme:'forest',enemies:[mini],hazards:[],design:{walls:[]}});
+ for(let i=0;i<160;i++){elite.time+=.04;elite.navBudget=2;elite.newWorldTick(.04,false);}
+ assert.ok(elite.hits>0&&elite.shots>0,'elite performs slam and projectile volley');
+ const forms=makeEngine(),g=new T.Group(),body=new T.Group(),boss={g,b:body,ring:new T.Mesh(),stars:[],arms:[],base:0,x:0,z:0,max:10,name:'test guardian',kind:'spore',arena:{x:0,z:0,h:0,r:8,rz:8}};
+ forms.player.position.set(0,0,4);forms.currentStage=()=>({theme:'forest',fight:boss,design:{walls:[]}});forms.activeBoss=()=>boss;
+ forms.bossHP=7;forms.bossBattle(.04,true);assert.equal(forms.bossForm,2);assert.ok(forms.transformRemaining>0);assert.equal(forms.bossHP,7);
+ for(let i=0;i<35;i++){forms.time+=.04;forms.bossBattle(.04,false);}
+ forms.bossHP=3;forms.bossBattle(.04,true);assert.equal(forms.bossForm,3);assert.ok(forms.transformRemaining>0);assert.equal(forms.bossHP,3);
+ console.log('Actual engine squad coordination, stealth/noise detection, elite attacks and both boss transformations verified.');
  console.log('Engine methods: obstacle-aware scout chase and 12 real boss state machines complete signature attack/recovery.');
 } finally {await rm(dir,{recursive:true,force:true});}

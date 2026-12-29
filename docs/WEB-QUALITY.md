@@ -1,4 +1,4 @@
-# Web release acceptance checklist — 2.3.0
+# Web release acceptance checklist — 2.4.0
 
 The React/Three.js version is the preview target. Unity is not required.
 
@@ -75,3 +75,7 @@ Handmade look comes from procedural meshes and material textures. Pip and 12 sig
 ## v2.3 tactical enemy and guardian AI
 - `npm run test:ai` checks mesh-bound detours, cached pursuit, gaps/bridges, dynamic obstruction replanning, all 12 actual procedural biome scenes, distinct guardian signatures, rage wave timing and zone geometry. It also bundles the real engine and exercises its guard chase and 12 guardian signature/recovery state machines with headless Three.js objects, not a renderer.
 - Navigation uses bounded local A* with collision-checked shortcuts; no movement across unsupported platforms. At most two new searches per combat frame; individual paths have a replan delay. Intentionally no enemy jumping across disconnected islands. Guardian variants share biome styles with varied timings/secondary orders, not 25 bespoke combat rigs. Existing cover uses conservative bounds; actual browser visuals, mobile frame-rate and full combat playthrough remain unverified.
+
+## v2.4 tactical adventure
+- `npm run test:tactics` verifies coordinated attack slots, stealth sight/noise, confirmed combo bonuses/expiry, mandatory intermediate boss form and safe extra sentinel positions across the twelve procedural region scenes. Real headless engine-method tests verify melee/ranged coordination, stealth noise alert, sentinel slam/volley and both boss transformations.
+- New mobile Sneak button and desktop C toggle share the same state. Crouch is a scaled pose with unchanged collision height, not a dedicated skeletal crouch clip. Boss forms use existing rigs with timed transformation pulse, size and behavior changes, not separate sculpts. Mini-bosses reset with ordinary encounters; old storage schema remains unchanged. Physical mobile/live AI Studio rendering and full campaign playthrough are pending.

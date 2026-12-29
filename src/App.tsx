@@ -27,6 +27,7 @@ const INITIAL_HUD: HudSnapshot = {
   bossDefeated: false,
   bossName: 'Mushroom King',
   bossPhase: 'Approaching',
+  sneaking:false,detected:false,comboCount:0,comboReady:false,
   bossHP: 5,
   bossMaxHP: 5,
   levelStyle:'Classic adventure',

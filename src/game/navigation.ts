@@ -38,7 +38,7 @@ export function findRoute(start:NavPoint,goal:NavPoint,walk:Walkable,options:{ce
  for(let i=0;i<path.length;){let end=i;for(let j=i+1;j<path.length;j++){if(clearWalk(from,path[j],walk))end=j;else break;}result.push(path[end]);from=path[end];i=end+1;}
  return result;
 }
-export type NavMemory={route:NavPoint[];goal:NavPoint;replanAt:number;alertUntil:number};
+export type NavMemory={route:NavPoint[];goal:NavPoint;replanAt:number;alertUntil:number;lastKnown?:NavPoint};
 export function navMemory():NavMemory{return {route:[],goal:{x:Infinity,z:Infinity},replanAt:0,alertUntil:0};}
 /** Cached local planning; direct movement remains fast, dynamic obstacles are checked each step. */
 export function nextWaypoint(memory:NavMemory,from:NavPoint,goal:NavPoint,now:number,walk:Walkable,canPlan=true){

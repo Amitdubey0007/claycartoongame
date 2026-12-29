@@ -73,7 +73,9 @@ export function GameHud({
   });
 
   const coinPct = hud.totalCoins > 0 ? (hud.score / hud.totalCoins) * 100 : 0;
-  const bossPct = hud.bossMaxHP > 0 ? (hud.bossHP / hud.bossMaxHP) * 100 : 0;
+  const mainBoss=hud.hasBoss&&hud.bossAwake&&!hud.bossDefeated;
+  const mini=mainBoss?undefined:hud.miniBoss;
+  const bossPct = mini?mini.hp/mini.maxHP*100:hud.bossMaxHP > 0 ? (hud.bossHP / hud.bossMaxHP) * 100 : 0;
 
   return (
     <div className="hud">
@@ -112,11 +114,11 @@ export function GameHud({
       <div
         className="boss-hud"
         id="bossHud"
-        hidden={!hud.hasBoss || !hud.bossAwake || hud.bossDefeated}
+        hidden={!mainBoss&&!mini}
       >
-        <span id="bossName">{hud.bossName}</span>
+        <span id="bossName">{mini?mini.name:hud.bossName}</span>
         <div id="bossPhase" className="boss-phase">
-          {hud.bossPhase}
+          {mini?mini.phase:hud.bossPhase}
         </div>
         <div className="boss-track">
           <div
@@ -142,6 +144,7 @@ export function GameHud({
         </div>
         <div id="powerStatus" className="power-status">
           {hud.powerStatus}
+          {hud.canFight&&(hud.sneaking||hud.detected||hud.comboCount>0)&&<div className="combat-status"><span>{hud.sneaking?(hud.detected?"Sneaking · alerted":"Sneaking · hidden"):hud.detected?"Alerted":""}</span>{hud.comboCount>0&&<strong>{hud.comboReady?"HEAVY FINISHER READY":hud.comboCount+" HIT COMBO"}</strong>}</div>}
         </div>
         <div style={{fontWeight:900,color:"#68492e",marginBottom:4}}>{hud.levelStyle}{hud.missionProgress?" · "+hud.missionProgress:""}</div>
         <span id="goal">{hud.goal}</span>
@@ -189,6 +192,7 @@ export function GameHud({
             <kbd>SHIFT</kbd> Run
           </span>
           {hud.expedition&&<span><kbd>R</kbd> Interact</span>}
+          {hud.canFight&&<span><kbd>C</kbd> Sneak · <kbd>F F G</kbd> Combo</span>}
           <span id="attackHint" hidden={!hud.canFight}>
             <kbd>F</kbd> Hit <kbd>G</kbd> Heavy
           </span>
@@ -327,6 +331,7 @@ export function GameHud({
             <button className="attack" hidden={!hud.canFight} aria-label="Heavy attack" {...bindTouchButton('g')}>HEAVY</button>
             <button className="attack" hidden={!hud.canFight} aria-label="Special power" {...bindTouchButton('e')}>SKILL</button>
             <button className="attack" hidden={!hud.canFight} aria-label="Block" {...bindTouchButton('control')}>BLOCK</button>
+            <button className={"attack sneak-touch"+(hud.sneaking?" active":"")} hidden={!hud.canFight} aria-label="Toggle sneak" aria-pressed={hud.sneaking} {...bindTouchButton('c')}>SNEAK</button>
           </div>
           <button className="jump" aria-label="Jump" {...bindTouchButton(' ')}>
             ↑

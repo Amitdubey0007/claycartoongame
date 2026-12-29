@@ -92,6 +92,8 @@ export interface HudSnapshot {
   bossDefeated: boolean;
   bossName: string;
   bossPhase: string;
+  sneaking:boolean; detected:boolean; comboCount:number; comboReady:boolean;
+  miniBoss?:{name:string;hp:number;maxHP:number;phase:string};
   bossHP: number;
   bossMaxHP: number;
   goal: string;

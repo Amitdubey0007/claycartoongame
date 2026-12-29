@@ -1,3 +1,4 @@
+import {squadAssignments,detectHero,emptyCombo,comboActive,comboBonus,confirmCombo,nextBossPhase,findEliteSpot,type CombatRole,type BossPhase} from './tactics';
 import {navMemory,nextWaypoint,clearWalk,type NavMemory,type NavPoint} from './navigation';
 import {BOSS_PROFILES,MOVE_LABEL,bossMove,attackDuration,attackRadius,shotWaves,zoneHit,type BossMove} from './bossAI';
 import {awayImpulse,dampImpulse,slideMove,clipCamera,DebrisField,type Impulse} from './physics';
@@ -112,7 +113,9 @@ interface WorldEnemy {
   h: number;
   hp: number;
   maxHP?: number;
-  role?: 'scout'|'shield'|'caster';
+  role?: CombatRole;
+  eliteName?:string;
+  eliteRound?:number;
   rig?:CreatureRig;
   warning?:T.Mesh;
   attackPhase?:'windup'|'recovery';
@@ -320,6 +323,16 @@ export class ClaytopiaEngine {
   private bossTargetWarning!:T.Mesh;
   private nav=new Map<T.Group,NavMemory>();
   private navBudget=2;
+  private sneaking=false;
+  private noiseUntil=0;
+  private detected=false;
+  private sneakStrike=false;
+  private combo=emptyCombo();
+  private comboDamage=0;
+  private swingConfirmed=false;
+  private bufferedAttack:{kind:number;until:number}|null=null;
+  private bossForm:BossPhase=1;
+  private transformRemaining=0;
   private projectiles: Projectile[] = [];
   private particles: Particle[] = [];
   private debris=new DebrisField(72);
@@ -2424,7 +2437,7 @@ export class ClaytopiaEngine {
     const makeGuard=(x:number,z:number,h:number)=>{
       const g=this.group(x,h,z,root),b=this.group(0,0,0,g);
       this.worldArt.shadow(g,0,0,.7,.62);
-      const role=design?.objective==='guards'?(['scout','shield','caster'] as const)[enemies.length%3]:'scout';
+      const role:CombatRole=design?.objective==='guards'?(enemies.length===0?'elite':(['scout','shield','caster'] as const)[(enemies.length-1)%3]):'scout';
       const rig=this.studio?.creature(spec.theme,'Enemy',b);
       if(!rig){
       this.blob(role==='caster'?this.violet:role==='shield'?this.stone:accent,0,.46,0,.5,.48,.46,b);
@@ -2456,8 +2469,9 @@ export class ClaytopiaEngine {
         this.mesh(this.cone,this.violet,0,1.12,0,.34,.67,.34,b);
         this.blob(this.gleam,.38,.75,.17,.15,.15,.15,b);
       }
-      const hp=(design?.objective==='guards'?2+Math.floor(k/35):2)+(role==='shield'?1:0);
-      enemies.push({g,b,x,z,h,hp,maxHP:hp,role,rig,warning:this.groundRing(g,1.35),t:0,cool:0,alive:true});
+      const hp=role==='elite'?6+Math.floor(k/35):(design?.objective==='guards'?2+Math.floor(k/35):2)+(role==='shield'?1:0);
+      if(role==='elite')this.styleElite(g,b,spec.theme);
+      enemies.push({g,b,x,z,h,hp,maxHP:hp,role,rig,eliteName:role==='elite'?BIOME_ART[spec.theme].boss+' Sentinel':undefined,warning:this.groundRing(g,role==='elite'?1.8:1.35),t:0,cool:0,alive:true});
     };
     const makeHazard=(x:number,z:number,h:number,kind:WorldHazard['kind'])=>{
       const g=this.group(x,h+.48,z,root);
@@ -2661,9 +2675,12 @@ export class ClaytopiaEngine {
         const g=this.makeCoin(region.root,coins,point.x,point.z,point.h);
         coins.at(-1)!.id=theme+':'+i;dynamic.add(g);
       }
-      for(const [i,point] of p.guards.entries()){
+      const reserved=[...p.coins,...p.guards,p.spawn,...missionClearance(region.expedition.plan),{x:p.x+5,z:p.z+2,h:0},{x:p.x+10,z:p.z-6,h:0}];
+      const eliteSpot=findEliteSpot(p,p.arena,reserved,overworldHeight,(x,z,h)=>this.overworld!.blocked(x,z,h));
+      const placements=eliteSpot?[...p.guards,eliteSpot]:p.guards;
+      for(const [i,point] of placements.entries()){
         const {x,z,h}=point,g=this.group(x,h,z,region.root),b=this.group(0,0,0,g);
-        const role=(['scout','shield','caster'] as const)[i];
+        const role:CombatRole=i===3||(!eliteSpot&&i===2)?'elite':(['scout','shield','caster'] as const)[i];
         this.worldArt.shadow(g,0,0,.7,.62);
         const rig=this.studio?.creature(theme,'Enemy',b);
         if(!rig){
@@ -2673,8 +2690,9 @@ export class ClaytopiaEngine {
         }
         if(role==='shield'){this.worldArt.ball(b,0x7188ad,0,.42,.48,.32,.37,.12);this.worldArt.gem(b,palette.accent,0,.42,.60,.14,.15,.07);}
         if(role==='caster'){this.worldArt.taper(b,palette.accent,0,1.03,0,.24,.41,.24);}
-        const hp=role==='shield'?4:3;
-        enemies.push({g,b,x,z,h,hp,maxHP:hp,role,rig,region:theme,t:0,cool:0,alive:true,warning:this.groundRing(g,1.35)});dynamic.add(g);
+        const hp=role==='elite'?8+p.row:role==='shield'?4:3;
+        if(role==='elite')this.styleElite(g,b,theme);
+        enemies.push({g,b,x,z,h,hp,maxHP:hp,role,rig,region:theme,eliteName:role==='elite'?BIOME_ART[theme].boss+' Sentinel':undefined,t:0,cool:0,alive:true,warning:this.groundRing(g,role==='elite'?1.8:1.35)});dynamic.add(g);
       }
       // Optional local obstacle encounters, away from the cave and cross-region trails.
       const hazardKinds:Record<Biome,WorldHazard['kind']>={forest:'spitter',lava:'spitter',candy:'roll',crystal:'crusher',sky:'sweep',castle:'crusher',ice:'roll',desert:'roll',ocean:'spitter',haunted:'sweep',prehistoric:'roll',space:'sweep'};
@@ -2700,7 +2718,7 @@ export class ClaytopiaEngine {
       this.worldArt.gem(pg,palette.accent,0,0,0,.26,.39,.26);
       this.worldArt.hoop(pg,0xffe9ca,0,0,0,.38).rotation.x=Math.PI/2;
       powerups.push({g:pg,h,kind,taken:false});dynamic.add(pg);
-      this.overworld.solids.addScene(court,[...p.coins,...p.guards,p.spawn,...missionClearance(region.expedition.plan),{x:spot.x,z:spot.z,h}]);
+      this.overworld.solids.addScene(court,[...p.coins,...placements,p.spawn,...missionClearance(region.expedition.plan),{x:spot.x,z:spot.z,h}]);
       this.batchStatic(region.root,dynamic);
       court.name='guardian-court-'+theme;
     }
@@ -2934,12 +2952,26 @@ export class ClaytopiaEngine {
   private maxHealth(){return this.wardrobe.hero==='titan'?5:3;}
   private awardCoin(){refreshDay(this.profile);this.profile.coins++;this.profile.dailyCoins++;this.profile.xp++;saveProfile(this.profile);}
   private awardKill(){refreshDay(this.profile);this.profile.dailyKills++;this.profile.xp+=8;saveProfile(this.profile);}
+  private styleElite(g:T.Group,b:T.Group,theme:Biome){
+    g.scale.setScalar(1.42);const accent=BIOME_ART[theme].colors[1];
+    this.worldArt.hoop(b,0xf6cd72,0,1.06,0,.35).rotation.x=Math.PI/2;
+    for(const side of [-1,1]){this.worldArt.cube(b,accent,side*.43,.66,0,.20,.19,.23);this.worldArt.gem(b,0xf9db8b,side*.44,.84,0,.12,.17,.12);}
+  }
+  private confirmHit(){
+    if(this.swingConfirmed)return;this.swingConfirmed=true;
+    this.combo=confirmCombo(this.combo,this.time,this.attackBonus);
+    if(this.comboDamage===2)this.toast('FINISHER! '+this.combo.count+' hit combo');
+  }
+  public toggleSneak(){
+    if(this.paused||this.overlayVisible||this.wardrobeVisible||this.shopVisible||!this.grounded)return;
+    this.sneaking=!this.sneaking;this.emitHud(true);
+  }
   private attackRange(): number {
     return this.weapon().range + (this.powerTime > 0 ? 0.45 : 0)+(this.wardrobe.hero==='mage' ? .65:0)+(this.attackBonus>1 ? .8:0);
   }
 
   private attackDamage(): number {
-    return this.weapon().damage + (this.powerTime > 0 ? 1 : 0)+this.attackBonus+(this.wardrobe.hero==='titan'?1:0);
+    return this.weapon().damage + (this.powerTime > 0 ? 1 : 0)+this.attackBonus+this.comboDamage+(this.wardrobe.hero==='titan'?1:0);
   }
 
   private hasPack(id: StoreProductId): boolean {
@@ -3023,7 +3055,7 @@ export class ClaytopiaEngine {
 
   private resetFight(): void {
     const b = this.activeBoss();
-    this.bossHP = b.max;
+    this.bossHP = b.max;this.bossForm=1;this.transformRemaining=0;
     this.bossAwake = false;
     this.bossStunned = false;
     this.bossDefeated = false;
@@ -3334,7 +3366,7 @@ export class ClaytopiaEngine {
       return;
     }
     if(this.keys.control && this.blockCooldown<=0){this.blockCooldown=2.0;this.immunity=.3;this.toast('Blocked!');return;}
-    this.health--;
+    this.health--;this.combo=emptyCombo();this.bufferedAttack=null;this.sneaking=false;
     this.cameraShake = 0.18;
     this.immunity = 1.8;
     this.sound(160);
@@ -3393,7 +3425,7 @@ export class ClaytopiaEngine {
         const tz = e.z + Math.cos(a) * 0.5;
         const step=slideMove(e.g.position.x,e.g.position.z,(tx-e.g.position.x)*dt*2.5,(tz-e.g.position.z)*dt*2.5,(x,z)=>this.heightAt(x,z)===0&&!this.wallBlocked(x,z,0));
         e.g.position.x=step.x;e.g.position.z=step.z;
-        if (sameShore && d < 4.5) {
+        if (sameShore && d < 5.3&&detectHero(d,visible,Math.cos(Math.atan2(dx,dz)-e.g.rotation.y),this.sneaking,this.noiseUntil>this.time)) {
           e.state = 'chase';
           e.timer = 0;
         }
@@ -3427,7 +3459,9 @@ export class ClaytopiaEngine {
         e.state = 'patrol';
         e.timer = 0;
       }
-      if(e.state!=='chase')e.g.rotation.y = e.state === 'lunge' ? e.angle : Math.atan2(dx, dz);
+      if(e.state!=='patrol'&&sameShore&&d<6.5)this.detected=true;
+      if(e.state==='patrol')e.g.rotation.y+=dt*.42;
+      if(e.state!=='chase'&&e.state!=='patrol')e.g.rotation.y = e.state === 'lunge' ? e.angle : Math.atan2(dx, dz);
       e.g.position.y = Math.abs(Math.sin(this.time * 5 + e.phase)) * 0.08;
       e.b.scale.y =
         e.state === 'windup'
@@ -3445,6 +3479,7 @@ export class ClaytopiaEngine {
           stomp)
       ) {
         e.hp = Math.max(0, e.hp - this.attackDamage());
+        if(attacking)this.confirmHit();
         if(e.hp>0)this.knockback(e.g,4.0+this.attackBonus*1.7);
         e.state = 'recover';
         e.timer = 0;
@@ -3466,6 +3501,7 @@ export class ClaytopiaEngine {
         e.timer > 0.18
       ) {
         e.hp = Math.max(0, e.hp - this.attackDamage());
+        if(attacking)this.confirmHit();
         if(e.hp>0)this.knockback(e.g,4.0+this.attackBonus*1.7);
         if (e.hp <= 0) {
           this.awardKill();
@@ -3534,7 +3570,29 @@ export class ClaytopiaEngine {
         }
       }
     }
-    for (const e of info.enemies || []) {
+    const squad=(info.enemies||[]).filter(e=>e.alive&&(this.stage!==OPEN_WORLD_STAGE||e.region===info.theme));
+    const senses=squad.map((e,id)=>{
+      const dx=this.player.position.x-e.g.position.x,dz=this.player.position.z-e.g.position.z,d=Math.hypot(dx,dz);
+      const eligible=Math.abs(this.player.position.y-e.h)<1;
+      const visible=eligible&&d<10.5&&this.enemyLine(e.g,e.h);
+      const memory=this.nav.get(e.g)??navMemory();this.nav.set(e.g,memory);
+      const unaware=memory.alertUntil<=this.time;
+      const front=Math.cos(Math.atan2(dx,dz)-e.g.rotation.y);
+      const sensed=eligible&&detectHero(d,visible,front,this.sneaking,this.noiseUntil>this.time);
+      if(sensed){memory.alertUntil=this.time+4;memory.lastKnown={x:this.player.position.x,z:this.player.position.z};}
+      return {e,id,d,eligible,visible,unaware,sensed,memory,front};
+    });
+    // Share sightings with nearby squadmates on the same terrain level, not across disconnected islands.
+    for(const observer of senses)if(observer.sensed)for(const other of senses){
+      if(Math.abs(observer.e.h-other.e.h)>.35||Math.hypot(observer.e.g.position.x-other.e.g.position.x,observer.e.g.position.z-other.e.g.position.z)>9)continue;
+      other.memory.alertUntil=Math.max(other.memory.alertUntil,this.time+3.2);
+      other.memory.lastKnown={...observer.memory.lastKnown!};
+    }
+    const assignments=squadAssignments(senses.map(q=>({id:q.id,role:q.e.role??'scout',distance:q.d,alerted:q.memory.alertUntil>this.time,
+      visible:q.visible,ready:!q.e.attackPhase&&q.d<(q.e.role==='caster'?5.2:q.e.role==='elite'?2.45:1.65),winding:q.e.attackPhase==='windup'})));
+    this.detected ||= senses.some(q=>q.memory.alertUntil>this.time&&q.d<10);
+    for (const sense of senses) {
+      const e=sense.e;
       if (!e.alive) continue;
       if(this.stage===OPEN_WORLD_STAGE&&e.region!==info.theme)continue;
       e.cool = Math.max(0, e.cool - dt);
@@ -3547,14 +3605,13 @@ export class ClaytopiaEngine {
       const dx = this.player.position.x - e.g.position.x;
       const dz = this.player.position.z - e.g.position.z;
       const d = Math.hypot(dx, dz);
-      const eligible = Math.abs(this.player.position.y - e.h) < 1.0;
-      const visible=eligible&&d<10.5&&this.enemyLine(e.g,e.h);
-      const memory=this.nav.get(e.g)??navMemory();this.nav.set(e.g,memory);
-      const role=e.role??'scout',ranged=role==='caster',speed=role==='shield'?1.38:ranged?1.8:2.55;
-      const reach=ranged?5.2:role==='shield'?1.55:1.36;
+      const {eligible,visible,memory,unaware,front}=sense;
+      const role=e.role??'scout',ranged=role==='caster',elite=role==='elite',rage=elite&&e.hp<=(e.maxHP??8)*.5;
+      const speed=elite?(rage?2.05:1.45):role==='shield'?1.38:ranged?1.8:2.55;
+      const reach=ranged?5.2:elite?2.45:role==='shield'?1.55:1.36;
       const homeDistance=Math.hypot(e.g.position.x-e.x,e.g.position.z-e.z);
-      if(eligible&&d<9.5&&(visible||d<5.3))memory.alertUntil=this.time+4.0;
       const alert=memory.alertUntil>this.time&&homeDistance<12;
+      const assignment=assignments.get(sense.id);
       e.t=Math.max(0,e.t-dt);
       if(e.attackPhase==='recovery'&&e.t===0)e.attackPhase=undefined;
       if(!e.attackPhase){
@@ -3563,31 +3620,44 @@ export class ClaytopiaEngine {
           if(ranged&&visible&&d<2.8&&d>.01){
             retreat=this.enemyNav(e.g,e.h,{x:e.g.position.x-dx/d*1.7,z:e.g.position.z-dz/d*1.7},speed,dt);
           }
-          if(!retreat&&visible&&d<reach){
+          if(!retreat&&visible&&d<reach&&assignment?.attack){
             e.g.rotation.y=Math.atan2(dx,dz);
-            e.attackPhase='windup';e.t=ranged?.77:role==='shield'?.84:.46;e.heading=e.g.rotation.y;
+            e.attackPhase='windup';e.t=elite?(rage?.78:1.02):ranged?.77:role==='shield'?.84:.46;e.heading=e.g.rotation.y;
           }else if(!retreat&&d>.07){
-            // Scouts intercept an exposed moving hero; blocked sight uses the actual target, not a blind charge.
-            let gx=this.player.position.x,gz=this.player.position.z;
-            if(role==='scout'&&visible&&d>2.2){
-              const side=Math.sin(e.x*7+e.z*3)>0?1:-1;
-              gx+=this.velX*.13+dz/d*side*.48;gz+=this.velZ*.13-dx/d*side*.48;
-              if(this.heightAt(gx,gz)<-3||this.wallBlocked(gx,gz,this.heightAt(gx,gz))){gx=this.player.position.x;gz=this.player.position.z;}
+            const last=memory.lastKnown??this.player.position;
+            let gx=last.x,gz=last.z;
+            const flanking=visible&&assignment&&!assignment.attack&&d<5.5;
+            if(flanking&&d>.05){
+              const radius=ranged?4.2:elite?2.8:2.15;
+              const side=assignment.side,angle=Math.atan2(-dx,-dz)+side*(.8+assignment.rank*.18);
+              gx=this.player.position.x+Math.sin(angle)*radius;gz=this.player.position.z+Math.cos(angle)*radius;
+            }else if(role==='scout'&&visible&&d>2.2&&d>.05){
+              const side=assignment?.side??1;
+              gx=this.player.position.x+this.velX*.13+dz/d*side*.48;gz=this.player.position.z+this.velZ*.13-dx/d*side*.48;
             }
-            this.enemyNav(e.g,e.h,{x:gx,z:gz},speed,dt);
+            if(this.heightAt(gx,gz)<-3||this.wallBlocked(gx,gz,this.heightAt(gx,gz))){gx=last.x;gz=last.z;}
+            this.enemyNav(e.g,e.h,{x:gx,z:gz},speed*(flanking?.78:1),dt);
+            if(!sense.sensed&&Math.hypot(e.g.position.x-last.x,e.g.position.z-last.z)<.45){
+              memory.alertUntil=Math.min(memory.alertUntil,this.time+.7);e.g.rotation.y+=dt*2;
+            }
           }
         }else if(homeDistance>.45){
           this.enemyNav(e.g,e.h,{x:e.x,z:e.z},speed*.66,dt);
-        }
+        }else e.g.rotation.y+=dt*.42;
         if(this.stage===OPEN_WORLD_STAGE)e.h=e.g.position.y;
       }else if(e.attackPhase==='windup'&&e.t===0){
-        e.attackPhase='recovery';e.t=ranged?1.48:role==='shield'?1.05:.68;
-        if(ranged&&visible){this.spawnOrb(e.g.position.x,e.h+.65,e.g.position.z,e.heading??e.g.rotation.y,5.1,'spore');}
+        e.attackPhase='recovery';e.t=elite?1.35:ranged?1.48:role==='shield'?1.05:.68;
+        if(elite){
+          const round=e.eliteRound??0;e.eliteRound=round+1;
+          if(round%2===0){this.burst(e.g.position.clone().add(new T.Vector3(0,.12,0)));if(visible&&d<2.55&&this.player.position.y-e.h<.72)this.hurt();}
+          else if(visible){for(let j=-1;j<=1;j++)this.spawnOrb(e.g.position.x,e.h+.88,e.g.position.z,(e.heading??e.g.rotation.y)+j*.3,rage?6.2:4.8,'spore');}
+        }else if(ranged&&visible){this.spawnOrb(e.g.position.x,e.h+.65,e.g.position.z,e.heading??e.g.rotation.y,5.1,'spore');}
         else if(!ranged&&visible&&d<reach&&Math.cos(Math.atan2(dx,dz)-(e.heading??e.g.rotation.y))>.42)this.hurt();
       }
       const wind=e.attackPhase==='windup';
       if(e.warning){e.warning.visible=wind;e.warning.scale.setScalar(1+.07*Math.sin(this.time*15));}
       e.b.scale.y=wind?.84+.045*Math.sin(this.time*19):1+Math.sin(this.time*8)*.045;
+      if(elite)e.b.scale.x=e.b.scale.z=rage?1.12:1;
       if(e.rig){
         e.rig.arms.forEach((arm,i)=>{arm.rotation.x=wind?-1.1:e.attackPhase==='recovery'?.32:Math.sin(this.time*8+i*Math.PI)*.23;});
         e.rig.eyes.forEach(eye=>{eye.scale.y=wind?1.18:Math.max(.08,1-Math.pow(Math.max(0,Math.cos(this.time*1.1)),48));});
@@ -3596,15 +3666,17 @@ export class ClaytopiaEngine {
         if(e.role==='shield'&&this.attackBonus===0&&this.powerTime<=0&&e.attackPhase!=='recovery'&&Math.cos(Math.atan2(dx,dz)-e.g.rotation.y)>.25){
           e.cool=.35;this.toast('Shield blocked! Dodge then counter, or use G heavy.');continue;
         }
-        e.hp=Math.max(0,e.hp-this.attackDamage());e.cool=.35;
-        if(e.hp>0)this.knockback(e.g,(e.role==='shield'?2.8:4.5)+this.attackBonus*1.8);
+        const surprise=this.sneakStrike&&unaware&&front<.25?2:0;
+        e.hp=Math.max(0,e.hp-this.attackDamage()-surprise);e.cool=.35;this.confirmHit();
+        if(surprise)this.toast('Surprise strike! +2 damage');
+        if(e.hp>0)this.knockback(e.g,(elite?1.5:e.role==='shield'?2.8:4.5)+this.attackBonus*(elite?.6:1.8));
         if(e.attackPhase==='windup'&&(this.attackBonus>0||this.powerTime>0)){
           e.attackPhase='recovery';e.t=.85;if(e.warning)e.warning.visible=false;
           this.toast('Interrupted! Counterattack now.');
         }
         if(e.hp>0&&e.attackPhase!=='recovery'){e.attackPhase='recovery';e.t=.75;}
         this.burst(e.g.position.clone().add(new T.Vector3(0,.5,0)));this.sound(700);
-        if(!e.hp){this.awardKill();e.alive=false;this.nav.delete(e.g);this.impulses.delete(e.g);e.g.visible=false;this.toast('Guard defeated! +8 XP');}
+        if(!e.hp){this.awardKill();e.alive=false;this.nav.delete(e.g);this.impulses.delete(e.g);e.g.visible=false;if(elite){this.profile.xp+=12;saveProfile(this.profile);this.toast((e.eliteName??'Mini-boss')+' defeated! +20 XP');}else this.toast('Guard defeated! +8 XP');}
       }
     }
     if (info.fight) this.bossBattle(dt, attacking);
@@ -3646,15 +3718,29 @@ export class ClaytopiaEngine {
       }
     }
 
+    const form=this.bossForm??1;
+    const next=nextBossPhase(this.bossHP,b.max,form);
+    if(next!==form){
+      this.bossForm=next;this.transformRemaining=1.2;this.bossStunned=false;this.clearOrbs();this.burst(g.position.clone().add(new T.Vector3(0,1,0)));
+      this.bossPhaseText=next===2?'TRANSFORMING — awakened form':'FINAL FORM — unleashed';this.emitHud(true);
+    }
+    if(this.transformRemaining>0){
+      this.transformRemaining=Math.max(0,this.transformRemaining-dt);
+      const pulse=1+Math.sin(this.time*21)*.075,scale=this.bossForm===3?1.22:1.11;
+      b.b.scale.set(scale*pulse,scale*(1+.10*Math.sin(this.time*11)),scale*pulse);
+      b.ring.visible=true;b.ring.scale.setScalar(1.2+.12*Math.sin(this.time*13));
+      if(this.transformRemaining===0){b.ring.visible=false;b.b.scale.setScalar(scale);a.phase='approach';a.elapsed=0;a.round=0;this.bossPhaseText='New form — get ready';}
+      return;
+    }
     const dx = this.player.position.x - g.position.x;
     const dz = this.player.position.z - g.position.z;
     const d = Math.hypot(dx, dz);
     const near = b.arena?d<11:this.player.position.z < -4.8;
     a.elapsed += dt;
-    const enraged = this.bossHP <= Math.floor(b.max / 2);
+    const enraged=(this.bossForm??1)>=2,finalForm=this.bossForm===3;
     const profile=BOSS_PROFILES[this.currentStage().theme||'forest'];
     const variant=[...b.name].reduce((sum,c)=>sum+c.charCodeAt(0),0);
-    const wind=profile.wind*(enraged?.79:1)*(1+(variant%3)*.035);
+    const wind=profile.wind*(finalForm?.66:enraged?.83:1)*(1+(variant%3)*.035);
     const radius=attackRadius(a.move,enraged),duration=attackDuration(a.move);
     const groundY=this.player.position.y-b.base;
 
@@ -3662,16 +3748,16 @@ export class ClaytopiaEngine {
       if (d > .01 && near) {
         g.rotation.y = Math.atan2(dx, dz);
         const radial=d>profile.distance+.25?1:d<profile.distance-.8&&profile.distance>3.7?-.45:0;
-        const lateral=profile.strafe*(a.round%2?1:-1),speed=profile.pace*(enraged?1.34:1)*dt;
+        const lateral=profile.strafe*(a.round%2?1:-1),speed=profile.pace*(finalForm?1.55:enraged?1.24:1)*dt;
         const x=g.position.x,z=g.position.z;
         this.safeBossMove(b,(dx/d*radial+dz/d*lateral)*speed,(dz/d*radial-dx/d*lateral)*speed);
         if(radial>0&&Math.hypot(g.position.x-x,g.position.z-z)<.001){
           const side=a.round%2?1:-1;this.safeBossMove(b,dz/d*speed*side,-dx/d*speed*side);
         }
       }
-      if (a.elapsed > (enraged ? 1.12 : 1.62)) {
+      if (a.elapsed > (finalForm?.82:enraged?1.18:1.62)) {
         a.phase = 'windup';a.elapsed=0;
-        a.move=bossMove(profile,a.round,enraged,variant);a.heading=Math.atan2(dx,dz);a.hit=false;a.fired=0;
+        a.move=bossMove(profile,a.round,finalForm||enraged,variant);a.heading=Math.atan2(dx,dz);a.hit=false;a.fired=0;
         // Lock the target before the warning; keep targeted attacks inside the boss court.
         let tx=this.player.position.x+this.velX*.16,tz=this.player.position.z+this.velZ*.16;
         if(b.arena){const ax=tx-b.arena.x,az=tz-b.arena.z,len=Math.hypot(ax,az),max=Math.max(.3,b.arena.r-.85);if(len>max){tx=b.arena.x+ax/len*max;tz=b.arena.z+az/len*max;}}
@@ -3709,7 +3795,7 @@ export class ClaytopiaEngine {
       const move=a.move;
       const waves=shotWaves(move,a.heading,enraged);
       while(a.fired<waves.length&&a.elapsed>=waves[a.fired].at){
-        const w=waves[a.fired++];for(const angle of w.angles)this.spawnOrb(g.position.x,b.base+.83,g.position.z,angle,w.speed,b.kind);
+        const w=waves[a.fired++];for(const angle of w.angles)this.spawnOrb(g.position.x,b.base+.83,g.position.z,angle,w.speed*(finalForm?1.1:1),b.kind);
       }
       if(move==='rush'){
         this.safeBossMove(b,Math.sin(a.heading)*dt*(enraged?8:6.6),Math.cos(a.heading)*dt*(enraged?8:6.6));
@@ -3750,7 +3836,9 @@ export class ClaytopiaEngine {
             this.player.position.y > b.base + 1.1 &&
             this.player.position.y < b.base + 1.6))
       ) {
-        this.bossHP = Math.max(0, this.bossHP - Math.min(3,this.attackDamage()));
+        const threshold=(this.bossForm??1)===1?Math.max(1,Math.floor(b.max*.70)):(this.bossForm===2?Math.max(1,Math.floor(b.max*.35)):0);
+        this.bossHP=Math.max(threshold,this.bossHP-Math.min(this.comboDamage===2?4:3,this.attackDamage()));
+        if(attacking)this.confirmHit();
         if(this.bossHP>0)this.knockback(g,2.2+this.attackBonus*.65);
         this.bossStunned = false;
         this.burst(g.position.clone().add(new T.Vector3(0, 1.45, 0)));
@@ -3782,7 +3870,7 @@ export class ClaytopiaEngine {
         a.elapsed = 3;
         if (!this.grounded) this.vy = 5;
       }
-      if (a.elapsed > profile.recovery*(enraged?.78:1)) {
+      if (a.elapsed > profile.recovery*(finalForm?.69:enraged?.84:1)) {
         a.phase = 'approach';
         a.elapsed = 0;
         a.round++;
@@ -3796,7 +3884,9 @@ export class ClaytopiaEngine {
     const windWeight=a.phase==='windup'?smooth(a.elapsed/wind):0;
     const attackWeight=a.phase==='attack'?Math.sin(Math.PI*Math.min(1,a.elapsed/duration)):0;
     const stunned=a.phase==='stunned',charging=a.move==='rush'||a.move==='pounce',smash=a.move==='slam'||a.move==='meteor'||a.move==='frost',casting=['fan','spiral','cross','volley','ring','beam'].includes(a.move);
-    b.b.scale.y=damp(b.b.scale.y,stunned?.78:a.phase==='windup'?1.09+windWeight*.13:a.phase==='attack'&&smash?.82+attackWeight*.28:1+idle,dt,12);
+    const formScale=finalForm?1.22:enraged?1.11:1;
+    b.b.scale.x=damp(b.b.scale.x,formScale,dt,8);b.b.scale.z=damp(b.b.scale.z,formScale,dt,8);
+    b.b.scale.y=damp(b.b.scale.y,formScale*(stunned?.78:a.phase==='windup'?1.09+windWeight*.13:a.phase==='attack'&&smash?.82+attackWeight*.28:1+idle),dt,12);
     b.b.rotation.x=damp(b.b.rotation.x,stunned?.17:charging&&(a.phase==='attack'||a.phase==='windup')?-.22:smash?-.14*windWeight:0,dt,10);
     b.b.rotation.z=damp(b.b.rotation.z,a.move==='sweep'&&a.phase==='attack'?attackWeight*.32:0,dt,10);
     b.b.position.y=damp(b.b.position.y,a.phase==='attack'?(a.move==='pounce'?1.07*attackWeight:smash?.19*attackWeight:0):0,dt,14);
@@ -3857,19 +3947,27 @@ export class ClaytopiaEngine {
     if(this.wardrobe.pet==='bot')this.shieldTime=Math.max(this.shieldTime,4);
   }
   private combatTick(dt: number): void {
-    this.navBudget=2;
+    this.navBudget=2;this.detected=false;
     if (this.immunity > 0) this.immunity = Math.max(0, this.immunity - dt);
     this.body.visible =
       this.immunity === 0 || Math.floor(this.immunity * 12) % 2 === 0;
     this.specialCooldown=Math.max(0,this.specialCooldown-dt);
     this.blockCooldown=Math.max(0,this.blockCooldown-dt);
     let attacking = false;
-    this.attackBonus=0;
-    if ((this.attackQueued||this.heavyQueued||(this.specialQueued&&this.specialCooldown<=0)) && this.strike <= 0) {
-      this.attackBonus=this.specialQueued&&this.specialCooldown<=0?2:this.heavyQueued?1:0;
+    this.attackBonus=0;this.comboDamage=0;this.swingConfirmed=false;
+    if(!comboActive(this.combo,this.time))this.combo=emptyCombo();
+    const requested=this.specialQueued&&this.specialCooldown<=0?2:this.heavyQueued?1:this.attackQueued?0:undefined;
+    if(requested!==undefined&&this.strike>0&&this.strike<.25)this.bufferedAttack={kind:requested,until:this.time+.30};
+    const buffered=this.bufferedAttack&&this.bufferedAttack.until>=this.time?this.bufferedAttack.kind:undefined;
+    if(this.bufferedAttack&&this.bufferedAttack.until<this.time)this.bufferedAttack=null;
+    const kind=requested??buffered;
+    if(kind!==undefined&&this.strike<=0&&(kind!==2||this.specialCooldown<=0)){
+      this.bufferedAttack=null;
+      this.attackBonus=kind;
+      this.comboDamage=comboBonus(this.combo,this.time,this.attackBonus);this.sneakStrike=this.sneaking;this.sneaking=false;this.noiseUntil=this.time+.9;
       this.strike = this.weapon().cool+(this.attackBonus>0 ? .25:0);
       this.attackLength=this.strike;this.attackType=this.attackBonus;
-      if(this.specialQueued&&this.specialCooldown<=0){
+      if(this.attackBonus===2&&this.specialCooldown<=0){
         this.specialCooldown=6;
         this.powerTime=Math.max(this.powerTime,2.5);
         if(this.wardrobe.hero==='robot')this.shieldTime=4;
@@ -3936,8 +4034,9 @@ export class ClaytopiaEngine {
         dz = this.mobileZ;
       }
       const moving = !!(dx || dz);
+      if(this.keys.shift||this.jumpQueued||this.dodgeQueued){this.sneaking=false;if(this.keys.shift&&moving)this.noiseUntil=this.time+.45;}
       let speed =
-        (this.keys.shift ? 7 : 4.8) * (this.speedTime > 0 ? 1.26 : 1)*(this.wardrobe.hero==='ninja'?1.16:1)*(this.keys.control ? .58:1);
+        (this.keys.shift ? 7 : 4.8) * (this.speedTime > 0 ? 1.26 : 1)*(this.wardrobe.hero==='ninja'?1.16:1)*(this.keys.control ? .58:1)*(this.sneaking?.48:1);
       if (moving) {
         const len = Math.max(1, Math.hypot(dx, dz));
         dx /= len;
@@ -4040,6 +4139,7 @@ export class ClaytopiaEngine {
       this.walkPhase+=dt*(5+this.walkBlend*8);
       this.landSpring*=Math.exp(-9*dt);
       const motion={dt,time:this.time,speed:speedVisual,vy:this.vy,grounded:this.grounded,land:this.landSpring,dodge:this.dodgeTime,block:!!this.keys.control,strike:this.strike,attackLength:this.attackLength,attackType:this.attackType};
+      this.player.scale.y=damp(this.player.scale.y,this.sneaking?.74:1,dt,12);
       this.heroMotion.update(motion);
       if(this.studioHero&&this.weaponGrip)this.studioHero.update(motion,this.weaponGrip);
       this.sprout.rotation.z=.5+Math.sin(this.walkPhase*.8)*this.walkBlend*.16;
@@ -4280,6 +4380,7 @@ export class ClaytopiaEngine {
         if (k === 'g' && !e.repeat) this.heavyQueued=true;
         if (k === 'e' && !e.repeat) this.specialQueued=true;
       }
+      if(k==='c'&&!e.repeat){e.preventDefault();this.toggleSneak();}
       if(k==='r'&&!e.repeat){e.preventDefault();this.interact();}
       if (k === 'escape' && !e.repeat) this.pause();
       if (k === 'v' && !e.repeat) this.toggleView();
@@ -4437,6 +4538,8 @@ export class ClaytopiaEngine {
     refreshDay(this.profile);
     const info = this.currentStage();
     const activeBoss = this.hasBoss() ? this.activeBoss() : null;
+    const elite=(info.enemies||[]).filter(e=>e.role==='elite'&&e.alive&&(this.stage!==OPEN_WORLD_STAGE||e.region===info.theme)&&Math.hypot(e.g.position.x-this.player.position.x,e.g.position.z-this.player.position.z)<7)
+      .sort((a,b)=>a.g.position.distanceToSquared(this.player.position)-b.g.position.distanceToSquared(this.player.position))[0];
     const stageNames: string[] = [];
     for (let i = 1; i <= TOTAL_LEVELS; i++) {
       stageNames.push(this.stageInfo[i]?.name || `World ${i}`);
@@ -4469,7 +4572,9 @@ export class ClaytopiaEngine {
       bossAwake: this.bossAwake,
       bossDefeated: this.bossDefeated,
       bossName: activeBoss?.name || '',
-      bossPhase: this.bossPhaseText,
+      bossPhase: 'Form '+this.bossForm+'/3 · '+this.bossPhaseText,
+      sneaking:this.sneaking,detected:this.detected,comboCount:comboActive(this.combo,this.time)?this.combo.count:0,comboReady:comboActive(this.combo,this.time)&&this.combo.lights>=2,
+      miniBoss:elite?{name:elite.eliteName??'Mini-boss',hp:elite.hp,maxHP:elite.maxHP??8,phase:elite.hp<=(elite.maxHP??8)*.5?'Enraged':elite.attackPhase==='windup'?((elite.eliteRound??0)%2?'Orb volley':'Ground slam'):'Sentinel'}:undefined,
       bossHP: this.bossHP,
       bossMaxHP: activeBoss?.max || 1,
       goal: this.computeGoalText(),
@@ -4554,6 +4659,7 @@ export class ClaytopiaEngine {
 
   public reset(): void {
     this.debris.clear();this.impulses.clear();this.nav.clear();
+    this.sneaking=false;this.noiseUntil=0;this.detected=false;this.combo=emptyCombo();this.comboDamage=0;this.swingConfirmed=false;this.bufferedAttack=null;this.player.scale.y=1;this.bossForm=1;this.transformRemaining=0;
     for (const k in this.keys) this.keys[k] = false;
     this.jumpQueued = this.attackQueued = this.dodgeQueued = this.heavyQueued=this.specialQueued=false;
     this.jumps=0;this.challengeElapsed=0;this.specialCooldown=0;this.blockCooldown=0;this.petTimer=0;
@@ -4619,7 +4725,7 @@ export class ClaytopiaEngine {
         for (const e of this.currentStage().enemies || []) {
           e.alive = true;
           e.hp = e.maxHP??2;
-          e.cool = 0;e.t=0;e.b.rotation.x=0;e.attackPhase=undefined;if(e.warning)e.warning.visible=false;
+          e.cool = 0;e.t=0;e.eliteRound=0;e.b.rotation.x=0;e.attackPhase=undefined;if(e.warning)e.warning.visible=false;
           e.g.visible = true;
           if(this.stage===OPEN_WORLD_STAGE)e.h=overworldHeight(e.x,e.z);
           e.g.position.set(e.x, e.h, e.z);
@@ -4967,6 +5073,7 @@ export class ClaytopiaEngine {
       if(key==='g')this.heavyQueued=true;
       if(key==='e')this.specialQueued=true;
       if(key==='r')this.interact();
+      if(key==='c')this.toggleSneak();
     }
   }
 
