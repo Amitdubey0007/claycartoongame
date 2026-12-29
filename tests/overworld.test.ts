@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {REGION_PLANS,REGION_LAYOUT,REGION_SIZE,WORLD_MIN_X,WORLD_MIN_Z,WORLD_WIDTH,WORLD_DEPTH,overworldHeight,regionAt,regionGeometry,inOverworld,OverworldMap,START_REGION} from '../src/game/overworld.ts';
+import {REGION_PLANS,REGION_LAYOUT,REGION_SIZE,WORLD_MIN_X,WORLD_MIN_Z,WORLD_WIDTH,WORLD_DEPTH,overworldHeight,regionAt,regionGeometry,inOverworld,OverworldMap,START_REGION,SWIM_SITE,CLIMB_SITE,traversalAt} from '../src/game/overworld.ts';
 import {caveBlocked,expeditionPlan,onSurface} from '../src/game/exploration.ts';
 import {createWorldSpecs} from '../src/game/constants.ts';
 import {WorldArt} from '../src/game/worldArt.ts';
@@ -31,6 +31,14 @@ Object.defineProperty(globalThis,'document',{value:{createElement:()=>({width:64
 const art=new WorldArt(c=>new T.MeshStandardMaterial({color:c}),true);
 const root=new T.Group(),map=new OverworldMap(art,root);
 assert.equal(map.regions.length,12);
+assert.equal(traversalAt(SWIM_SITE.x,SWIM_SITE.z),'swim');assert.ok(overworldHeight(SWIM_SITE.x,SWIM_SITE.z)<SWIM_SITE.water-.4);
+assert.equal(traversalAt(CLIMB_SITE.x,CLIMB_SITE.z),'climb');assert.ok(overworldHeight(CLIMB_SITE.x,CLIMB_SITE.z)>1.6);
+assert.equal(traversalAt(SWIM_SITE.x+5,SWIM_SITE.z),undefined);
+assert.equal(traversalAt(CLIMB_SITE.x+5,CLIMB_SITE.z),undefined);
+assert.ok(!map.blocked(SWIM_SITE.x,SWIM_SITE.z,SWIM_SITE.water-.19));
+assert.ok(!map.blocked(CLIMB_SITE.x,CLIMB_SITE.z,overworldHeight(CLIMB_SITE.x,CLIMB_SITE.z)));
+assert.ok(root.getObjectByName('Swimmable tidal pool'));
+
 assert.equal(root.children.filter(o=>o.name.startsWith('terrain-')).length,12);
 let totalCoins=0;
 for(const r of map.regions){

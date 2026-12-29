@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v2.6.0
+# Claytopia Adventure — Web edition v2.7.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -73,3 +73,12 @@ Three.js is licensed under the MIT License (see LICENSE).
 - Low graphics keeps the sky/color cycle, skips precipitation particles and environment reflections, disables shadows/post-processing and uses simpler material detail. No new network dependency.
 
 Run `npm run test:climate` to verify clock, weather, shaders, asset bounds, and path connectivity with the new forest models.
+
+
+### v2.7 – Phase 2: blended motion and snow
+- Frostspire snowfall now mixes six-ray snowflake silhouettes with soft flakes, variable screen sizes, slow flutter and wind drift. Low graphics retains a limited snowfall effect.
+- Pip's Blender skeleton now has 17 clips: idle, walk, run, sprint, sneak, climb, swim, jump, fall, land, dodge, block, two alternating light attacks, heavy strike, skill and hit reaction. The animation mixer crossfades and matches locomotion playback to movement speed.
+- Combat resolves a single damage event at 44% of the swing; the visible strike arc follows the impact window. Interruptions cancel pending damage.
+- Guards and sentinels blend articulated arm swings, body tilt, stride rate and attack anticipation from actual movement. Existing enemy sculpts are preserved; they do not yet have individually skinned leg skeletons.
+- Open World: explore the climbable stepped hill at Royal Citadel (world x -14, z 10) and the tidal swimming pool at Coral Coast (x 22, z 45). Movement slows and uses the corresponding animation, and enemies can navigate the dedicated terrain. Generic scenery, sealed caves and campaign islands remain collision-protected. This is not unrestricted climbing or swimming outside the map.
+- Regenerate only the hero asset with `blender -b --python art/build_models.py -- --hero-only`.

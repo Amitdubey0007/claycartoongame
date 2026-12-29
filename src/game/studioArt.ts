@@ -71,6 +71,18 @@ export class StudioArt {
  }
  dispose(){this.geometries.forEach(g=>g.dispose());this.materials.forEach(m=>m.dispose());}
 }
+export function motionClip(s:MotionState){
+ if(s.dodge>0)return 'Dodge';
+ if(s.hit&&s.hit>0)return 'Hit';
+ if(s.strike>0)return s.attackType===2?'Skill':s.attackType===1?'Heavy':(s.attackSerial??0)%2===0?'Attack2':'Attack';
+ if(s.block)return 'Block';
+ if(s.locomotion==='climb')return 'Climb';
+ if(s.locomotion==='swim')return 'Swim';
+ if(!s.grounded)return s.vy<-.8?'Fall':'Jump';
+ if(s.land>.6)return 'Land';
+ if(s.speed>.22)return s.sneaking?'Sneak':s.speed>5.8?'Sprint':s.speed>4?'Run':'Walk';
+ return 'Idle';
+}
 export class StudioHero {
  readonly mixer:T.AnimationMixer;
  readonly actions=new Map<string,T.AnimationAction>();
@@ -88,7 +100,7 @@ export class StudioHero {
    this.mixer=new T.AnimationMixer(root);
    for(const clip of clips){
     const action=this.mixer.clipAction(clip);action.enabled=true;
-    if(clip.name==='Attack'||clip.name==='Dodge'){action.setLoop(T.LoopOnce,1);action.clampWhenFinished=true;}
+    if(['Attack','Attack2','Heavy','Skill','Dodge','Hit','Land'].includes(clip.name)){action.setLoop(T.LoopOnce,1);action.clampWhenFinished=true;}
     this.actions.set(clip.name,action);
    }
    root.updateWorldMatrix(true,true);
@@ -104,11 +116,11 @@ export class StudioHero {
    if(old&&old!==next){if(fade)next.crossFadeFrom(old,fade,false);else old.stop();}
  }
  update(state:MotionState,weapon:T.Object3D){
-   const name=state.dodge>0?'Dodge':state.strike>0?'Attack':state.block?'Block':!state.grounded?'Jump':state.speed>.22?'Run':'Idle';
+   const preferred=motionClip(state);const name=this.actions.has(preferred)?preferred:preferred==='Sprint'||preferred==='Walk'||preferred==='Sneak'?'Run':preferred==='Fall'?'Jump':['Attack2','Heavy','Skill'].includes(preferred)?'Attack':'Idle';
    this.transition(name);
    if(this.current){
-     if(name==='Run')this.current.setEffectiveTimeScale(T.MathUtils.clamp(state.speed/4.8,.45,1.65));
-     if(name==='Attack')this.current.setEffectiveTimeScale(this.current.getClip().duration/Math.max(.13,state.attackLength));
+     if(['Run','Walk','Sprint','Sneak','Climb','Swim'].includes(name)){const nominal=name==='Sprint'?7:name==='Walk'?3:name==='Sneak'?2.3:name==='Climb'?1.6:name==='Swim'?2.5:4.8;this.current.setEffectiveTimeScale(T.MathUtils.clamp(state.speed/nominal,.15,1.65));}
+     if(['Attack','Attack2','Heavy','Skill'].includes(name))this.current.setEffectiveTimeScale(this.current.getClip().duration/Math.max(.13,state.attackLength));
    }
    this.mixer.update(state.dt);
    if(this.grip){

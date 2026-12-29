@@ -1,7 +1,7 @@
 """Original Claytopia Blender asset workshop. Run: blender -b -t 2 --python art/build_models.py
 Coordinates below are game-space (X right, Y up, Z forward).
 All models are authored here; no external models or textures."""
-import bpy, math, os, random
+import bpy, math, os, random, sys
 from mathutils import Vector
 from math import sin,cos,pi
 ROOT=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'public','models')
@@ -139,6 +139,45 @@ def dodge(t):
  w=sin(pi*t);rot('Spine',.72*w);rot('ThighL',.5*w);rot('ThighR',.54*w);rot('ShinL',.65*w);rot('ShinR',.65*w);rot('ArmL',.35*w);rot('ArmR',.35*w)
 def idle_blink(t):
  idle(t);rig.pose.bones['Eyes'].scale.y=.08 if abs(t-.72)<.025 else 1
+def stride(t,amp,lean,knee):
+ q=2*pi*t
+ for tag,side in [('L',1),('R',-1)]:
+  w=side*sin(q);lift=max(0,side*cos(q))
+  rot('Thigh'+tag,amp*w);rot('Shin'+tag,knee*lift);rot('Foot'+tag,-.18*lift)
+  rot('Arm'+tag,-amp*w*.85,0,-side*.13);rot('Forearm'+tag,-.24-.25*lift)
+ rot('Spine',lean,0,.045*sin(q));rot('Head',-lean*.45)
+ rig.pose.bones['Root'].location.y=.025*abs(sin(q))
+def walk(t):stride(t,.43,-.035,.46)
+def sprint(t):stride(t,.84,-.23,.95)
+def sneak(t):stride(t,.45,-.28,.58)
+def climb(t):
+ q=t*2*pi
+ for tag,side in [('L',1),('R',-1)]:
+  w=side*sin(q);rot('Arm'+tag,-2.15+.65*w,0,-side*.28);rot('Forearm'+tag,-.35-.45*max(0,-w))
+  rot('Thigh'+tag,-.65-.45*w);rot('Shin'+tag,.8+.4*w)
+ rot('Spine',-.13);rot('Head',-.12)
+def swim(t):
+ q=t*2*pi
+ for tag,side in [('L',1),('R',-1)]:
+  w=side*sin(q);rot('Arm'+tag,-1.45+.8*w,0,-side*(.36+.22*cos(q)));rot('Forearm'+tag,-.48-.32*w)
+  rot('Thigh'+tag,.29*w);rot('Shin'+tag,.3+.22*w)
+ rot('Spine',-.45);rot('Head',.22)
+def fall(t):
+ jump(t);rot('ArmL',-.87,0,-.65);rot('ArmR',-.87,0,.65);rot('Spine',.17)
+def land(t):
+ w=sin(pi*t);rot('ThighL',-.48*w);rot('ThighR',-.48*w);rot('ShinL',.85*w);rot('ShinR',.85*w);rot('Spine',-.22*w)
+def slash2(t):
+ w=sin(pi*t);rot('Spine',-.12,w*-.71,.10*w);rot('ArmR',-.82-1.02*w,0,.78-1.45*w);rot('ForearmR',-.54*w);rot('ArmL',-.4*w,0,-.28)
+def heavy(t):
+ w=sin(pi*t);rot('Spine',-.23*w,0,.10*w);rot('ArmR',-2.75*w,0,.12);rot('ForearmR',-.6*w);rot('ArmL',-1.4*w,0,-.42);rot('ThighL',-.25*w);rot('ShinL',.4*w)
+def skill(t):
+ w=sin(pi*t);rot('Spine',-.18*w,.65*sin(2*pi*t));rot('ArmR',-1.8*w,0,.24-.8*w);rot('ArmL',-1.3*w,0,-.65*w);rot('ForearmR',-.45*w)
+def hit(t):
+ w=sin(pi*t);rot('Spine',.32*w,0,.12*w);rot('Head',.24*w);rot('ArmR',.45*w,0,.35*w);rot('ArmL',.45*w,0,-.35*w)
+def cycle(n,fn,length):
+ action(n,[(1+round(length*i/8),i/8) for i in range(9)],fn)
+cycle('Walk',walk,28);cycle('Sprint',sprint,14);cycle('Sneak',sneak,32);cycle('Climb',climb,30);cycle('Swim',swim,32)
+cycle('Fall',fall,16);cycle('Land',land,12);cycle('Attack2',slash2,18);cycle('Heavy',heavy,24);cycle('Skill',skill,25);cycle('Hit',hit,12)
 action('Idle',[(1,0),(16,.25),(37,.60),(42,.69),(44,.72),(46,.76),(61,1)],idle_blink)
 action('Run',[(1,0),(5,.25),(9,.5),(13,.75),(17,1)],run)
 action('Jump',[(1,0),(12,.5),(24,1)],jump)
@@ -147,6 +186,7 @@ action('Attack',[(1,0),(5,.25),(10,.62),(18,1)],attack)
 action('Dodge',[(1,0),(6,.5),(12,1)],dodge)
 bpy.context.scene.render.fps=30
 export('pip-rig')
+if '--hero-only' in sys.argv: raise SystemExit(0)
 # World landmark assets. All shapes have modelled surfaces, palette and independent silhouettes.
 def M(n,c):return mat(n,c)
 wood=M('Bark',(.24,.10,.046));leaf=M('Moss green',(.12,.32,.075));lightleaf=M('Leaf lime',(.34,.54,.12));red=M('Terra red',(.66,.16,.062));cream=M('Clay cream',(.76,.54,.30));stone=M('Sandstone',(.48,.28,.14));grey=M('Basalt',(.12,.105,.13));pink=M('Candy pink',(.79,.22,.36));blue=M('Ocean blue',(.075,.42,.51));purple=M('Amethyst',(.34,.19,.52));ice=M('Snow',(.73,.85,.89));amber=M('Amber',(.9,.40,.06));mint=M('Mint',(.19,.64,.46))

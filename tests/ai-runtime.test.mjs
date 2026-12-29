@@ -19,6 +19,11 @@ try {
     burst:()=>{e.bursts++},bursts:0,spawnOrb:()=>{e.shots++},shots:0});
   return e;
  };
+ // Attack damage is delivered once at the animation impact frame, not the input frame.
+ const combat=makeEngine(),impacts=[];
+ Object.assign(combat,{body:new T.Group(),swipe:new T.Group(),strike:0,attackLength:.4,attackType:0,attackSerial:0,immunity:0,specialCooldown:0,blockCooldown:0,attackQueued:true,heavyQueued:false,specialQueued:false,weapon:()=>({cool:.4,range:2,damage:1}),newWorldTick:(_dt,hit)=>{if(hit)impacts.push(combat.time);},tickOrbs:()=>{},activeExpedition:()=>undefined,wardrobe:{hero:'pip'}});
+ for(let i=0;i<15;i++){combat.time+=.04;combat.combatTick(.04);}
+ assert.equal(impacts.length,1);assert.ok(impacts[0]>=.16&&impacts[0]<=.24,'hit at animation apex');
  const data=Object.entries({forest:'fan',lava:'meteor',candy:'spiral',crystal:'cross',sky:'pounce',castle:'sweep',ice:'frost',desert:'rush',ocean:'volley',haunted:'ring',prehistoric:'slam',space:'beam'});
  for(const [theme,move] of data){
   const e=makeEngine(),g=new T.Group(),body=new T.Group(),ring=new T.Mesh(),boss={g,b:body,ring,stars:[],arms:[],base:0,x:0,z:0,max:10,name:theme+' guardian',kind:'spore',arena:{x:0,z:0,h:0,r:8,rz:8}};

@@ -81,9 +81,14 @@ export class WorldClimate{
  private particles=new Float32Array(MAX_PARTICLES*3);
  private drops=new Float32Array(MAX_PARTICLES*6);
  private seeds=Array.from({length:MAX_PARTICLES},(_,i)=>[rand(i*7+1),rand(i*7+4),rand(i*7+6)]);
- private pointMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{tint:{value:new T.Color()},opacity:{value:0},size:{value:4}},vertexShader:`uniform float size;varying float fade;
- void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(size*70./max(1.,-v.z),1.,17.);fade=smoothstep(1.,3.,-v.z)*(1.-smoothstep(24.,42.,-v.z));}`,fragmentShader:`uniform vec3 tint;uniform float opacity;varying float fade;
- void main(){float alpha=(1.-smoothstep(.12,.5,length(gl_PointCoord-.5)))*opacity*fade;gl_FragColor=vec4(tint,alpha);
+ private pointMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{tint:{value:new T.Color()},opacity:{value:0},size:{value:4},snow:{value:0},clock:{value:0}},vertexShader:`uniform float size;uniform float snow;attribute float flake;varying float fade;varying float grain;
+ void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;grain=flake;gl_PointSize=clamp(size*70./max(1.,-v.z)*mix(1.,.55+flake*1.25,snow),1.,mix(17.,26.,snow));fade=smoothstep(1.,3.,-v.z)*(1.-smoothstep(24.,42.,-v.z));}`,fragmentShader:`uniform vec3 tint;uniform float opacity;uniform float snow;uniform float clock;varying float fade;varying float grain;
+ void main(){vec2 p=gl_PointCoord-.5;float r=length(p);float a=atan(p.y,p.x)+grain*6.283+clock*(grain-.5)*1.2;
+ float ray=abs(sin(a*3.));float stem=1.-smoothstep(.10,.29,ray);
+ float forks=(1.-smoothstep(.10,.26,abs(sin(a*6.))))*smoothstep(.18,.26,r)*(1.-smoothstep(.34,.43,r));
+ float crystal=max(1.-smoothstep(.055,.13,r),max(stem*(1.-smoothstep(.39,.49,r)),forks));
+ float puff=1.-smoothstep(.08,.48,r);
+ float alpha=mix(puff,mix(crystal,puff,step(.47,grain)*.85),snow)*opacity*fade;gl_FragColor=vec4(tint,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`});
@@ -99,6 +104,7 @@ export class WorldClimate{
  private disposed=false;
  constructor(private scene:T.Scene,private key:T.DirectionalLight,private rim:T.DirectionalLight,private hemi:T.HemisphereLight,private renderer:T.WebGLRenderer,private skyTexture:(theme:Biome)=>T.Texture){
   this.sky.frustumCulled=false;this.sky.renderOrder=-1000;this.sky.name='Living sky';
+  this.geo.setAttribute('flake',new T.BufferAttribute(Float32Array.from(this.seeds,s=>s[0]),1));
   this.geo.setAttribute('position',new T.BufferAttribute(this.particles,3).setUsage(T.DynamicDrawUsage));
   this.rainGeo.setAttribute('position',new T.BufferAttribute(this.drops,3).setUsage(T.DynamicDrawUsage));
   this.points.frustumCulled=false;this.rain.frustumCulled=false;this.points.renderOrder=3;this.rain.renderOrder=3;
@@ -143,19 +149,20 @@ export class WorldClimate{
   this.sky.position.copy(camera.position);this.skyMaterial.uniforms.skyTop.value.lerp(this.top,blend);this.skyMaterial.uniforms.skyHorizon.value.lerp(this.horizon,blend);
   this.skyMaterial.uniforms.solarDirection.value.copy(this.tmp);this.moon.copy(this.tmp);this.moon.x*=-1;this.moon.z*=-1;this.skyMaterial.uniforms.moonDirection.value.copy(this.moon);
   this.skyMaterial.uniforms.dayAmount.value=T.MathUtils.lerp(this.skyMaterial.uniforms.dayAmount.value,day,blend);this.skyMaterial.uniforms.cloudCover.value=T.MathUtils.lerp(this.skyMaterial.uniforms.cloudCover.value,c.overcast,blend);this.skyMaterial.uniforms.twilight.value=c.twilight;this.skyMaterial.uniforms.time.value=t;this.skyMaterial.uniforms.starsEnabled.value=theme==='space'?1.7:1;
-  const precip=c.weather!=='clear'&&quality.particles>0;
+  const snow=w.kind==='snow',budget=snow?Math.max(120,quality.particles):quality.particles;
+  const precip=c.weather!=='clear'&&budget>0;
   const wet=w.kind==='rain'||w.kind==='storm';
   this.points.visible=precip&&!wet;this.rain.visible=precip&&wet;
   if(precip){
-   const wind=c.wind*(reduced?.28:1),speed=t*(reduced?.45:1),count=Math.min(quality.particles,Math.ceil(quality.particles*c.intensity));
-   const spread=20,high=15;
+   const wind=c.wind*(reduced?.28:1),speed=t*(reduced?.45:1),count=Math.min(budget,Math.ceil(budget*(snow?.63+c.intensity*.37:c.intensity)));
+   const spread=snow?15:20,high=snow?11:15;
    for(let i=0;i<count;i++){
-    const [sx,sy,sz]=this.seeds[i],x=wrap(sx*spread+speed*wind,spread)-spread/2+center.x,z=wrap(sz*spread+speed*wind*.37,spread)-spread/2+center.z,y=wrap(sy*high-speed*w.fall,high)+center.y-1;
+    const [sx,sy,sz]=this.seeds[i],x=wrap(sx*spread+speed*wind,spread)-spread/2+center.x,z=wrap(sz*spread+speed*wind*.37,spread)-spread/2+center.z,y=wrap(sy*high-speed*w.fall*(snow?.45+sz*.45:1),high)+center.y-1;
     if(wet){const j=i*6,len=.48+.30*sy;this.drops.set([x,y,z,x-wind*.035,y+len,z-wind*.013],j);}
-    else{const j=i*3;this.particles[j]=x+Math.sin(speed*.8+i)*.14;this.particles[j+1]=y;this.particles[j+2]=z;}
+    else{const j=i*3;this.particles[j]=x+Math.sin(speed*(snow?.8+sx*.45:.8)+i)*(snow?.65:.14);this.particles[j+1]=y;this.particles[j+2]=z+(snow?Math.cos(speed*.77+i)*.46:0);}
    }
    if(wet){this.rainGeo.setDrawRange(0,count*2);this.rainGeo.attributes.position.needsUpdate=true;this.lineMaterial.color.setHex(w.color);this.lineMaterial.opacity=.25+c.intensity*.36;}
-   else{this.geo.setDrawRange(0,count);this.geo.attributes.position.needsUpdate=true;this.pointMaterial.uniforms.tint.value.setHex(w.color);this.pointMaterial.uniforms.opacity.value=.24+c.intensity*.44;this.pointMaterial.uniforms.size.value=w.kind==='snow'?1.7:w.kind==='mist'?8:w.kind==='dust'?2.5:1.3;}
+   else{this.geo.setDrawRange(0,count);this.geo.attributes.position.needsUpdate=true;this.pointMaterial.uniforms.tint.value.setHex(w.color);this.pointMaterial.uniforms.snow.value=snow?1:0;this.pointMaterial.uniforms.clock.value=speed;this.pointMaterial.uniforms.opacity.value=snow?.75+c.intensity*.22:.24+c.intensity*.44;this.pointMaterial.uniforms.size.value=snow?3.8:w.kind==='mist'?8:w.kind==='dust'?2.5:1.3;}
   }
  }
  dispose(){this.disposed=true;this.sky.removeFromParent();this.points.removeFromParent();this.rain.removeFromParent();this.scene.environment=null;this.geo.dispose();this.rainGeo.dispose();this.skyGeometry.dispose();this.skyMaterial.dispose();this.pointMaterial.dispose();this.lineMaterial.dispose();}

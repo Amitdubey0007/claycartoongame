@@ -46,6 +46,10 @@ assert.equal(sun.shadow.mapSize.x,2048);assert.equal(system.sky.position.distanc
 const midday=sun.intensity;system.update('ice',52,'night',center,camera,false,1);
 assert.ok(system.points.visible&&!system.rain.visible);assert.ok(sun.intensity<midday);
 const positions=system.points.geometry.getAttribute('position');assert.ok(Array.from(positions.array).every(Number.isFinite));
+assert.equal((system.points.material as T.ShaderMaterial).uniforms.snow.value,1);
+assert.ok(system.points.geometry.drawRange.count>100);
+assert.ok((system.points.material as T.ShaderMaterial).fragmentShader.includes('crystal'));
+system.configure('low');system.update('ice',52,'day',center,camera,false,1);assert.ok(system.points.visible&&system.points.geometry.drawRange.count>60);
 system.configure('low');system.update('forest',52,'day',center,camera,true,1);
 assert.ok(!system.rain.visible&&!system.points.visible&&!system.sky.visible);assert.equal(scene.environment,null);assert.equal(fakeRenderer.shadowMap.enabled,false);
 system.dispose();assert.equal(scene.children.length,0);

@@ -41,7 +41,18 @@ const smooth=(v:number)=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v);};
 function sample(x:number,z:number){
  const r=regionAt(x,z),dx=Math.abs(x-r.x),dz=Math.abs(z-r.z);
  const rise=(d:number)=>smooth((d-10)/4)*smooth((18-d)/4);
+ const pool=Math.hypot(x-SWIM_SITE.x,z-SWIM_SITE.z);
+ if(pool<SWIM_SITE.r)return -.92*(1-smooth((pool-1.4)/2.1));
+ const climb=Math.hypot(x-CLIMB_SITE.x,z-CLIMB_SITE.z);
+ if(climb<CLIMB_SITE.r)return 1.8*(1-smooth((climb-.7)/2.8));
  return heights[r.theme]*rise(dx)*rise(dz);
+}
+// Authored, optional traversal sites: never grant climbing on generic scenery or cave seals.
+export const SWIM_SITE={x:22,z:45,r:3.5,water:-.22};
+export const CLIMB_SITE={x:-14,z:10,r:3.5};
+export function traversalAt(x:number,z:number):'swim'|'climb'|undefined{
+ if(Math.hypot(x-SWIM_SITE.x,z-SWIM_SITE.z)<SWIM_SITE.r&&overworldHeight(x,z)<-.36)return 'swim';
+ if(Math.hypot(x-CLIMB_SITE.x,z-CLIMB_SITE.z)<CLIMB_SITE.r)return 'climb';
 }
 /** Matches the actual mesh triangles, not a different smoothing function. */
 export function overworldHeight(x:number,z:number){
@@ -117,7 +128,7 @@ export class OverworldMap {
    const rng=seeded(718+index*39);
    for(let i=0;i<32;i++){
     const dx=(rng()-.5)*30,dz=(rng()-.5)*30;
-    if(Math.abs(dx)<2||Math.abs(dz)<2||Math.abs(dx)<7&&Math.abs(dz)<14||Math.hypot(dx-3,dz+9)<6.5)continue;
+    if(Math.hypot(plan.x+dx-SWIM_SITE.x,plan.z+dz-SWIM_SITE.z)<4.4||Math.hypot(plan.x+dx-CLIMB_SITE.x,plan.z+dz-CLIMB_SITE.z)<4.4||Math.abs(dx)<2||Math.abs(dz)<2||Math.abs(dx)<7&&Math.abs(dz)<14||Math.hypot(dx-3,dz+9)<6.5)continue;
     const x=plan.x+dx,z=plan.z+dz,h=overworldHeight(x,z);
     const loc=a.group(g,x,h,z);markSolid(loc);
     if(theme==='ice'||theme==='crystal'||theme==='space'){a.gem(loc,accent,0,.22,0,.15,.36,.17);}
@@ -136,6 +147,14 @@ export class OverworldMap {
     const side=theme==='forest'?-1:1;
     const points:[number,number][]=[[side*15,5],[side*13.5,8],[side*11.5,11],[side*12.6,14],[side*15,16]].map(([dx,dz])=>[plan.x+dx,plan.z+dz]);
     a.environment.river(g,points,theme,overworldHeight);
+   }
+   if(theme==='ocean'){
+    const water=new T.Mesh(new T.CircleGeometry(2.95,48),new T.MeshStandardMaterial({color:0x54b9c5,roughness:.23,metalness:.06,transparent:true,opacity:.72,depthWrite:false,side:T.DoubleSide}));
+    water.rotation.x=-Math.PI/2;water.position.set(SWIM_SITE.x,SWIM_SITE.water,SWIM_SITE.z);water.name='Swimmable tidal pool';g.add(water);
+    for(let j=0;j<7;j++){const q=j*Math.PI*2/7;a.ball(g,0x9abcb1,SWIM_SITE.x+3.6*Math.cos(q),.10,SWIM_SITE.z+3.6*Math.sin(q),.26,.17,.22);}
+   }
+   if(theme==='castle'){
+    for(let j=0;j<8;j++){const z=CLIMB_SITE.z-2.7+j*.28;const x=CLIMB_SITE.x; a.cube(g,0xc49b68,x,overworldHeight(x,z)+.047,z,.56,.06,.10);}
    }
    const expedition=new ExpeditionWorld(a,g,index+201,theme,plan.guideStart,{continuous:true});
    // Move the spread-out pickup heights to their exact terrain surface.

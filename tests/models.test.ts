@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {StudioArt} from '../src/game/studioArt.ts';
+import {StudioArt,motionClip} from '../src/game/studioArt.ts';
 import type {Biome} from '../src/game/worldArt.ts';
 const loader=new GLTFLoader();
 async function read(name:string){
@@ -11,7 +11,7 @@ async function read(name:string){
 }
 const hero=await read('pip-rig');
 const names=hero.animations.map(a=>a.name).sort();
-assert.deepEqual(names,['Attack','Block','Dodge','Idle','Jump','Run']);
+assert.deepEqual(names,['Attack','Attack2','Block','Climb','Dodge','Fall','Heavy','Hit','Idle','Jump','Land','Run','Skill','Sneak','Sprint','Swim','Walk']);
 let meshes=0,bones=0;
 hero.scene.traverse(o=>{
  if(o instanceof T.SkinnedMesh){meshes++;assert.ok(o.skeleton.bones.length>=16);assert.ok(o.geometry.getAttribute('skinWeight'));}
@@ -38,6 +38,12 @@ motion.grounded=false;motion.vy=8;for(let i=0;i<20;i++)rig.update(motion,weapon)
 assert.ok(run.angleTo(knee.quaternion)>.05,'jump pose actually changes knee');
 motion.grounded=true;motion.strike=.4;for(let i=0;i<15;i++)rig.update(motion,weapon);
 assert.ok(weapon.position.toArray().every(Number.isFinite),'weapon attachment follows skeleton');
+assert.equal(motionClip({...motion,strike:0,speed:2.8}), 'Walk');
+assert.equal(motionClip({...motion,strike:0,speed:7}), 'Sprint');
+assert.equal(motionClip({...motion,strike:0,locomotion:'climb'}), 'Climb');
+assert.equal(motionClip({...motion,strike:0,locomotion:'swim'}), 'Swim');
+assert.equal(motionClip({...motion,attackType:1}), 'Heavy');
+assert.equal(motionClip({...motion,attackType:2}), 'Skill');
 for(const b of biomes)assert.ok(art.landmark(b));
 rig.dispose();art.dispose();
-console.log('13 Blender GLBs parsed; 16-bone hero, six clips, landmark bounds, skinned poses and hand attachment verified.');
+console.log('13 Blender GLBs parsed; 16-bone hero, 17 clips, landmark bounds, skinned poses and hand attachment verified.');
