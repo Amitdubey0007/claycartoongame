@@ -15,6 +15,7 @@ export const DEFAULT_WARDROBE: WardrobeState = {
   hat: 'gold',
   weapon: 'sword',
   graphics: 'medium',
+  lighting: 'cycle',
   accessory: 'scarf',
 };
 

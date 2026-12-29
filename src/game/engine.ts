@@ -1,3 +1,5 @@
+import {WorldClimate,climateAt,formatWorldTime} from './climate';
+import {applyFlowFinish,flowClock,flowQuality,seaKind} from './water';
 import {BossRevealEffect} from './bossEffects';
 import {BOSS_FORMS,SENTINEL_NAMES,transformationDuration,transformationPose} from './bossPresentation';
 import {squadAssignments,detectHero,emptyCombo,comboActive,comboBonus,confirmCombo,nextBossPhase,findEliteSpot,type CombatRole,type BossPhase} from './tactics';
@@ -9,7 +11,7 @@ import {ENVIRONMENT} from './environment';
 import {OPEN_WORLD_STAGE,OverworldMap,inOverworld,overworldHeight,REGION_PLANS,START_REGION,WORLD_WIDTH,WORLD_DEPTH,WORLD_MIN_X,WORLD_MIN_Z} from './overworld';
 import {coinLayout,claimQuest,questClaimed} from './exploration';
 import {ExpeditionWorld,type ExpeditionEvent} from './expeditionWorld';
-import {applyClayFinish} from './clayFinish';
+import {applyClayFinish,clayDetail,clayWetness} from './clayFinish';
 import {StudioArt,StudioHero,type StudioAssets,type CreatureRig} from './studioArt';
 import * as T from 'three';
 import {sculptGeometry,type ClayVolume} from './sculpt';
@@ -282,6 +284,9 @@ export class ClaytopiaEngine {
   private rimLight!:T.DirectionalLight;
   private ambientLight!:T.HemisphereLight;
   private skyClouds:T.Group[]=[];
+  private cloudPositions:T.Vector3[]=[];
+  private climate?:WorldClimate;
+  private seaFlow?:ReturnType<typeof applyFlowFinish>;
   private atmosphere!:T.Points<T.BufferGeometry,T.PointsMaterial>;
   private slab = new RoundedBoxGeometry(2,.48,2,3,.10);
   private sphere!: T.SphereGeometry;
@@ -541,6 +546,7 @@ export class ClaytopiaEngine {
     this.worldArt=new WorldArt(c=>this.mat(c,.055),this.compatibilityMode,this.studio);
     this.initWorlds();
     this.initAtmosphere();
+    this.climate=new WorldClimate(this.scene,this.keyLight,this.rimLight,this.ambientLight,this.renderer,t=>this.worldArt.environment.sky(t));
     if(!this.compatibilityMode&&this.renderer.extensions.has('EXT_color_buffer_float')){try{this.cinema=new CinemaRenderer(this.renderer,this.scene,this.camera);}catch(e){console.warn('Cinematic effects unavailable; using direct rendering.');}}
     this.applyBiomeLook('forest');
     this.initBindings();
@@ -580,10 +586,11 @@ export class ClaytopiaEngine {
     this.ambientLight.intensity=theme==='haunted'||theme==='space'?1.12:1.42;
     (this.scene.fog as T.FogExp2).density=look.fog;
     (this.scene.fog as T.FogExp2).color.setHex(look.horizon);
-    this.scene.background=this.compatibilityMode?new T.Color(look.horizon):this.worldArt.environment.sky(theme);
+    if(!this.climate)this.scene.background=this.compatibilityMode?new T.Color(look.horizon):this.worldArt.environment.sky(theme);
     this.renderer.toneMappingExposure=look.exposure;
     this.sea.material.color.setHex(look.sea);
-    this.sea.material.roughness=theme==='lava'||theme==='desert'||theme==='space'?.87:.55;
+    this.sea.material.roughness=theme==='lava'||theme==='desert'||theme==='space'?.87:theme==='ice'?.42:.35;
+    this.seaFlow?.setKind(seaKind(theme));
     const cloudVisible=['forest','ice','sky','candy','castle','desert','prehistoric'].includes(theme);
     this.skyClouds.forEach(g=>g.visible=cloudVisible);
     if(this.atmosphere){
@@ -611,6 +618,8 @@ export class ClaytopiaEngine {
         localStorage.getItem('claytopia.wardrobe') || '{}',
       );
       Object.assign(this.wardrobe, savedWardrobe);
+      if(!['cycle','day','dusk','night'].includes(this.wardrobe.lighting))this.wardrobe.lighting='cycle';
+      if(!['low','medium','high'].includes(this.wardrobe.graphics))this.wardrobe.graphics='medium';
       if(!this.profile.heroes.includes(this.wardrobe.hero))this.wardrobe.hero='pip';
       if(!this.profile.pets.includes(this.wardrobe.pet))this.wardrobe.pet='none';
     } catch {
@@ -724,7 +733,7 @@ export class ClaytopiaEngine {
     this.scene.add(sun);this.scene.add(sun.target);
     const fill = this.rimLight=new T.DirectionalLight(0xbdefff, 1.05);
     fill.position.set(12, 9, -15);
-    this.scene.add(fill);
+    this.scene.add(fill);this.scene.add(fill.target);
 
     // Handmade plasticine bump & mottled pigment canvas textures.
     const tex = document.createElement('canvas');
@@ -1100,7 +1109,7 @@ export class ClaytopiaEngine {
         bumpScale: 0.003,
       }),
     );
-    applyClayFinish(this.sea.material,'water');
+    this.seaFlow=applyFlowFinish(this.sea.material,'water');
     this.sea.rotation.x = -Math.PI / 2;
     this.sea.position.y = -1.05;
     this.sea.receiveShadow = true;
@@ -2310,7 +2319,7 @@ export class ClaytopiaEngine {
         Math.cos(a) * dist,
       );
       c.rotation.y = a;
-      this.skyClouds.push(c);
+      this.skyClouds.push(c);this.cloudPositions.push(c.position.clone());
       for (let j = 0; j < 5; j++) {
         const cloud = this.blob(
           cloudMaterial,
@@ -3042,6 +3051,7 @@ export class ClaytopiaEngine {
           : Math.min(window.devicePixelRatio, 1.05),
     );
     this.renderer.shadowMap.enabled = q !== 'low';
+    this.climate?.configure(q);clayDetail.value=q==='high'?1:q==='medium'?.55:0;flowQuality.value=q==='high'?1:q==='medium'?.60:0;
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.cinema?.configure(q,window.innerWidth,window.innerHeight);
     try {
@@ -4055,7 +4065,7 @@ export class ClaytopiaEngine {
     if (!this.paused) {
       this.time += dt;
       this.updateAtmosphere(dt);
-      this.worldArt.environment.update(this.currentStage().world,this.time);
+      this.worldArt.environment.update(this.currentStage().world,this.time,this.reducedMotion?.18:Math.min(1.75,.5+climateAt(this.currentStage().theme||'forest',this.time,this.wardrobe.lighting,false).wind*.65));
       this.challengeTick(dt);
       if(this.paused)return;
       if (this.stage === 2) this.moveFerries(this.time);
@@ -4391,6 +4401,16 @@ export class ClaytopiaEngine {
     clipCamera(this.focus,this.camera.position,(x,y,z)=>this.cameraBlocked(x,y,z),this.cameraSafe);
     this.camera.position.copy(this.cameraSafe);
     this.camera.lookAt(this.look);
+    const theme=this.currentStage().theme||'forest',weather=climateAt(theme,this.time,this.wardrobe.lighting,this.reducedMotion);
+    flowClock.value=this.time;
+    this.climate?.update(theme,this.time,this.wardrobe.lighting,this.player.position,this.camera,this.reducedMotion,dt);
+    clayWetness.value=damp(clayWetness.value,(weather.weather==='rain'||weather.weather==='storm')?weather.intensity:0,dt,1.6);
+    for(let i=0;i<this.skyClouds.length;i++){
+      const cloud=this.skyClouds[i],base=this.cloudPositions[i],wind=this.reducedMotion?.12:weather.wind;
+      cloud.position.copy(base);
+      cloud.position.x+=(this.stage===OPEN_WORLD_STAGE?this.player.position.x:0)+Math.sin(this.time*.044+i)*wind*3.2;
+      cloud.position.z+=(this.stage===OPEN_WORLD_STAGE?this.player.position.z:0)+Math.cos(this.time*.029+i)*1.4;
+    }
     if(this.cinema)this.cinema.draw(this.scene,dt,this.time,this.camera.position.distanceTo(this.look));else this.renderer.render(this.scene,this.camera);
   };
 
@@ -4582,6 +4602,7 @@ export class ClaytopiaEngine {
     refreshDay(this.profile);
     const info = this.currentStage();
     const activeBoss = this.hasBoss() ? this.activeBoss() : null;
+    const climate=climateAt(info.theme||'forest',this.time,this.wardrobe.lighting,this.reducedMotion);
     const elite=(info.enemies||[]).filter(e=>e.role==='elite'&&e.alive&&(this.stage!==OPEN_WORLD_STAGE||e.region===info.theme)&&Math.hypot(e.g.position.x-this.player.position.x,e.g.position.z-this.player.position.z)<7)
       .sort((a,b)=>a.g.position.distanceToSquared(this.player.position)-b.g.position.distanceToSquared(this.player.position))[0];
     const stageNames: string[] = [];
@@ -4600,6 +4621,7 @@ export class ClaytopiaEngine {
       stage: this.stage,
       stageName: info.name,
       biomeName:BIOME_ART[info.theme||'forest'].name,
+      climateLabel:formatWorldTime(climate.hour)+' · '+climate.label,
       levelStyle:this.stage===OPEN_WORLD_STAGE?'Continuous open world':info.design?.label||'Classic adventure',
       missionProgress:this.missionProgress(),
       expedition:this.activeExpedition()?.status(this.player.position),
@@ -5135,6 +5157,7 @@ export class ClaytopiaEngine {
     this.debris.dispose();this.impulses.clear();this.nav.clear();
     this.bossReveal?.dispose();this.studioHero?.dispose();this.studio?.dispose();this.cinema?.dispose();this.heroSculpts.forEach(g=>g.dispose());
     this.worldArt.environment.dispose();this.worldArt.geometries.forEach(g=>g.dispose());this.worldArt.materials.forEach(m=>m.dispose());this.worldArt.shadowMaterial.map?.dispose();this.worldArt.shadowMaterial.dispose();
+    this.climate?.dispose();this.sea.geometry.dispose();this.sea.material.dispose();
     this.atmosphere.geometry.dispose();this.atmosphere.material.map?.dispose();this.atmosphere.material.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {

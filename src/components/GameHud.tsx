@@ -87,6 +87,7 @@ export function GameHud({
             <div className="subtitle" id="stageName">
               {hud.stageName}
             </div>
+            {hud.climateLabel&&<div className="climate-label">{hud.climateLabel}</div>}
           </div>
         </div>
         <div className="coinpanel">

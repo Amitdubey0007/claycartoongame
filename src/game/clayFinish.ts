@@ -21,8 +21,12 @@ float clayNoise(vec3 p) {
 }
 `;
 
+export const clayDetail={value:1};
+export const clayWetness={value:0};
+
 export function applyClayFinish(material: MeshStandardMaterial, style:'clay'|'water'='clay') {
  material.onBeforeCompile=shader=>{
+   shader.uniforms.clayDetail=clayDetail;shader.uniforms.clayWetness=clayWetness;
    shader.vertexShader=shader.vertexShader.replace('#include <common>',
      '#include <common>\nvarying vec3 vClaySurface;').replace('#include <begin_vertex>',
      '#include <begin_vertex>\nvClaySurface=position;');
@@ -35,10 +39,20 @@ export function applyClayFinish(material: MeshStandardMaterial, style:'clay'|'wa
       vec3 fineP=vClaySurface*21.0+vec3(17.2,9.1,3.7);
       float aa=1.0-smoothstep(.25,1.0,length(fwidth(fineP)));
       float fine=clayNoise(fineP);
-      diffuseColor.rgb*=1.0+.055*(broad-.5)+.018*aa*(fine-.5);
+      diffuseColor.rgb*=1.0+.086*(broad-.5)+.025*aa*(fine-.5);
+      // Small, isolated thumb-smoothed patches. No concentric bump ridges or hard lines.
+      float pressed=0.;
+      if(clayDetail>.01){
+        pressed=smoothstep(.69,.92,clayNoise(vClaySurface*2.7+vec3(7.,2.,14.)));
+        float pores=clayNoise(vClaySurface*35.0+vec3(3.,17.,5.));
+        float feather=1.-smoothstep(.2,.9,length(fwidth(vClaySurface*35.)));
+        diffuseColor.rgb*=1.0+clayDetail*feather*(.022*(pores-.5)-.038*pressed);
+      }
+      diffuseColor.rgb*=1.-clayWetness*.055;
    `;
-   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+noiseGLSL)
+   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float clayDetail,clayWetness;\n'+noiseGLSL)
       .replace('#include <color_fragment>','#include <color_fragment>\n'+pigment);
+   if(style==='clay')shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+clayDetail*(.035*(fine-.5)-.06*pressed)-clayWetness*.17,.44,1.);');
  };
- material.customProgramCacheKey=()=> 'smooth-clay-161-'+style;
+ material.customProgramCacheKey=()=> 'smooth-clay-260-'+style;
 }

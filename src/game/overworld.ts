@@ -124,6 +124,19 @@ export class OverworldMap {
     else if(theme==='castle'||theme==='desert'){a.cube(loc,trim,0,.055,0,.24,.065,.17);}
     else {a.ball(loc,base,0,.09,0,.23,.11,.20);a.ball(loc,detail,.09,.22,0,.10,.19,.10);}
    }
+   if(theme==='forest'||theme==='prehistoric'){
+    for(let i=0;i<20;i++){
+     const side=i%2?1:-1,dx=side*(3.7+(i%5)*.77),dz=-14+(Math.floor(i/2))*3.1;
+     if(Math.abs(dz)<2.1||Math.hypot(dx-3,dz+9)<6.4)continue;
+     const x=plan.x+dx,z=plan.z+dz;
+     a.environment.foliagePatch(g,x,overworldHeight(x,z),z,i,theme);
+    }
+   }
+   if(['forest','prehistoric','ocean'].includes(theme)){
+    const side=theme==='forest'?-1:1;
+    const points:[number,number][]=[[side*15,5],[side*13.5,8],[side*11.5,11],[side*12.6,14],[side*15,16]].map(([dx,dz])=>[plan.x+dx,plan.z+dz]);
+    a.environment.river(g,points,theme,overworldHeight);
+   }
    const expedition=new ExpeditionWorld(a,g,index+201,theme,plan.guideStart,{continuous:true});
    // Move the spread-out pickup heights to their exact terrain surface.
    plan.coins.forEach(q=>q.h=overworldHeight(q.x,q.z));plan.guards.forEach(q=>q.h=overworldHeight(q.x,q.z));

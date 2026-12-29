@@ -25,9 +25,9 @@ export class CinemaRenderer{
    this.ao.kernelRadius=5;this.ao.minDistance=.003;this.ao.maxDistance=.055;
    this.composer.addPass(this.ao);
    this.grade=new ShaderPass({
-     uniforms:{tDiffuse:{value:null},tDepth:{value:this.ao.normalRenderTarget.depthTexture},texel:{value:new T.Vector2(1/800,1/500)},focus:{value:8.5},depthOn:{value:0},time:{value:0},camNear:{value:camera.near},camFar:{value:camera.far}},
+     uniforms:{tDiffuse:{value:null},tDepth:{value:this.ao.normalRenderTarget.depthTexture},texel:{value:new T.Vector2(1/800,1/500)},focus:{value:8.5},depthOn:{value:0},bloomOn:{value:0},time:{value:0},camNear:{value:camera.near},camFar:{value:camera.far}},
      vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-     fragmentShader:`uniform sampler2D tDiffuse,tDepth;uniform vec2 texel;uniform float focus,depthOn,time,camNear,camFar;varying vec2 vUv;
+     fragmentShader:`uniform sampler2D tDiffuse,tDepth;uniform vec2 texel;uniform float focus,depthOn,bloomOn,time,camNear,camFar;varying vec2 vUv;
      float viewDepth(float z){return camNear*camFar/(camFar-z*(camFar-camNear));}
      void main(){
        vec3 c=texture2D(tDiffuse,vUv).rgb;
@@ -38,11 +38,20 @@ export class CinemaRenderer{
          vec3 s=(texture2D(tDiffuse,vUv+r*vec2(1.,.5)).rgb+texture2D(tDiffuse,vUv+r*vec2(-1.,-.5)).rgb+texture2D(tDiffuse,vUv+r*vec2(-.5,1.)).rgb+texture2D(tDiffuse,vUv+r*vec2(.5,-1.)).rgb)*.25;
          c=mix(c,s,min(.53,blur*.34));
        }
-       float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.055);
+       // A restrained high-tier optical highlight, not fog covering the whole scene.
+       if(bloomOn>.5){
+         vec2 r=texel*3.4;
+         vec3 glow=(max(texture2D(tDiffuse,vUv+vec2(r.x,0.)).rgb-vec3(1.05),vec3(0.))+
+                    max(texture2D(tDiffuse,vUv-vec2(r.x,0.)).rgb-vec3(1.05),vec3(0.))+
+                    max(texture2D(tDiffuse,vUv+vec2(0.,r.y)).rgb-vec3(1.05),vec3(0.))+
+                    max(texture2D(tDiffuse,vUv-vec2(0.,r.y)).rgb-vec3(1.05),vec3(0.)))*.25;
+         c+=glow*.14;
+       }
+       float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.045);
        vec2 q=(vUv-.5)*vec2(1.,.84);float edge=smoothstep(.16,.72,length(q));
-       c*=1.-edge*.14;
+       c*=1.-edge*.09;
        float grain=fract(sin(dot(gl_FragCoord.xy+floor(time*12.),vec2(12.9898,78.233)))*43758.5453)-.5;
-       c+=grain*.012*(.5+min(l,1.));
+       c+=grain*.004*(.5+min(l,1.));
        gl_FragColor=vec4(max(c,vec3(0.)),1.);
      }`
    });
@@ -52,7 +61,7 @@ export class CinemaRenderer{
  configure(q:GraphicsQuality,w:number,h:number){
    this.active=q!=='low'&&this.renderer.extensions.has('EXT_color_buffer_float');
    this.high=this.active&&q==='high';
-   this.ao.enabled=this.high;this.grade.uniforms.depthOn.value=this.high?1:0;
+   this.ao.enabled=this.high;this.grade.uniforms.depthOn.value=this.high?1:0;this.grade.uniforms.bloomOn.value=this.high?1:0;
    const ratio=Math.min(1.15,this.renderer.getPixelRatio(),Math.sqrt(1500000/(w*h)));
    this.composer.setPixelRatio(Math.max(.5,ratio));this.composer.setSize(w,h);
    this.grade.uniforms.texel.value.set(1/(w*ratio),1/(h*ratio));

@@ -8,7 +8,7 @@ import type {
   ExplorerProfile, HeroId,PetId,
   AccessoryId,
   CoatId,
-  GraphicsQuality,
+  GraphicsQuality,LightingMode,
   HatId,
   StoreState,
   WardrobeState,
@@ -153,7 +153,16 @@ export function WardrobeModal({
             >
               <option value="low">Low · faster</option>
               <option value="medium">Medium · balanced</option>
-              <option value="high">High · detailed</option>
+              <option value="high">High · cinematic</option>
+            </select>
+          </label>
+          <label>
+            World lighting
+            <select value={wardrobe.lighting} onChange={e=>onChange('lighting',e.target.value as LightingMode)}>
+              <option value="cycle">Automatic day &amp; night</option>
+              <option value="day">Daylight</option>
+              <option value="dusk">Golden hour</option>
+              <option value="night">Moonlight</option>
             </select>
           </label>
         </div>

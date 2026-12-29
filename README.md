@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v2.5.0
+# Claytopia Adventure — Web edition v2.6.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -64,3 +64,12 @@ Three.js is licensed under the MIT License (see LICENSE).
 - At 70% and 35% health, a cinematic sequence crouches, rises, reveals the new 3D sculpt and settles back into combat, with a skippable orbit camera, expanding energy rings, orbiting fragments and local impact particles. Reduced-motion/compatibility mode uses a brief static reveal.
 - The sentinel deck includes 12 species-specific names and silhouettes; every new sculpt has articulated arms, eyes and eyebrows. Source workshop: `art/build_boss_forms.py`.
 - No online asset service is required. Missing packs gracefully use the existing procedural/Blender models. Models share one GLB per region.
+
+### v2.6 – Phase 1: living clay worlds
+- Original detailed Blender treehouse, mushroom cottage and woodland well in the forest, with sculpted timber, roofing, windows, foliage and clay flowers. Other 11 regions keep their existing biome-specific models.
+- Six-minute world day/night cycle, selectable Daylight / Golden hour / Moonlight, and 12 biome-specific weather profiles (rain, storms, snowfall, embers, dust, mist, sparkles, stardust). The HUD shows local world time and weather.
+- PBR sky reflections on supported GPUs, adaptive shadow resolution, warm/cool lighting, a sun/moon sky and subtle wet clay pigments. High uses SSAO, distant focus and restrained highlight bloom.
+- Animated water/lava/ice surface shading, waterfalls with moving foam, shallow decorative streams in Forest, Amber Wilds and Coral Coast, plus moving tree canopies and flower patches. The streams do not change terrain collisions or quest geometry.
+- Low graphics keeps the sky/color cycle, skips precipitation particles and environment reflections, disables shadows/post-processing and uses simpler material detail. No new network dependency.
+
+Run `npm run test:climate` to verify clock, weather, shaders, asset bounds, and path connectivity with the new forest models.

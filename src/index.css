@@ -823,3 +823,5 @@ kbd {
 @media(max-width:480px){.world-map{width:128px;right:6px;top:94px}.world-map-grid{grid-template-rows:repeat(3,17px)}.world-map-region{font-size:6px}.world-map-title{font-size:9px}.world-map-title small{font-size:7px}}
 
 .combat-status{display:flex;flex-direction:column;gap:3px;color:#466d57;font-size:11px;line-height:1.25}.combat-status strong{color:#a75c28;font-weight:900}.sneak-touch.active{background:#4d7968!important;color:#fff!important;border-color:#345b4b!important}
+
+.climate-label{font-size:10px;font-weight:750;color:#335849;letter-spacing:.055em;text-transform:uppercase;margin-top:3px;text-shadow:0 1px 6px rgba(255,255,255,.85)}

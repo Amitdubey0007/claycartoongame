@@ -21,6 +21,7 @@ export type AccessoryId = 'scarf' | 'goggles' | 'none';
 export type WeaponId = 'sword' | 'hammer' | 'wand' | 'crystal' | 'sunstaff';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
+export type LightingMode = 'cycle' | 'day' | 'dusk' | 'night';
 
 export type StoreProductId = 'premium_weapons' | 'premium_outfits' | 'remove_ads';
 
@@ -54,6 +55,7 @@ export interface WardrobeState {
   accessory: AccessoryId;
   weapon: WeaponId;
   graphics: GraphicsQuality;
+  lighting: LightingMode;
 }
 
 export interface StoreItemState {
@@ -75,6 +77,7 @@ export interface HudSnapshot {
   stage: number;
   stageName: string;
   biomeName: string;
+  climateLabel?:string;
   score: number;
   totalCoins: number;
   health: number;

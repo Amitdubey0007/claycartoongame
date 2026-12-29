@@ -1,3 +1,4 @@
+import {applyFlowFinish,riverGeometry,type FlowKind} from './water.ts';
 import {markSolid} from './collision.ts';
 import * as T from 'three';
 import type { WorldArt, Biome } from './worldArt';
@@ -61,6 +62,8 @@ export class EnvironmentArt{
  private terrainCount=new WeakMap<T.Object3D,number>();
  readonly terrainMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.91,metalness:0});
  private glowMaterials=new Map<number,T.MeshStandardMaterial>();
+ private flowMaterials=new Map<string,T.MeshStandardMaterial>();
+ private windStrength=1;
  private skyTextures=new Map<Biome,T.DataTexture>();
  private art:WorldArt;
  private low:boolean;
@@ -74,14 +77,28 @@ export class EnvironmentArt{
  }
  private anim(root:T.Object3D,o:T.Object3D,tick:(t:number)=>void){const list=this.states.get(root)||[];list.push({root:o,tick});this.states.set(root,list);}
  animated(root:T.Object3D){return (this.states.get(root)||[]).map(a=>a.root);}
- update(root:T.Object3D|null,t:number){
-  if(!root)return;
+ update(root:T.Object3D|null,t:number,wind=1){
+  if(!root)return;this.windStrength=wind;
   for(const a of this.states.get(root)||[])a.tick(t);
   // First level keeps its decor in a dedicated batchable child root.
-  for(const child of root.children)for(const a of this.states.get(child)||[])a.tick(t);
+  for(const child of root.children)if(child.visible)for(const a of this.states.get(child)||[])a.tick(t);
  }
  release(root:T.Object3D){this.states.delete(root);this.terrainCount.delete(root);}
- get materials(){return [this.terrainMat,...this.glowMaterials.values()];}
+ get materials(){return [this.terrainMat,...this.glowMaterials.values(),...this.flowMaterials.values()];}
+ private fluid(kind:FlowKind,c:number,plane:'xy'|'xz',fall=false){
+  const key=kind+':'+c+':'+plane+':'+fall;
+  let m=this.flowMaterials.get(key);if(!m){
+   m=new T.MeshStandardMaterial({color:c,roughness:kind==='lava'?.58:.30,metalness:0,side:T.DoubleSide,envMapIntensity:1});
+   applyFlowFinish(m,kind,plane,fall?'fall':'surface');this.flowMaterials.set(key,m);
+  }return m;
+ }
+ /** Shallow surface streams trace the existing heightfield (walkable decorative water). */
+ river(root:T.Object3D,points:[number,number][],theme:Biome,height:(x:number,z:number)=>number){
+  const bankGeo=riverGeometry(points,1.55,(x,z)=>height(x,z)-.012),waterGeo=riverGeometry(points,1.05,height);
+  const bank=new T.Mesh(bankGeo,this.art.mat(theme==='ocean'?0xd8c69c:0xb3a77b));bank.receiveShadow=true;root.add(bank);
+  const water=new T.Mesh(waterGeo,this.fluid('water',theme==='ocean'?0x4ca4ba:0x5db8b5,'xz'));water.name='Shallow clay stream';water.receiveShadow=true;root.add(water);
+  return water;
+ }
  private glow(c:number){let m=this.glowMaterials.get(c);if(!m){m=new T.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.42,roughness:.55});this.glowMaterials.set(c,m);}return m;}
  /** Local gradient sky, no remote textures. A small equirectangular panorama has no seams. */
  sky(theme:Biome){
@@ -103,12 +120,19 @@ export class EnvironmentArt{
   }
   const tex=new T.DataTexture(data,w,h,T.RGBAFormat);tex.mapping=T.EquirectangularReflectionMapping;tex.colorSpace=T.LinearSRGBColorSpace;tex.minFilter=T.LinearFilter;tex.magFilter=T.LinearFilter;tex.needsUpdate=true;this.skyTextures.set(theme,tex);return tex;
  }
- private plant(g:T.Object3D,x:number,z:number,s=.65,color=0x537d42,flower=0xf6bb61){
+ private plant(g:T.Object3D,x:number,z:number,s=.65,color=0x537d42,flower=0xf6bb61,windRoot?:T.Object3D){
   const a=this.art,p=a.group(g,x,0,z);p.scale.setScalar(s);
   for(let j=0;j<3;j++){const leaf=a.ball(p,color,(j-1)*.15,.28,0,.115,.33,.057);leaf.rotation.z=(1-j)*.56;}
   a.branch(p,color,[0,.05,0],[.045,.55,0],.039);
   for(let i=0;i<5;i++){const q=i*Math.PI*2/5; a.ball(p,flower,Math.cos(q)*.12,.57,Math.sin(q)*.12,.09,.04,.078);}
-  a.ball(p,0xf6d67e,0,.61,0,.075,.055,.075);return p;
+  a.ball(p,0xf6d67e,0,.61,0,.075,.055,.075);if(windRoot&&!this.low)this.anim(windRoot,p,t=>{p.rotation.z=Math.sin(t*1.65+x*2+z)*.08*this.windStrength;p.rotation.x=Math.cos(t*1.21+z)*.035*this.windStrength;});return p;
+ }
+ /** Small pressed-clay foliage, decorative and below collision height. */
+ foliagePatch(root:T.Object3D,x:number,y:number,z:number,index:number,theme:Biome){
+  const g=this.art.group(root,x,y,z),a=this.art;
+  const tones=theme==='prehistoric'?[0x547a42,0xe8c374]:[0x4d8646,0xef9d68];
+  a.ball(g,0x71934c,0,.006,0,.38,.025,.30);
+  for(let j=0;j<3;j++){const q=j*2.399+index;this.plant(g,Math.cos(q)*.23,Math.sin(q)*.19,.37+.13*hash(index+j),tones[0],j%2?tones[1]:0xf1d78b,index%4===0&&j===0?root:undefined);}
  }
  private pine(g:T.Object3D,s=1,ice=false){
   const a=this.art;g.scale.setScalar(s);a.branch(g,0x826449,[0,0,0],[.08,2.1,0],.14);
@@ -116,13 +140,15 @@ export class EnvironmentArt{
     if(ice)a.taper(g,0xe8f3f1,.01,.82+i*.46,0,.67-i*.14,.36,.59-i*.12);}
   a.taper(g,ice?0xf0f8f4:0x659b54,0,2.48,0,.16,.32,.16);
  }
- private tree(g:T.Object3D,s=1,ancient=false){
+ private tree(g:T.Object3D,s=1,ancient=false,windRoot?:T.Object3D){
   const a=this.art;g.scale.setScalar(s);const bark=ancient?0x795c46:0x8b6041;
   a.branch(g,bark,[0,0,0],[-.16,1.4,.05],.28);
   for(let j=0;j<5;j++){const q=j*1.257;a.branch(g,bark,[0,.19,0],[Math.cos(q)*.58,.02,Math.sin(q)*.58],.12);}
+  const canopy=a.group(g,0,1.88,0);
   for(let i=0;i<5;i++){const q=i*2.4;a.branch(g,bark,[-.1,.83,0],[Math.cos(q)*.65,1.85+(i%2)*.34,Math.sin(q)*.47],.10);
-   a.ball(g,i%2?0x759a4a:0x467c48,Math.cos(q)*.52,1.88+(i%2)*.31,Math.sin(q)*.50,.68,.57,.60);}
-  a.ball(g,0x8ab75b,-.13,2.49,-.15,.64,.60,.60);
+   a.ball(canopy,i%2?0x759a4a:0x467c48,Math.cos(q)*.52,(i%2)*.31,Math.sin(q)*.50,.68,.57,.60);}
+  a.ball(canopy,0x8ab75b,-.13,.61,-.15,.64,.60,.60);
+  if(windRoot&&!this.low)this.anim(windRoot,canopy,t=>{canopy.rotation.z=Math.sin(t*1.1+g.position.x*.31)*.045*this.windStrength;canopy.rotation.x=Math.cos(t*.88+g.position.z*.3)*.032*this.windStrength;});
   if(ancient)for(let j=0;j<5;j++){const q=j*1.25;a.branch(g,0x598152,[Math.cos(q)*.58,1.74,Math.sin(q)*.6],[Math.cos(q)*.7,.65+hash(j)*.35,Math.sin(q)*.65],.045);}
  }
  private lantern(g:T.Object3D,c=0xf6c276){
@@ -162,21 +188,26 @@ export class EnvironmentArt{
   if(h<.55)return;
   const a=this.art,flow=a.group(g,x,-.13,z),isLava=theme==='lava',c=isLava?0xff8c37:theme==='ice'?0x9bdce9:0x82dcd6,drop=Math.min(h+.65,2.7);
   // Sculpted stream at the outside edge, below jumping surface.
-  const stream=a.ball(flow,c,0,-drop*.44,0,.30,drop*.55,.12);stream.castShadow=false;
+  const stream=a.ball(flow,this.fluid(isLava?'lava':theme==='ice'?'ice':'water',c,'xy',true),0,-drop*.44,0,.30,drop*.55,.12);stream.castShadow=false;
   const streaks:T.Mesh[]=[];
   for(let i=0;i<(this.low?3:5);i++){const m=a.ball(flow,isLava?0xffd175:0xd6f5e5,(i-2)*.1,-i*.16,.09,.033,.19,.025);m.castShadow=false;streaks.push(m);}
-  for(let i=0;i<5;i++){const m=a.ball(flow,isLava?0xef8f32:0xd1eee2,(i-2)*.13,-drop+.08,.13,.15,.055,.13);m.castShadow=false;}
-  this.anim(root,flow,t=>{for(let i=0;i<streaks.length;i++)streaks[i].position.y=-((t*1.3+i*.21)%1)*drop;});
+  const foam:T.Mesh[]=[];
+  for(let i=0;i<5;i++){const m=a.ball(flow,isLava?0xef8f32:0xd1eee2,(i-2)*.13,-drop+.08,.13,.15,.055,.13);m.castShadow=false;foam.push(m);}
+  this.anim(root,flow,t=>{for(let i=0;i<streaks.length;i++)streaks[i].position.y=-((t*1.3+i*.21)%1)*drop;
+   for(let i=0;i<foam.length;i++){foam[i].scale.x=.15*(1+.28*Math.sin(t*3+i));foam[i].scale.z=.13*(1+.22*Math.cos(t*3+i));}
+  });
  }
  /** Unique architecture/plant kit, chosen by the island's role rather than a repeated landmark. */
  feature(root:T.Object3D,g:T.Object3D,theme:Biome,index:number,major:boolean){
   const a=this.art,p=ENVIRONMENT[theme],v=(index+7)%5;
   g.name='setpiece-'+theme+'-'+v;markSolid(g);
   if(major&&index===0&&a.modelLandmark(g,theme,.88,0))return;
+  if(theme==='forest'&&v===2&&a.modelLandmark(g,theme,.83,2))return;
+  if(theme==='forest'&&v===4&&a.modelLandmark(g,theme,.78,1))return;
   switch(theme){
    case 'forest':
     if((major&&index===0)||v===0){a.prop(g,'forest',.82,v===0?0:2);this.plant(g,.76,.35,.8,0x5e954e,0xffd373);}
-    else if(v===1||v===3)this.tree(g,.85,v===3);
+    else if(v===1||v===3)this.tree(g,.85,v===3,root);
     else{a.mushroom(g,0xe77e57,-.24,-.15,.65,true);a.mushroom(g,0xf2bf66,.45,.15,.38);this.plant(g,.58,-.3,.7);}
     break;
    case 'castle':
@@ -235,7 +266,7 @@ export class EnvironmentArt{
     break;
    case 'prehistoric':
     if((major&&index===0)||v===0)a.prop(g,theme,.85,0);
-    else if(v===1||v===3)this.tree(g,.93,true);
+    else if(v===1||v===3)this.tree(g,.93,true,root);
     else{for(let j=0;j<3;j++)a.ball(g,0xe5d5ac,(j-1)*.35,.32,0,.23,.31,.22);for(let j=0;j<4;j++){a.branch(g,0x71974e,[0,0,-.36],[Math.cos(j*1.57)*.65,.47,Math.sin(j*1.57)*.65-.36],.08);}}
     break;
    case 'space':
@@ -262,7 +293,7 @@ export class EnvironmentArt{
    }
    if(i%2===0){
     const x=xx*.83,z=zz*.83;
-    if(theme==='forest'||theme==='prehistoric'||theme==='desert')this.plant(g,x,z,.48+hash(i+index)*.31,theme==='desert'?0x608c66:0x4c9148,theme==='forest'?0xe99b66:0xf3c660);
+    if(theme==='forest'||theme==='prehistoric'||theme==='desert')this.plant(g,x,z,.48+hash(i+index)*.31,theme==='desert'?0x608c66:0x4c9148,theme==='forest'?0xe99b66:0xf3c660,i%4===0?root:undefined);
     else if(theme==='ice'||theme==='crystal'||theme==='space'){const m=a.gem(g,i%4?p.accent:p.edge,x,.12,z,.095,.24,.105);m.rotation.z=.24*Math.sin(q);}
     else if(theme==='ocean'){for(let j=0;j<3;j++)a.branch(g,j%2?0xe59086:0xb285ab,[x,.01,z],[x+(j-1)*.12,.24+j*.10,z+.05],.055);}
     else if(theme==='lava'){a.ball(g,this.glow(0xffa345),x,.023,z,.17,.03,.10);}
@@ -412,5 +443,5 @@ export class EnvironmentArt{
   });
 
  }
- dispose(){this.terrainMat.dispose();this.glowMaterials.forEach(m=>m.dispose());this.skyTextures.forEach(t=>t.dispose());}
+ dispose(){this.terrainMat.dispose();this.glowMaterials.forEach(m=>m.dispose());this.flowMaterials.forEach(m=>m.dispose());this.skyTextures.forEach(t=>t.dispose());}
 }
