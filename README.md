@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v2.4.0
+# Claytopia Adventure — Web edition v2.5.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -58,3 +58,9 @@ TypeScript and Vite production build, deterministic campaign-data sanity checks.
 
 ## License
 Three.js is licensed under the MIT License (see LICENSE).
+
+### v2.5 – Clay guardian transformations
+- All 12 biomes have separate authored Blender GLB sculpts for awakened and final boss forms, plus a dedicated themed sentinel (36 new models). Original first forms remain intact.
+- At 70% and 35% health, a cinematic sequence crouches, rises, reveals the new 3D sculpt and settles back into combat, with a skippable orbit camera, expanding energy rings, orbiting fragments and local impact particles. Reduced-motion/compatibility mode uses a brief static reveal.
+- The sentinel deck includes 12 species-specific names and silhouettes; every new sculpt has articulated arms, eyes and eyebrows. Source workshop: `art/build_boss_forms.py`.
+- No online asset service is required. Missing packs gracefully use the existing procedural/Blender models. Models share one GLB per region.

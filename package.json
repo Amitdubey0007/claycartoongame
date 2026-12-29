@@ -1,7 +1,7 @@
 {
   "name": "claytopia-adventure",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
@@ -19,7 +19,8 @@
     "test:collision": "node --experimental-transform-types tests/collision.test.ts",
     "test:physics": "node --experimental-transform-types tests/physics.test.ts",
     "test:ai": "node --experimental-transform-types tests/ai.test.ts && node tests/ai-runtime.test.mjs",
-    "test:tactics": "node --experimental-transform-types tests/tactics.test.ts && node tests/ai-runtime.test.mjs"
+    "test:tactics": "node --experimental-transform-types tests/tactics.test.ts && node tests/ai-runtime.test.mjs",
+    "test:boss-models": "node --experimental-transform-types tests/bossModels.test.ts && node tests/ai-runtime.test.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

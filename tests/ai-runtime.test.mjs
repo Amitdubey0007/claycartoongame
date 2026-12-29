@@ -64,10 +64,27 @@ try {
  for(let i=0;i<160;i++){elite.time+=.04;elite.navBudget=2;elite.newWorldTick(.04,false);}
  assert.ok(elite.hits>0&&elite.shots>0,'elite performs slam and projectile volley');
  const forms=makeEngine(),g=new T.Group(),body=new T.Group(),boss={g,b:body,ring:new T.Mesh(),stars:[],arms:[],base:0,x:0,z:0,max:10,name:'test guardian',kind:'spore',arena:{x:0,z:0,h:0,r:8,rz:8}};
+ g.add(body,boss.ring);
+ // Substitute identifiable sculptures for the loader here; actual GLBs are checked in bossModels.test.ts.
+ forms.studio={creature:(_theme,kind,parent)=>{const body=new T.Group(),arms=[new T.Group(),new T.Group()];body.name=kind;body.add(...arms);parent.add(body);return {body,arms,eyes:[],brows:[]};}};
  forms.player.position.set(0,0,4);forms.currentStage=()=>({theme:'forest',fight:boss,design:{walls:[]}});forms.activeBoss=()=>boss;
  forms.bossHP=7;forms.bossBattle(.04,true);assert.equal(forms.bossForm,2);assert.ok(forms.transformRemaining>0);assert.equal(forms.bossHP,7);
  for(let i=0;i<35;i++){forms.time+=.04;forms.bossBattle(.04,false);}
+ assert.equal(boss.b.name,'Form2');assert.equal(body.parent,null);assert.equal(boss.b.parent,g);assert.equal(boss.ring.visible,false);
+ const form2=boss.b;
  forms.bossHP=3;forms.bossBattle(.04,true);assert.equal(forms.bossForm,3);assert.ok(forms.transformRemaining>0);assert.equal(forms.bossHP,3);
+ for(let i=0;i<35;i++){forms.time+=.04;forms.bossBattle(.04,false);}
+ assert.equal(boss.b.name,'Form3');assert.equal(form2.parent,null);assert.equal(boss.b.parent,g);
+ forms.resetFight();assert.equal(boss.b,body);assert.equal(body.parent,g);assert.equal(forms.bossForm,1);
+ // Real-time cinematic path must preserve health, start one shot, reveal exactly once, then hide effects.
+ forms.bossAwake=true;forms.bossHP=7;forms.reducedMotion=false;forms.compatibilityMode=false;forms.scene=new T.Scene();forms.cameraShake=0;
+ forms.bossBattle(.04,true);
+ assert.equal(forms.shot.kind,'transform');assert.ok(forms.bossReveal.root.visible);assert.equal(boss.b,body);
+ for(let i=0;i<35;i++){forms.time+=.04;forms.bossBattle(.04,true);}
+ assert.equal(boss.b.name,'Form2');assert.ok(forms.bossReveal.root.visible);assert.equal(forms.bossHP,7);
+ for(let i=0;i<40;i++){forms.time+=.04;forms.bossBattle(.04,false);}
+ assert.equal(forms.bossReveal.root.visible,false);assert.equal(forms.transformRemaining,0);
+ forms.bossReveal.dispose();
  console.log('Actual engine squad coordination, stealth/noise detection, elite attacks and both boss transformations verified.');
  console.log('Engine methods: obstacle-aware scout chase and 12 real boss state machines complete signature attack/recovery.');
 } finally {await rm(dir,{recursive:true,force:true});}

@@ -7,12 +7,12 @@ import type { Biome } from './worldArt';
 import type { MotionState } from './cinematic';
 
 const biomes:Biome[]=['forest','lava','candy','crystal','sky','castle','ice','desert','ocean','haunted','prehistoric','space'];
-export interface StudioAssets { hero?:GLTF; landmarks:Map<Biome,GLTF>; biomes?:Map<Biome,GLTF> }
+export interface StudioAssets { hero?:GLTF; landmarks:Map<Biome,GLTF>; biomes?:Map<Biome,GLTF>; bossForms?:Map<Biome,GLTF> }
 export interface CreatureRig {body:T.Group;arms:T.Group[];eyes:T.Group[];brows:T.Object3D[]}
 
 /** Local, original Blender exports. No remote asset server or dependency on an AI API. */
 export async function loadStudioAssets():Promise<StudioAssets>{
- const loader=new GLTFLoader(),landmarks=new Map<Biome,GLTF>(),biomeModels=new Map<Biome,GLTF>();
+ const loader=new GLTFLoader(),landmarks=new Map<Biome,GLTF>(),biomeModels=new Map<Biome,GLTF>(),bossForms=new Map<Biome,GLTF>();
  if(new URLSearchParams(window.location.search).get('compat')==='1')return {landmarks};
  const load=async(name:string)=>{
    try{
@@ -22,8 +22,8 @@ export async function loadStudioAssets():Promise<StudioAssets>{
      return await loader.parseAsync(await response.arrayBuffer(),'');
    }catch(e){console.warn('Clay model fallback:',name,e);return undefined;}
  };
- const [hero]=await Promise.all([load('pip-rig'),...biomes.map(async b=>{const a=await load('landmark-'+b);if(a)landmarks.set(b,a);}),...biomes.map(async b=>{const a=await load('biome-'+b);if(a)biomeModels.set(b,a);})]);
- return {hero,landmarks,biomes:biomeModels};
+ const [hero]=await Promise.all([load('pip-rig'),...biomes.map(async b=>{const a=await load('landmark-'+b);if(a)landmarks.set(b,a);}),...biomes.map(async b=>{const a=await load('biome-'+b);if(a)biomeModels.set(b,a);}),...biomes.map(async b=>{const a=await load('boss-forms-'+b);if(a)bossForms.set(b,a);})]);
+ return {hero,landmarks,biomes:biomeModels,bossForms};
 }
 /** Clay pigment & tiny dents from the local surface, independent of UV seams. */
 function finishMaterial(m:T.Material){
@@ -37,7 +37,7 @@ export class StudioArt {
  private assets:StudioAssets;
  constructor(assets:StudioAssets){
    this.assets=assets;
-   for(const gltf of [assets.hero,...assets.landmarks.values(),...(assets.biomes?.values()??[])]){
+   for(const gltf of [assets.hero,...assets.landmarks.values(),...(assets.biomes?.values()??[]),...(assets.bossForms?.values()??[])]){
      gltf?.scene.traverse(o=>{
        if(o instanceof T.Mesh){
          this.geometries.add(o.geometry);o.castShadow=true;o.receiveShadow=true;
@@ -50,11 +50,11 @@ export class StudioArt {
  landmark(b:Biome,variant=0):T.Object3D|undefined{
    return (variant%5!==2?this.assets.biomes?.get(b)?.scene.getObjectByName('Landmark')?.clone(true):undefined)??this.assets.landmarks.get(b)?.scene.clone(true);
  }
- creature(b:Biome,kind:'Boss'|'Enemy',parent:T.Object3D):CreatureRig|undefined{
-   const source=this.assets.biomes?.get(b)?.scene.getObjectByName(kind);if(!source)return;
+ creature(b:Biome,kind:'Boss'|'Enemy'|'Form2'|'Form3'|'Sentinel',parent:T.Object3D):CreatureRig|undefined{
+   const source=(kind==='Boss'||kind==='Enemy'?this.assets.biomes:this.assets.bossForms)?.get(b)?.scene.getObjectByName(kind);if(!source)return;
    const body=new T.Group(),model=source.clone(true);body.add(model);
    const bounds=new T.Box3().setFromObject(model),size=bounds.getSize(new T.Vector3());
-   if(kind==='Enemy'){const scale=Math.min(1,1.16/size.y,1.45/size.x);model.scale.multiplyScalar(scale);model.position.y-=bounds.min.y*scale;}
+   if(kind==='Enemy'||kind==='Sentinel'){const scale=Math.min(1,(kind==='Sentinel'?1.34:1.16)/size.y,(kind==='Sentinel'?1.75:1.45)/size.x);model.scale.multiplyScalar(scale);model.position.y-=bounds.min.y*scale;}else if(kind!=='Boss'){model.position.y-=bounds.min.y;}
    parent.add(body);
    const joint=(part:string)=>['L','R'].map(side=>model.getObjectByName(kind+part+side) as T.Group).filter(Boolean);
    return {body,arms:joint('Arm'),eyes:joint('Eye'),brows:joint('Brow')};
