@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from 'three';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
+import {assertSkinnedMotion} from './rigAssertions.ts';
 import {StudioArt} from '../src/game/studioArt.ts';
 import {BIOME_ART,type Biome} from '../src/game/worldArt.ts';
 const loader=new GLTFLoader(),biomes=new Map<Biome,GLTF>();
@@ -28,14 +29,12 @@ const art=new StudioArt({landmarks:new Map(),biomes});
 for(const theme of biomes.keys()){
  const parent=new T.Group(),rig=art.creature(theme,'Boss',parent)!,second=art.creature(theme,'Boss',parent)!;
  assert.equal(rig.arms.length,2);assert.equal(rig.eyes.length,2);assert.equal(rig.brows.length,2);
- const arm=rig.arms[0],before=new T.Box3().setFromObject(arm);
- arm.rotation.x+=.55;const after=new T.Box3().setFromObject(arm);
- assert.ok(before.min.distanceTo(after.min)>.015,theme+' movable articulated arm');
- assert.notEqual(arm.rotation.x,second.arms[0].rotation.x,'independent clone');
+ assertSkinnedMotion(rig.body,'Boss');
+ rig.arms[0].rotation.x=.55;assert.notEqual(rig.arms[0].rotation.x,second.arms[0].rotation.x,'independent clone');
  const enemy=art.creature(theme,'Enemy',new T.Group())!;
  const eb=new T.Box3().setFromObject(enemy.body);
  assert.ok(Math.abs(eb.min.y)<.015&&eb.max.y<=1.165,theme+' scaled enemy');
- assert.ok(art.landmark(theme));
+ assertSkinnedMotion(enemy.body,'Enemy');assert.ok(art.landmark(theme));
 }
 art.dispose();
-console.log('12 Blender packs, 36 unique sculpts, 144 named joints, fit, clone independence and articulated motion verified.');
+console.log('12 Blender packs, 36 unique sculpts, 24 combat rigs: GPU weights, leg/arm deformation, all motion states, fit, clone independence and reset verified.');

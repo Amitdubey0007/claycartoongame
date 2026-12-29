@@ -1,5 +1,6 @@
 import {loadStudioAssets} from './game/studioArt';
 import { useEffect, useRef, useState } from 'react';
+import {StoryOverlay} from './components/StoryOverlay';
 import { GameHud } from './components/GameHud';
 import { ModalOverlay } from './components/ModalOverlay';
 import { ShopModal } from './components/ShopModal';
@@ -113,7 +114,7 @@ export function App() {
     <>
       <main id="world" ref={worldRef} aria-label="Claytopia 3D game" />
       {loadingArt&&<div role="status" aria-live="polite" style={{position:'fixed',inset:0,zIndex:10000,display:'grid',placeItems:'center',background:'#203a34',color:'#fff4d7',fontWeight:700,fontSize:'1.2rem'}}>Loading Claytopia studio models…</div>}
-      <GameHud
+      {!hud.storyScene&&<GameHud
         hud={hud}
         onSelectStage={(s) => engineRef.current?.selectStageFromDropdown(s)}
         onOpenShop={() => engineRef.current?.openShop()}
@@ -127,8 +128,8 @@ export function App() {
         }
         onJoystickMove={(x, z) => engineRef.current?.setJoystickVector(x, z)}
         onInteract={() => engineRef.current?.interact()}
-      />
-      <ModalOverlay
+      />}
+      {!hud.storyScene&&<ModalOverlay
         hud={hud}
         onResume={() => engineRef.current?.handleResumeAction()}
         onOpenWardrobe={() => engineRef.current?.showWardrobe()}
@@ -137,7 +138,8 @@ export function App() {
         onChallenge={(mode)=>engineRef.current?.startChallenge(mode)}
         onClaimDaily={()=>engineRef.current?.claimDaily()}
         onClaimMission={()=>engineRef.current?.claimMission()}
-      />
+      />}
+      {hud.storyScene&&<StoryOverlay scene={hud.storyScene} onNext={()=>engineRef.current?.advanceStory()} onSkip={()=>engineRef.current?.advanceStory(true)}/>}
       <WardrobeModal
         visible={hud.wardrobeVisible}
         wardrobe={hud.wardrobe}

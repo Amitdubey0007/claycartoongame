@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import * as T from 'three';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
+import {assertSkinnedMotion} from './rigAssertions.ts';
 import {StudioArt} from '../src/game/studioArt.ts';
 import {BOSS_FORMS,SENTINEL_NAMES,transformationPose,transformationDuration} from '../src/game/bossPresentation.ts';
 import {BossRevealEffect} from '../src/game/bossEffects.ts';
@@ -34,9 +35,7 @@ for(const theme of assets.keys()){
  const elite=art.creature(theme,'Sentinel',parent)!;
  for(const rig of [awakened,final,elite]){
   assert.equal(rig.arms.length,2);assert.equal(rig.eyes.length,2);
-  const arm=rig.arms[0],before=new T.Box3().setFromObject(arm);
-  arm.rotation.x=.8;const after=new T.Box3().setFromObject(arm);
-  assert.ok(before.min.distanceTo(after.min)>.015,theme+' articulated arm');
+  assertSkinnedMotion(rig.body,rig.body.children[0].name);
   const bodyBounds=new T.Box3().setFromObject(rig.body);
   assert.ok(bodyBounds.min.y>-.3,'grounded clone');
  }
@@ -63,4 +62,4 @@ fx.update(new T.Vector3(2,0,3),.6,0x77ee88);assert.ok(fx.root.visible);assert.eq
 fx.root.children.forEach(o=>assert.ok(o.position.toArray().every(Number.isFinite)));
 fx.hide();assert.equal(fx.root.visible,false);fx.dispose();assert.equal(scene.children.length,0);
 art.dispose();
-console.log('36 original Blender sculpts, 216 named joints, unique silhouettes, mobile budgets, articulated poses and cinematic timing verified. '+(bytes/1e6).toFixed(2)+' MB total.');
+console.log('36 original Blender sculpts, 36 combat rigs: GPU weights, all motion states, deformation, unique silhouettes, mobile budgets and cinematic timing verified. '+(bytes/1e6).toFixed(2)+' MB total.');

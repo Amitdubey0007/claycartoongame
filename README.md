@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v2.7.0
+# Claytopia Adventure — Web edition v2.8.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -82,3 +82,11 @@ Run `npm run test:climate` to verify clock, weather, shaders, asset bounds, and 
 - Guards and sentinels blend articulated arm swings, body tilt, stride rate and attack anticipation from actual movement. Existing enemy sculpts are preserved; they do not yet have individually skinned leg skeletons.
 - Open World: explore the climbable stepped hill at Royal Citadel (world x -14, z 10) and the tidal swimming pool at Coral Coast (x 22, z 45). Movement slows and uses the corresponding animation, and enemies can navigate the dedicated terrain. Generic scenery, sealed caves and campaign islands remain collision-protected. This is not unrestricted climbing or swimming outside the map.
 - Regenerate only the hero asset with `blender -b --python art/build_models.py -- --hero-only`.
+
+
+### v2.8 – Phase 3: The Shattered Heart
+- All 60 existing original Blender combat sculptures (12 enemies, 12 guardians, 24 transformation forms and 12 sentinels) receive cached GPU-weighted skeletal geometry at load time, with a 20-joint hierarchy including independent hips, knees, feet, spine, head, shoulders, elbows, wrists and facial pivots. Each creature has an independent pose and the original model files are preserved. Weighting is automatic and stylized, not separately hand-painted in Blender.
+- Blended movement, climb/swim, anticipation, strike, recovery, recoil, stun, transformation and defeat poses follow actual gameplay states. All twelve boss attack profiles remain, including charge, spell, sweep and slam-specific animation variants. Compatibility mode preserves the procedural fallback.
+- Ten original story chapters, a finale, first-encounter guardian scenes and 12 world-specific NPC conversation sets. NPC mission offers, progress and completion are linked to existing quest logic and rewards. Chapter and guardian scenes are remembered in the local profile (old saves migrate automatically).
+- Live in-engine camera framing, cinematic letterboxing, speaker subtitles, keyboard/mobile Next and Skip, and reduced-motion support. The game pauses safely during conversations. No prerecorded video or voiceover. Press R near a guide, or play campaign from the main menu to see chapter scenes.
+- Validation: `npm run test:story`, `npm run test:biomes`, `npm run test:boss-models`, `npm run test:ai`.

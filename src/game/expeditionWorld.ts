@@ -3,7 +3,7 @@ import {PLAYER_RADIUS,PLAYER_HEIGHT} from './collision.ts';
 import {slideMove,dampImpulse,type Impulse} from './physics.ts';
 import {BIOME_ART,type WorldArt,type Biome} from './worldArt.ts';
 import {caveBlocked,expeditionPlan,type Point,type Surface,type ExpeditionPlan} from './exploration.ts';
-export interface ExpeditionEvent {message:string;at?:Point;reward?:number;heal?:boolean;debris?:{kind:'gate'|'crate'|'pot';color:number;trim:number}}
+export interface ExpeditionEvent {message:string;dialogue?:'offer'|'progress'|'complete'|'thanks';at?:Point;reward?:number;heal?:boolean;debris?:{kind:'gate'|'crate'|'pot';color:number;trim:number}}
 type Item={g:T.Group;point:Point;broken:boolean;kind:'gate'|'pot'|'crate'|'relic'|'lantern';hp:number;origin:Point;motion:Impulse;color:number;trim:number};
 export class ExpeditionWorld {
  readonly plan:ExpeditionPlan;
@@ -155,6 +155,13 @@ export class ExpeditionWorld {
   const distance=this.distance(this.plan.cave,position);
   this.roof.visible=!this.gate.broken||distance>2.85;
  }
+ present(player:T.Vector3,time:number,speaking:boolean){
+  const p=this.plan.npc;
+  this.guide.rotation.y=Math.atan2(player.x-p.x,player.z-p.z);
+  this.guide.rotation.z=speaking?Math.sin(time*4.8)*.027:0;
+  this.guide.position.y=p.h+(speaking?Math.abs(Math.sin(time*4.8))*.035:0);
+ }
+ endPresentation(){this.guide.position.y=this.plan.npc.h;this.guide.rotation.z=0;}
  blocked(x:number,z:number,_y:number){
   return caveBlocked(this.plan,!this.gate.broken,x,z);
  }
@@ -232,10 +239,10 @@ export class ExpeditionWorld {
  act(position:T.Vector3):ExpeditionEvent{
   const near=this.nearby(position);if(!near)return {message:'Move closer to a guide or an object.'};
   if(near[0]==='guide'){
-   if(this.claimed)return {message:'Thanks again, explorer! The cave is yours to explore.'};
-   if(!this.accepted){this.accepted=true;return {message:this.plan.guide+': '+this.plan.brief};}
-   if(this.done){this.claimed=true;this.beacon.visible=false;return {message:'Secret mission complete! +'+this.plan.reward+' coins · +25 XP',reward:this.plan.reward};}
-   return {message:this.plan.brief};
+   if(this.claimed)return {dialogue:'thanks',message:'Thanks again, explorer! The cave is yours to explore.'};
+   if(!this.accepted){this.accepted=true;return {dialogue:'offer',message:this.plan.guide+': '+this.plan.brief};}
+   if(this.done){this.claimed=true;this.beacon.visible=false;return {dialogue:'complete',message:'Secret mission complete! +'+this.plan.reward+' coins · +25 XP',reward:this.plan.reward};}
+   return {dialogue:'progress',message:this.plan.brief};
   }
   return this.breakItem(near[2]!,1);
  }

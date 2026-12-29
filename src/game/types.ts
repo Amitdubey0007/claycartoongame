@@ -1,3 +1,4 @@
+import type {StoryScene} from './story.ts';
 export type CoatId =
   | 'teal'
   | 'berry'
@@ -44,6 +45,7 @@ export interface ExplorerProfile {
   bestBossRush: number;
   bestSurvival: number;
   secretMissions: number[];
+  storySeen?:string[];
   openWorld: {region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][];coins:string[]};
 }
 
@@ -87,6 +89,7 @@ export interface HudSnapshot {
   challengeText: string;
   levelStyle: string;
   missionProgress: string;
+  storyScene?:StoryScene;
   expedition?: {title:string;text:string;action:string};
   openWorld?: {x:number;z:number;region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][]};
   canFight: boolean;

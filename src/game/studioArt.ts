@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {rigCreature,attachCreatureMotion} from './creatureRig.ts';
 import {applyClayFinish} from "./clayFinish.ts";
 import * as T from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -8,7 +9,7 @@ import type { MotionState } from './cinematic';
 
 const biomes:Biome[]=['forest','lava','candy','crystal','sky','castle','ice','desert','ocean','haunted','prehistoric','space'];
 export interface StudioAssets { hero?:GLTF; landmarks:Map<Biome,GLTF>; biomes?:Map<Biome,GLTF>; bossForms?:Map<Biome,GLTF>; forestDetail?:GLTF }
-export interface CreatureRig {body:T.Group;arms:T.Group[];eyes:T.Group[];brows:T.Object3D[]}
+export interface CreatureRig {body:T.Group;arms:T.Object3D[];eyes:T.Object3D[];brows:T.Object3D[]}
 
 /** Local, original Blender exports. No remote asset server or dependency on an AI API. */
 export async function loadStudioAssets():Promise<StudioAssets>{
@@ -57,11 +58,11 @@ export class StudioArt {
  }
  creature(b:Biome,kind:'Boss'|'Enemy'|'Form2'|'Form3'|'Sentinel',parent:T.Object3D):CreatureRig|undefined{
    const source=(kind==='Boss'||kind==='Enemy'?this.assets.biomes:this.assets.bossForms)?.get(b)?.scene.getObjectByName(kind);if(!source)return;
-   const body=new T.Group(),model=source.clone(true);body.add(model);
-   const bounds=new T.Box3().setFromObject(model),size=bounds.getSize(new T.Vector3());
+   const body=new T.Group(),{model,bones}=rigCreature(source,kind,g=>this.geometries.add(g));body.add(model);attachCreatureMotion(body,model);
+   const bounds=new T.Box3().setFromObject(source),size=bounds.getSize(new T.Vector3());
    if(kind==='Enemy'||kind==='Sentinel'){const scale=Math.min(1,(kind==='Sentinel'?1.34:1.16)/size.y,(kind==='Sentinel'?1.75:1.45)/size.x);model.scale.multiplyScalar(scale);model.position.y-=bounds.min.y*scale;}else if(kind!=='Boss'){model.position.y-=bounds.min.y;}
    parent.add(body);
-   const joint=(part:string)=>['L','R'].map(side=>model.getObjectByName(kind+part+side) as T.Group).filter(Boolean);
+   const joint=(part:string)=>['L','R'].map(side=>bones.get(part+side)!).filter(Boolean);
    return {body,arms:joint('Arm'),eyes:joint('Eye'),brows:joint('Brow')};
  }
  makeHero(parent:T.Group):StudioHero|undefined{

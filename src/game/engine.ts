@@ -1,3 +1,5 @@
+import {chapterScene,guideScene,guardianScene,endingScene,nextStory,type StoryScene} from './story';
+import {poseCreature,resetCreature,disposeCreature} from './creatureRig';
 import {WorldClimate,climateAt,formatWorldTime} from './climate';
 import {applyFlowFinish,flowClock,flowQuality,seaKind} from './water';
 import {BossRevealEffect} from './bossEffects';
@@ -106,6 +108,7 @@ interface CritterEnemy {
   state?: 'patrol' | 'chase' | 'windup' | 'lunge' | 'recover';
   timer?: number;
   angle?: number;
+  deathAnimation?:number;
 }
 
 interface WorldEnemy {
@@ -127,6 +130,7 @@ interface WorldEnemy {
   t: number;
   cool: number;
   alive: boolean;
+  deathAnimation?:number;
 }
 
 interface FrostHazard {
@@ -159,7 +163,7 @@ interface ExitArch {
 interface BossFight {
   g: T.Group;
   b: T.Group;
-  arms: T.Group[];
+  arms: T.Object3D[];
   stars: T.Group[];
   ring: T.Mesh;
   max: number;
@@ -169,7 +173,7 @@ interface BossFight {
   x: number;
   z: number;
   arena?: PlatformFloor;
-  eyes?:T.Group[];
+  eyes?:T.Object3D[];
   brows?:T.Object3D[];
   restScale?:T.Vector3;
   initialRig?:CreatureRig;
@@ -436,6 +440,28 @@ export class ClaytopiaEngine {
   private pendingImpact?:{kind:number;combo:number;sneak:boolean};
   private locomotion?:'climb'|'swim';
   private enemyMovement=new WeakMap<T.Group,{phase:number;speed:number}>();
+  private storyScene?:StoryScene;
+  private storyWasPaused=false;
+  private storyClock=0;
+  private storyGuide?:T.Vector3;
+  private showStory(scene:StoryScene,guide?:T.Vector3,once=false){
+    this.profile.storySeen??=[];
+    if(once&&this.profile.storySeen.includes(scene.id))return;
+    if(this.storyScene)return;
+    this.storyWasPaused=this.paused;this.storyScene=scene;this.storyClock=0;this.storyGuide=guide;
+    this.paused=true;this.shot=null;this.mobileX=this.mobileZ=0;this.velX=this.velZ=0;this.pendingImpact=undefined;this.strike=0;
+    this.jumpQueued=this.dodgeQueued=this.attackQueued=this.heavyQueued=this.specialQueued=false;
+    for(const k in this.keys)this.keys[k]=false;
+    this.emitHud(true);
+  }
+  public advanceStory(skip=false){
+    if(!this.storyScene)return;
+    const next=skip?null:nextStory(this.storyScene);
+    if(next){this.storyScene=next;this.storyClock=0;}
+    else{const id=this.storyScene.id;if(!id.startsWith('guide:')){this.profile.storySeen??=[];if(!this.profile.storySeen.includes(id)){this.profile.storySeen.push(id);saveProfile(this.profile);}}
+      if(this.storyGuide)this.activeExpedition()?.endPresentation();this.storyScene=undefined;this.storyGuide=undefined;this.paused=this.storyWasPaused;this.orbitSnap=true;}
+    this.emitHud(true);
+  }
   private shot:{kind:'intro'|'boss'|'transform';remaining:number;duration:number}|null=null;
   private deathTime=0;
   private reducedMotion=typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1077,7 +1103,7 @@ export class ClaytopiaEngine {
     root.updateMatrixWorld(true);
     const sets = new Map<string, T.Mesh[]>();
     root.traverse((o) => {
-      if (!(o instanceof T.Mesh)) return;
+      if (!(o instanceof T.Mesh)||o instanceof T.SkinnedMesh) return;
       for (let a: T.Object3D | null = o; a && a !== root; a = a.parent) {
         if (excluded.has(a)) return;
       }
@@ -1312,7 +1338,7 @@ export class ClaytopiaEngine {
     this.scene.updateMatrixWorld(true);
     const batches = new Map<string, T.Mesh[]>();
     this.scene.traverse((o) => {
-      if (!(o instanceof T.Mesh)) return;
+      if (!(o instanceof T.Mesh)||o instanceof T.SkinnedMesh) return;
       for(let parent:T.Object3D|null=o;parent;parent=parent.parent)if(parent.userData.solidScenery)return;
       const mat = Array.isArray(o.material) ? o.material[0] : o.material;
       const key = `${o.geometry.uuid}:${mat.uuid}:${o.castShadow}:${o.receiveShadow}`;
@@ -1802,7 +1828,7 @@ export class ClaytopiaEngine {
     const makeSlime = (x: number, z: number, phase: number): CritterEnemy => {
       const g = this.group(x, 0, z, reef);
       const b = this.group(0, 0, 0, g);
-      if(this.studio?.creature('forest','Enemy',b))return {g,b,x,z,phase,alive:true};
+      const rig=this.studio?.creature('forest','Enemy',b);if(rig)return {g,b:rig.body,x,z,phase,alive:true};
       this.blob(lilac, 0, 0.54, 0, 0.61, 0.58, 0.53, b);
       this.blob(this.violet, 0, 0.22, 0, 0.67, 0.21, 0.55, b);
       for (let k = -1; k <= 1; k += 2) {
@@ -2923,6 +2949,7 @@ export class ClaytopiaEngine {
       }
     }
     if(event.message){this.toast(event.message);this.sound(event.reward?940:510);this.emitHud(true);}
+    if(event.dialogue){const site=this.activeExpedition();if(site){const p=site.plan;this.showStory(guideScene(this.currentStage().theme??'forest',p.guide,event.message.includes(':')?p.brief:event.message,event.dialogue),new T.Vector3(p.npc.x,p.npc.h,p.npc.z));}}
   }
   public interact(){
     if(this.paused||this.overlayVisible||this.shopVisible||this.wardrobeVisible)return;
@@ -3083,7 +3110,7 @@ export class ClaytopiaEngine {
     if(!b.initialRig)b.initialRig={body:b.b,arms:b.arms,eyes:b.eyes??[],brows:b.brows??[]};
     const rig=phase===1?b.initialRig:this.studio?.creature(b.visualTheme??this.currentStage().theme??'forest',phase===2?'Form2':'Form3',b.g);
     if(!rig)return false; // compatibility mode retains its procedural body
-    b.b.removeFromParent();b.g.add(rig.body);
+    if(b.b!==b.initialRig.body)disposeCreature(b.b);b.b.removeFromParent();b.g.add(rig.body);
     Object.assign(b,{b:rig.body,arms:rig.arms,eyes:rig.eyes,brows:rig.brows,visualForm:phase});
     return true;
   }
@@ -3109,7 +3136,7 @@ export class ClaytopiaEngine {
     this.impulses.delete(b.g);
     b.g.position.set(b.x, b.base, b.z);
     b.b.scale.copy(b.restScale??new T.Vector3(1,1,1));b.b.rotation.set(0,0,0);b.b.position.y=0;
-    b.arms.forEach(a=>a.rotation.set(0,0,0));this.deathTime=0;
+    resetCreature(b.b);b.arms.forEach(a=>a.rotation.set(0,0,0));this.deathTime=0;
     b.ring.visible = false;
     for (const s of b.stars) s.visible = false;
     this.clearOrbs();
@@ -3442,14 +3469,14 @@ export class ClaytopiaEngine {
       this.toast('Checkpoint! The Mushroom King awaits.');
     }
     for (const e of this.critters) {
-      if (!e.alive) continue;
+      if (!e.alive){if(e.deathAnimation){e.deathAnimation=Math.max(0,e.deathAnimation-dt);poseCreature(e.b,dt,'defeat');e.b.scale.y=damp(e.b.scale.y,.15,dt,9);if(!e.deathAnimation)e.g.visible=false;}continue;}
       e.hp ??= 2;
       e.state ??= 'patrol';
       e.timer ??= 0;
       e.angle ??= 0;
       e.timer += dt;
       const recoiling=this.tickKnockback(e.g,dt,0);e.b.rotation.x=damp(e.b.rotation.x,recoiling?-.18:0,dt,15);
-      if(recoiling)continue;
+      if(recoiling){poseCreature(e.b,dt,'hit');continue;}
       const dx = this.player.position.x - e.g.position.x;
       const dz = this.player.position.z - e.g.position.z;
       const d = Math.hypot(dx, dz);
@@ -3504,6 +3531,7 @@ export class ClaytopiaEngine {
         e.state === 'windup'
           ? 0.72 + Math.sin(this.time * 20) * 0.08
           : 1 + Math.sin(this.time * 8 + e.phase) * 0.1;
+      poseCreature(e.b,dt,e.state==='windup'?'windup':e.state==='lunge'?'strike':e.state==='recover'?'recover':e.state==='chase'?'run':'walk',e.state==='chase'?2.4:1.1,e.state==='windup'?e.timer/.65:e.timer/.4,'forest');
       const stomp =
         d < 0.85 &&
         !this.grounded &&
@@ -3526,7 +3554,7 @@ export class ClaytopiaEngine {
         if (e.hp <= 0) {
           this.awardKill();
           e.alive = false;this.nav.delete(e.g);this.impulses.delete(e.g);
-          e.g.visible = false;
+          e.deathAnimation=.48;
           this.toast('Critter defeated!');
         } else {
           this.toast('One more hit!');
@@ -3543,7 +3571,7 @@ export class ClaytopiaEngine {
         if (e.hp <= 0) {
           this.awardKill();
           e.alive = false;this.nav.delete(e.g);this.impulses.delete(e.g);
-          e.g.visible = false;
+          e.deathAnimation=.48;
           this.burst(e.g.position);
           this.sound(750);
         }
@@ -3607,6 +3635,10 @@ export class ClaytopiaEngine {
         }
       }
     }
+    for(const e of info.enemies||[]){if(e.alive||!e.deathAnimation)continue;
+      e.deathAnimation=Math.max(0,e.deathAnimation-dt);poseCreature(e.rig?.body??e.b,dt,'defeat');
+      e.b.scale.y=damp(e.b.scale.y,.22,dt,9);if(!e.deathAnimation)e.g.visible=false;
+    }
     const squad=(info.enemies||[]).filter(e=>e.alive&&(this.stage!==OPEN_WORLD_STAGE||e.region===info.theme));
     const senses=squad.map((e,id)=>{
       const dx=this.player.position.x-e.g.position.x,dz=this.player.position.z-e.g.position.z,d=Math.hypot(dx,dz);
@@ -3638,7 +3670,7 @@ export class ClaytopiaEngine {
       e.b.rotation.x=damp(e.b.rotation.x,recoiling?-.19:0,dt,15);
       if(recoiling){
         if(this.stage===OPEN_WORLD_STAGE){e.h=this.heightAt(e.g.position.x,e.g.position.z);e.g.position.y=e.h;}
-        if(e.warning)e.warning.visible=false;continue;
+        if(e.warning)e.warning.visible=false;poseCreature(e.rig?.body??e.b,dt,'hit');continue;
       }
       const dx = this.player.position.x - e.g.position.x;
       const dz = this.player.position.z - e.g.position.z;
@@ -3704,7 +3736,11 @@ export class ClaytopiaEngine {
       e.b.rotation.x=damp(e.b.rotation.x,wind?-.24:traversal==='swim'?-.44:traversal==='climb'?-.18:-stride*.11,dt,15);
       if(elite)e.b.scale.x=e.b.scale.z=rage?1.12:1;
       if(e.rig){
-        e.rig.arms.forEach((arm,i)=>{const swing=Math.sin(gait.phase+i*Math.PI);arm.rotation.x=damp(arm.rotation.x,wind?-1.2:e.attackPhase==='recovery'?.52:traversal==='swim'?-1.1+swing*.8:traversal==='climb'?-1.8+swing*.5:swing*stride*.65,dt,20);});
+        const state=wind?'windup':e.attackPhase==='recovery'?(e.t>.47?'strike':'recover'):traversal==='swim'?'swim':traversal==='climb'?'climb':gait.speed>1.9?'run':gait.speed>.2?'walk':'idle';
+        const windLength=elite?(rage?.78:1.02):ranged?.77:role==='shield'?.84:.46;
+        const recoverLength=elite?1.35:ranged?1.48:role==='shield'?1.05:.68;
+        const skinned=poseCreature(e.rig.body,dt,state,gait.speed,wind?1-e.t/windLength:1-e.t/recoverLength,info.theme);
+        if(!skinned)e.rig.arms.forEach((arm,i)=>{const swing=Math.sin(gait.phase+i*Math.PI);arm.rotation.x=damp(arm.rotation.x,wind?-1.2:e.attackPhase==='recovery'?.52:traversal==='swim'?-1.1+swing*.8:traversal==='climb'?-1.8+swing*.5:swing*stride*.65,dt,20);});
         e.rig.eyes.forEach(eye=>{eye.scale.y=wind?1.18:Math.max(.08,1-Math.pow(Math.max(0,Math.cos(this.time*1.1)),48));});
       }
       if(eligible&&visible&&attacking&&d<this.attackRange()&&e.cool===0){
@@ -3721,7 +3757,7 @@ export class ClaytopiaEngine {
         }
         if(e.hp>0&&e.attackPhase!=='recovery'){e.attackPhase='recovery';e.t=.75;}
         this.burst(e.g.position.clone().add(new T.Vector3(0,.5,0)));this.sound(700);
-        if(!e.hp){this.awardKill();e.alive=false;this.nav.delete(e.g);this.impulses.delete(e.g);e.g.visible=false;if(elite){this.profile.xp+=12;saveProfile(this.profile);this.toast((e.eliteName??'Mini-boss')+' defeated! +20 XP');}else this.toast('Guard defeated! +8 XP');}
+        if(!e.hp){this.awardKill();e.alive=false;this.nav.delete(e.g);this.impulses.delete(e.g);e.deathAnimation=.48;if(elite){this.profile.xp+=12;saveProfile(this.profile);this.toast((e.eliteName??'Mini-boss')+' defeated! +20 XP');}else this.toast('Guard defeated! +8 XP');}
       }
     }
     if (info.fight) this.bossBattle(dt, attacking);
@@ -3730,7 +3766,7 @@ export class ClaytopiaEngine {
   private bossBattle(dt: number, attacking: boolean): void {
     const b = this.activeBoss();
     const a = this.battleState;
-    const g = b.g;
+    const g = b.g, oldX=g.position.x,oldZ=g.position.z;
     if (this.bossDefeated) return;
     this.tickKnockback(g,dt,b.base,b);
     if(this.stage===OPEN_WORLD_STAGE&&b.arena&&Math.hypot(this.player.position.x-b.arena.x,this.player.position.z-b.arena.z)>12){
@@ -3756,8 +3792,9 @@ export class ClaytopiaEngine {
         this.bossPhaseText = 'Approaching';
         this.emitHud(true);
         this.toast(`${b.name} awakens!`);
+        if((this.challengeMode==='story'||this.challengeMode==='overworld')&&this.profile){this.showStory(guardianScene(this.stage===OPEN_WORLD_STAGE?this.currentStage().theme??'forest':String(this.stage),b.name,this.currentStage().theme??'forest'),undefined,true);if(this.storyScene)return;}
       } else {
-        b.b.scale.y=1+Math.sin(this.time*2.1)*.025;
+        b.b.scale.y=1+Math.sin(this.time*2.1)*.025;poseCreature(b.b,dt,'idle');
         if(b.eyes)for(const e of b.eyes)e.scale.y=Math.max(.05,1-Math.pow(Math.max(0,Math.cos(this.time*1.18)),42));
         return;
       }
@@ -3786,7 +3823,7 @@ export class ClaytopiaEngine {
       }
       b.b.scale.set(pose.scaleX,pose.scaleY,pose.scaleX);b.b.position.y=pose.height;
       b.b.rotation.set(pose.tilt,pose.turn,0);
-      b.arms.forEach((arm,i)=>{arm.rotation.x=-pose.arms*.5;arm.rotation.z=(i?1:-1)*pose.arms;});
+      if(!poseCreature(b.b,dt,'transform',0,p))b.arms.forEach((arm,i)=>{arm.rotation.x=-pose.arms*.5;arm.rotation.z=(i?1:-1)*pose.arms;});
       if(!this.reducedMotion&&!this.compatibilityMode){
         this.bossReveal??=new BossRevealEffect(this.scene);
         this.bossReveal.update(g.getWorldPosition(new T.Vector3()),p,BIOME_ART[this.currentStage().theme??'forest'].colors[1]);b.ring.visible=false;
@@ -3959,7 +3996,9 @@ export class ClaytopiaEngine {
       const q=this.time*3+i*2.094;b.stars[i].visible=this.bossStunned;b.stars[i].position.set(Math.cos(q)*1.16,3.12+Math.sin(q*2)*.12,Math.sin(q)*1.16);
       b.stars[i].rotation.y=this.time*2;
     }
-    for(let i=0;i<b.arms.length;i++){
+    const actualSpeed=Math.hypot(g.position.x-oldX,g.position.z-oldZ)/Math.max(dt,.001);
+    const skinned=poseCreature(b.b,dt,stunned?'stun':a.phase==='windup'?'windup':a.phase==='attack'?'strike':actualSpeed>2?'run':actualSpeed>.1?'walk':'idle',actualSpeed,a.phase==='windup'?a.elapsed/wind:a.elapsed/duration,a.phase==='attack'||a.phase==='windup'?a.move:this.currentStage().theme);
+    if(!skinned)for(let i=0;i<b.arms.length;i++){
       const side=i?1:-1,limb=b.arms[i];
       limb.rotation.z=damp(limb.rotation.z,stunned?side*.28:side*(windWeight*(smash?1.35:.62)+attackWeight*(a.move==='sweep'?1.6:.52))+Math.sin(this.time*4+i*Math.PI)*.13,dt,13);
       limb.rotation.x=damp(limb.rotation.x,casting?-windWeight*.8-attackWeight*.72:charging?attackWeight*.35:0,dt,13);
@@ -4224,7 +4263,7 @@ export class ClaytopiaEngine {
       if(this.bossDefeated&&this.deathTime>0&&this.hasBoss()){
         const boss=this.activeBoss();
         this.deathTime=Math.max(0,this.deathTime-dt);
-        const v=smooth(this.deathTime/.85);boss.b.scale.y=Math.max(.02,v);boss.b.scale.x=(boss.restScale?.x??1)*(1+.25*(1-v));boss.b.scale.z=(boss.restScale?.z??1)*(1+.25*(1-v));
+        poseCreature(boss.b,dt,'defeat');const v=smooth(this.deathTime/.85);boss.b.scale.y=Math.max(.02,v);boss.b.scale.x=(boss.restScale?.x??1)*(1+.25*(1-v));boss.b.scale.z=(boss.restScale?.z??1)*(1+.25*(1-v));
         if(this.deathTime===0)boss.g.visible=false;
       }
       const surface = this.heightAt(
@@ -4406,6 +4445,21 @@ export class ClaytopiaEngine {
         this.desired.lerp(shotPos,blend);this.target.lerp(b.g.position.clone().add(new T.Vector3(0,transforming?1.9:1.4,0)),blend);
       }
     }
+    if(this.storyScene&&!this.reducedMotion){
+      this.storyClock+=dt;
+      const motion={dt,time:this.time+this.storyClock,speed:0,vy:0,grounded:true,land:0,dodge:0,block:false,strike:0,attackLength:.4,attackType:0};
+      this.heroMotion.update(motion);if(this.studioHero&&this.weaponGrip)this.studioHero.update(motion,this.weaponGrip);
+      const beat=this.storyScene.beats[this.storyScene.index];
+      if(this.storyGuide)this.activeExpedition()?.present(this.player.position,this.storyClock,beat.focus==='guide');
+      if(beat.focus==='boss'&&this.hasBoss())poseCreature(this.activeBoss().b,dt,'windup',0,Math.min(.8,this.storyClock*.52),'slam');
+      const focus=this.storyScene.beats[this.storyScene.index].focus;
+      const p=focus==='guide'&&this.storyGuide?this.storyGuide:focus==='boss'&&this.hasBoss()?this.activeBoss().g.position:this.player.position;
+      const wide=focus==='vista',angle=this.orbitYaw+.65+Math.min(2,this.storyClock)*.12;
+      const radius=wide?11:focus==='boss'?7:4.2;
+      this.focus.copy(p).add(new T.Vector3(0,focus==='boss'?1.65:1.05,0));
+      this.desired.copy(this.focus).add(new T.Vector3(Math.sin(angle)*radius,wide?5.6:focus==='boss'?2.2:1.1,Math.cos(angle)*radius));
+      this.target.copy(this.focus).add(new T.Vector3(0,wide?.3:0,0));
+    }
     const baseFov=this.camera.aspect<1?57:41;
     const fov=baseFov+(this.wideView?3:Math.min(3.8,Math.max(0,Math.hypot(this.velX,this.velZ)-4.6)*1.1));
     this.camera.fov=damp(this.camera.fov,fov,dt,5);this.camera.updateProjectionMatrix();
@@ -4443,6 +4497,7 @@ export class ClaytopiaEngine {
   private initBindings(): void {
     const onKeyDown = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
+      if(this.storyScene){if(['enter',' ','r','escape'].includes(k)){e.preventDefault();if(!e.repeat)this.advanceStory(k==='escape');}return;}
       if (
         [
           ' ',
@@ -4484,6 +4539,7 @@ export class ClaytopiaEngine {
 
     const canvas = this.renderer.domElement;
     const onPointerDown = (e: PointerEvent) => {
+      if(this.storyScene)return;
       if (e.button !== 0 && e.button !== 2 && e.pointerType !== 'touch') return;
       this.shot=null;
       this.pointer = e.pointerId;
@@ -4650,6 +4706,7 @@ export class ClaytopiaEngine {
       climateLabel:formatWorldTime(climate.hour)+' · '+climate.label,
       levelStyle:this.stage===OPEN_WORLD_STAGE?'Continuous open world':info.design?.label||'Classic adventure',
       missionProgress:this.missionProgress(),
+      storyScene:this.storyScene,
       expedition:this.activeExpedition()?.status(this.player.position),
       openWorld:this.stage===OPEN_WORLD_STAGE?{x:(this.player.position.x-WORLD_MIN_X)/WORLD_WIDTH,z:(this.player.position.z-WORLD_MIN_Z)/WORLD_DEPTH,region:info.theme||'forest',visited:[...this.profile.openWorld.visited],quests:[...this.profile.openWorld.quests],bosses:[...this.profile.openWorld.bosses]}:undefined,
       score: this.currentScore(),
@@ -4716,10 +4773,11 @@ export class ClaytopiaEngine {
     this.worldArt.environment.materials.forEach(m=>mats.add(m));this.worldArt.environment.release(root);
     this.studio?.geometries.forEach(g=>geos.add(g));this.studio?.materials.forEach(m=>mats.add(m));
     this.scene.traverse(o=>{if(o instanceof T.Mesh){geos.add(o.geometry);for(const m of (Array.isArray(o.material)?o.material:[o.material]))mats.add(m);}});
-    const deadGeos=new Set<T.BufferGeometry>(),deadMats=new Set<T.Material>();
+    const deadGeos=new Set<T.BufferGeometry>(),deadMats=new Set<T.Material>(),deadSkeletons=new Set<T.Skeleton>();
     root.traverse(o=>{if(o instanceof T.Mesh){if(!geos.has(o.geometry))deadGeos.add(o.geometry);
       for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(!mats.has(m))deadMats.add(m);
-      if(o instanceof T.InstancedMesh)o.dispose();}});
+      if(o instanceof T.InstancedMesh)o.dispose();if(o instanceof T.SkinnedMesh)deadSkeletons.add(o.skeleton);}});
+    deadSkeletons.forEach(s=>s.dispose());if(entry.fight?.initialRig)disposeCreature(entry.fight.initialRig.body);
     deadGeos.forEach(g=>g.dispose());deadMats.forEach(m=>m.dispose());
     this.stageInfo[index]={...spec,world:null,coins:[],spawn:[0,0,12]};
   }
@@ -4750,6 +4808,7 @@ export class ClaytopiaEngine {
   }
 
   public reset(): void {
+    this.storyScene=undefined;this.storyGuide=undefined;
     this.debris.clear();this.impulses.clear();this.nav.clear();
     this.sneaking=false;this.noiseUntil=0;this.detected=false;this.combo=emptyCombo();this.comboDamage=0;this.swingConfirmed=false;this.bufferedAttack=null;this.player.scale.y=1;this.bossForm=1;this.transformRemaining=0;this.transformLength=0;
     for (const k in this.keys) this.keys[k] = false;
@@ -4800,7 +4859,7 @@ export class ClaytopiaEngine {
         e.alive = true;
         e.hp = 2;
         e.state = 'patrol';
-        e.timer = 0;e.b.rotation.x=0;
+        e.timer = 0;e.deathAnimation=0;e.b.scale.setScalar(1);resetCreature(e.b);e.b.rotation.x=0;
         e.g.visible = true;
         e.g.position.set(e.x, 0, e.z);
       }
@@ -4817,7 +4876,7 @@ export class ClaytopiaEngine {
         for (const e of this.currentStage().enemies || []) {
           e.alive = true;
           e.hp = e.maxHP??2;
-          e.cool = 0;e.t=0;e.eliteRound=0;e.b.rotation.x=0;e.attackPhase=undefined;if(e.warning)e.warning.visible=false;
+          e.cool = 0;e.t=0;e.eliteRound=0;e.deathAnimation=0;e.b.scale.setScalar(1);resetCreature(e.rig?.body??e.b);e.b.rotation.x=0;e.attackPhase=undefined;if(e.warning)e.warning.visible=false;
           e.g.visible = true;
           if(this.stage===OPEN_WORLD_STAGE)e.h=overworldHeight(e.x,e.z);
           e.g.position.set(e.x, e.h, e.z);
@@ -4855,6 +4914,7 @@ export class ClaytopiaEngine {
     if(mode==='story'||mode==='free')level=this.firstUncleared();
     this.setStage(level);
     this.menuMode='play';this.overlayVisible=false;this.paused=false;
+    if(mode==='story')this.showStory(chapterScene(this.stage,this.currentStage().name),undefined,true);
     this.emitHud(true);
   }
   private challengeStatus():string{
@@ -4930,6 +4990,7 @@ export class ClaytopiaEngine {
   }
 
   public pause(): void {
+    if(this.storyScene)return;
     if (this.won || this.menuMode === 'menu' || this.menuMode === 'intro'||this.menuMode==='fail') return;
     this.paused = !this.paused;
     this.menuMode = this.paused ? 'pause' : 'play';
@@ -4958,6 +5019,7 @@ export class ClaytopiaEngine {
   }
 
   public mainMenu(): void {
+    this.storyScene=undefined;this.storyGuide=undefined;
     this.paused = true;
     this.won = false;
     this.menuMode = 'menu';
@@ -5019,6 +5081,7 @@ export class ClaytopiaEngine {
     this.resumeLabel = this.stage < TOTAL_LEVELS ? 'Next level' : 'Play again';
     this.overlayVisible = true;
     this.sound(950);
+    if(this.storyMode&&this.stage===TOTAL_LEVELS)this.showStory(endingScene(),undefined,true);
     this.emitHud(true);
   }
 
@@ -5031,6 +5094,7 @@ export class ClaytopiaEngine {
       this.paused = false;
       this.menuMode = 'play';
       this.overlayVisible = false;
+      if(this.storyMode)this.showStory(chapterScene(this.stage,this.currentStage().name),undefined,true);
       this.emitHud(true);
     } else if(this.menuMode==='fail'){
       if(this.challengeMode==='story'||this.challengeMode==='free'){this.reset();this.menuMode='play';this.emitHud(true);}else this.startChallenge(this.challengeMode);
@@ -5157,6 +5221,7 @@ export class ClaytopiaEngine {
   }
 
   public setTouchKey(key: string, pressed: boolean, trigger = false): void {
+    if(this.storyScene)return;
     this.keys[key] = pressed;
     if (pressed && trigger) {
       if (key === ' ') this.jumpQueued = true;
@@ -5170,6 +5235,7 @@ export class ClaytopiaEngine {
   }
 
   public setJoystickVector(x: number, z: number): void {
+    if(this.storyScene)return;
     this.mobileX = x;
     this.mobileZ = z;
   }
@@ -5181,7 +5247,7 @@ export class ClaytopiaEngine {
     for (const fn of this.cleanupFns) fn();
     this.cleanupFns.length = 0;
     this.debris.dispose();this.impulses.clear();this.nav.clear();
-    this.bossReveal?.dispose();this.studioHero?.dispose();this.studio?.dispose();this.cinema?.dispose();this.heroSculpts.forEach(g=>g.dispose());
+    this.bossReveal?.dispose();const skeletons=new Set<T.Skeleton>();this.scene.traverse(o=>{if(o instanceof T.SkinnedMesh)skeletons.add(o.skeleton);});skeletons.forEach(s=>s.dispose());this.studioHero?.dispose();this.studio?.dispose();this.cinema?.dispose();this.heroSculpts.forEach(g=>g.dispose());
     this.worldArt.environment.dispose();this.worldArt.geometries.forEach(g=>g.dispose());this.worldArt.materials.forEach(m=>m.dispose());this.worldArt.shadowMaterial.map?.dispose();this.worldArt.shadowMaterial.dispose();
     this.climate?.dispose();this.sea.geometry.dispose();this.sea.material.dispose();
     this.atmosphere.geometry.dispose();this.atmosphere.material.map?.dispose();this.atmosphere.material.dispose();
