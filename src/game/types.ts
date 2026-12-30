@@ -1,3 +1,5 @@
+import type {DiscoverySave} from './discovery.ts';
+import type {DiscoveryHud} from './discoveryWorld.ts';
 import type {StoryScene} from './story.ts';
 export type CoatId =
   | 'teal'
@@ -46,6 +48,7 @@ export interface ExplorerProfile {
   bestSurvival: number;
   secretMissions: number[];
   storySeen?:string[];
+  discovery?:DiscoverySave;
   openWorld: {region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][];coins:string[]};
 }
 
@@ -90,6 +93,7 @@ export interface HudSnapshot {
   levelStyle: string;
   missionProgress: string;
   storyScene?:StoryScene;
+  discovery?:DiscoveryHud;
   expedition?: {title:string;text:string;action:string};
   openWorld?: {x:number;z:number;region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][]};
   canFight: boolean;

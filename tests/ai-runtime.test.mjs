@@ -31,6 +31,17 @@ try {
  narrative.advanceStory();assert.equal(narrative.storyScene.index,1);narrative.advanceStory();assert.equal(narrative.paused,false);assert.equal(narrative.storyScene,undefined);assert.deepEqual(narrative.profile.storySeen,['chapter:1']);
  narrative.showStory(scene,undefined,true);assert.equal(narrative.storyScene,undefined);
  narrative.paused=true;narrative.showStory({...scene,id:'ending'});narrative.advanceStory(true);assert.equal(narrative.paused,true);
+ // Real Phase 4 vault entrance, seal unlock, exit and dive transitions.
+ const expedition=makeEngine(),outside={theme:'forest',world:new T.Group(),sky:0,water:0},room={root:new T.Group(),spec:{vault:'Rootbound Sanctum'},state:{},spawn:[0,0,7.4],tick(){},action(){return {exit:true}}},guardian={g:new T.Group()};
+ Object.assign(expedition,{stage:102,stageInfo:[],profile:{discovery:{maps:['forest'],missions:['forest'],treasures:['forest'],vaults:[]}},wardrobe:{hero:'pip'},vaultCache:new Map([['forest',{room,boss:guardian}]]),debris:{clear(){}},paused:false,resetFight:()=>{guardian.g.visible=true},syncOverworld:()=>{},maxHealth:()=>5});
+ expedition.stageInfo[102]=outside;expedition.player.position.set(4,0,8);
+ expedition.enterVault('ice');assert.equal(expedition.activeVault,undefined,'unearned vault stays locked');
+ expedition.enterVault('forest');assert.equal(outside.world.visible,false);assert.equal(guardian.g.visible,false);assert.deepEqual(expedition.player.position.toArray(),[0,0,7.4]);assert.equal(expedition.currentStage().fight,undefined);
+ room.state.solved=true;expedition.discoveryTick(0);assert.equal(expedition.currentStage().fight,guardian);assert.equal(guardian.g.visible,true);
+ assert.equal(expedition.discoveryInteract(),true);assert.equal(expedition.activeVault,undefined);assert.equal(outside.world.visible,true);assert.deepEqual(expedition.player.position.toArray(),[4,0,8]);
+ expedition.toggleDive();assert.ok(!expedition.diving,'cannot dive on dry ground');expedition.player.position.set(22,-.41,45);expedition.toggleDive();assert.equal(expedition.diving,true);assert.equal(expedition.air,16);assert.ok(expedition.player.position.y<-1.8);
+ expedition.toggleDive();assert.equal(expedition.diving,false);assert.ok(Math.abs(expedition.player.position.y+.41)<1e-6);
+ expedition.profile.discovery.vaults=['forest','lava','ice','castle','ocean','candy'];expedition.toggleDive();assert.equal(expedition.air,32);expedition.surfaceDive();assert.equal(expedition.diving,false);
  const data=Object.entries({forest:'fan',lava:'meteor',candy:'spiral',crystal:'cross',sky:'pounce',castle:'sweep',ice:'frost',desert:'rush',ocean:'volley',haunted:'ring',prehistoric:'slam',space:'beam'});
  for(const [theme,move] of data){
   const e=makeEngine(),g=new T.Group(),body=new T.Group(),ring=new T.Mesh(),boss={g,b:body,ring,stars:[],arms:[],base:0,x:0,z:0,max:10,name:theme+' guardian',kind:'spore',arena:{x:0,z:0,h:0,r:8,rz:8}};

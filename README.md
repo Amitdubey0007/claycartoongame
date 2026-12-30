@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v2.8.0
+# Claytopia Adventure — Web edition v2.9.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -24,8 +24,16 @@ npm run test:collision
 npm run test:physics
 npm run test:ai
 npm run test:tactics
+npm run test:discovery
 ```
 The campaign data test uses Node 22+ with TypeScript strip-types support. AI Studio must support WebGL2 in its preview frame. If needed, append `?compat=1` for low graphics.
+
+## Phase 4 — Discoveries and secret vaults
+- Start **Explore Open World**, follow the discovery HUD marker, and interact (R or mobile action) with the regional map tablet. Every kingdom has a distinct three-part side mission with clue-driven collection, ordered activation, timed challenges, dial alignment, pressure seals or diving. Completing a trail reveals treasure and a secret vault.
+- Twelve vaults have themed scenery and differing rune layouts. Solve the seal to open the physically blocked guardian arena; each secret guardian uses its kingdom’s existing sculpt and battle style with additional health. The exit arch returns you to the same overworld location. Repeat visits are possible; milestone rewards are granted only once.
+- At the centre of Coral Coast’s tidal pool, press X (or Dive on mobile) to descend, swim to the pearls and interact. Air lasts 16 seconds, or 32 with Pearl Lung; surface manually or automatically when air is exhausted. Diving is confined to this pool.
+- Maps, side missions, treasures and secret guardian clears persist locally. Open the discovery journal to read the clues and permanent ability milestones: 2 Springstep (jump +6%), 4 Windrunner (speed +8%), 6 Pearl Lung (double air), 8 Quickstep (dodge cooldown -20%), 10 Claybreaker (heavy/skill damage +1), 12 Heartward (+1 maximum heart).
+- This expansion is for continuous open-world mode; the existing 100-level campaign and Unity project are preserved. Vaults share a collision-safe room framework and reuse existing guardian assets.
 
 ## Features
 - **Tactical adventure 2.4:** nearby enemy squads share sightings and last-known positions; one melee and one ranged windup slot limit simultaneous strikes while waiting guards flank. C (or mobile Sneak) toggles quieter, slower crouched movement; view direction, cover and noise determine detection, sprint/jump/dodge/attack cancel crouch, and an unaware rear attack gets +2 damage. Confirm two light hits (F, F) within the 2.15s hit window and follow with G for a +2 damage finisher; misses do not advance the chain and taking damage clears it. The end of an attack accepts a short input buffer. All twelve regions receive a larger armored sentinel with ground slam, orb volley, health bar and half-health aggression; guard missions upgrade one existing guard without changing objective counts. Guardians have three scaled forms with brief invulnerable transformation pulses near 70% and 35% HP, stronger attack patterns and shorter final-phase openings. Appearance uses the existing clay rigs and armor/scale effects, not newly sculpted transformation models.

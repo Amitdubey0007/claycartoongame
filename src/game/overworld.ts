@@ -42,7 +42,7 @@ function sample(x:number,z:number){
  const r=regionAt(x,z),dx=Math.abs(x-r.x),dz=Math.abs(z-r.z);
  const rise=(d:number)=>smooth((d-10)/4)*smooth((18-d)/4);
  const pool=Math.hypot(x-SWIM_SITE.x,z-SWIM_SITE.z);
- if(pool<SWIM_SITE.r)return -.92*(1-smooth((pool-1.4)/2.1));
+ if(pool<SWIM_SITE.r)return -3.15*(1-smooth((pool-1.4)/2.1));
  const climb=Math.hypot(x-CLIMB_SITE.x,z-CLIMB_SITE.z);
  if(climb<CLIMB_SITE.r)return 1.8*(1-smooth((climb-.7)/2.8));
  return heights[r.theme]*rise(dx)*rise(dz);

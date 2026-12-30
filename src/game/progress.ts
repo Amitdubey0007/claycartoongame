@@ -1,3 +1,4 @@
+import {emptyDiscovery,sanitizeDiscovery} from './discovery.ts';
 import type { ExplorerProfile, HeroId, PetId } from './types';
 
 export const HEROES: {id:HeroId;name:string;detail:string;cost:number;color:number}[] = [
@@ -18,7 +19,7 @@ export const PETS: {id:PetId;name:string;detail:string;cost:number;color:number}
 const KEY='claytopia.explorer.v2';
 export const today=()=>new Date().toISOString().slice(0,10);
 export function defaultProfile():ExplorerProfile{
-  return {coins:0,xp:0,heroes:['pip'],pets:['none'],dailyDate:today(),dailyCoins:0,dailyKills:0,dailyRewardDate:'',missionClaimDate:'',bestTimes:{},bestEndless:0,bestBossRush:0,bestSurvival:0,secretMissions:[],storySeen:[],openWorld:{region:'forest',visited:[],quests:[],bosses:[],coins:[]}};
+  return {coins:0,xp:0,heroes:['pip'],pets:['none'],dailyDate:today(),dailyCoins:0,dailyKills:0,dailyRewardDate:'',missionClaimDate:'',bestTimes:{},bestEndless:0,bestBossRush:0,bestSurvival:0,secretMissions:[],storySeen:[],discovery:emptyDiscovery(),openWorld:{region:'forest',visited:[],quests:[],bosses:[],coins:[]}};
 }
 export function refreshDay(p:ExplorerProfile){
   if(p.dailyDate!==today()){p.dailyDate=today();p.dailyCoins=0;p.dailyKills=0;}
@@ -39,6 +40,7 @@ export function loadProfile():ExplorerProfile {
     const rawOpen=raw.openWorld&&typeof raw.openWorld==='object'?raw.openWorld:{};
     const uniqueThemes=(v:unknown)=>Array.isArray(v)?Array.from(new Set(v.filter(x=>themes.includes(x)))):[];
     p.openWorld={region:themes.includes(rawOpen.region)?rawOpen.region:'forest',visited:uniqueThemes(rawOpen.visited),quests:uniqueThemes(rawOpen.quests),bosses:uniqueThemes(rawOpen.bosses),coins:Array.isArray(rawOpen.coins)?Array.from(new Set(rawOpen.coins.filter((x:unknown)=>typeof x==='string'&&/^(forest|lava|candy|crystal|sky|castle|ice|desert|ocean|haunted|prehistoric|space):([0-9]|10)$/.test(x)))):[]};
+    p.discovery=sanitizeDiscovery(raw.discovery);
     refreshDay(p);return p;
   }catch{return initial;}
 }

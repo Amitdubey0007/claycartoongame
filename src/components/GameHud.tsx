@@ -1,8 +1,9 @@
-import { useRef } from 'react';
+import { useRef,useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {LEVELS_PER_CHAPTER,STORY_TITLES,TOTAL_LEVELS} from '../game/constants';
 import type { HudSnapshot } from '../game/types';
-import {OPEN_WORLD_STAGE,REGION_PLANS} from '../game/overworld';
+import {OPEN_WORLD_STAGE,REGION_PLANS,WORLD_MIN_X,WORLD_MIN_Z,WORLD_WIDTH,WORLD_DEPTH} from '../game/overworld';
+import {ABILITIES,abilityUnlocked} from '../game/discovery';
 import {ENVIRONMENT} from '../game/environment';
 
 interface GameHudProps {
@@ -32,6 +33,7 @@ export function GameHud({
   onJoystickMove,
   onInteract,
 }: GameHudProps) {
+  const [journal,setJournal]=useState(false);
   const joystickRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLDivElement | null>(null);
   const joyPointerRef = useRef<number | null>(null);
@@ -79,6 +81,7 @@ export function GameHud({
 
   return (
     <div className="hud">
+      {hud.discovery?.diving&&<div className="underwater-veil" aria-hidden="true"/>}
       <div className="top">
         <div className="brand">
           <div className="brand-icon">🌱</div>
@@ -154,8 +157,23 @@ export function GameHud({
           <span>{hud.expedition.text}</span>
           {!hud.paused&&hud.expedition.action&&<button className="expedition-action" onClick={onInteract}><kbd>R</kbd> {hud.expedition.action}</button>}
         </div>}
+        {hud.discovery&&<div className="discovery-card">
+          <div className="discovery-heading"><strong>{hud.discovery.title}</strong><button className="journal-toggle" onClick={()=>setJournal(v=>!v)} aria-expanded={journal}>Journal {journal?'▴':'▾'}</button></div>
+          <span>{hud.discovery.detail}</span>
+          {hud.discovery.marker&&hud.openWorld&&<small>Map marker · {Math.round(Math.hypot(hud.discovery.marker.x-(WORLD_MIN_X+hud.openWorld.x*WORLD_WIDTH),hud.discovery.marker.z-(WORLD_MIN_Z+hud.openWorld.z*WORLD_DEPTH)))}m</small>}
+          {(!hud.paused&&hud.discovery.action)&&<button className="expedition-action" onClick={onInteract}><kbd>R</kbd> {hud.discovery.action}</button>}
+          {hud.discovery.canDive&&<button className="expedition-action dive-command" onClick={()=>onTouchKey('x',true,true)}><kbd>X</kbd> {hud.discovery.diving?'Surface':'Dive'}</button>}
+          {hud.discovery.diving&&<div className="air-meter" role="meter" aria-label="Air remaining" aria-valuemin={0} aria-valuemax={hud.discovery.airMax??16} aria-valuenow={hud.discovery.air??0}><span>Air {Math.ceil(hud.discovery.air??0)}s</span><i style={{width:`${100*(hud.discovery.air??0)/(hud.discovery.airMax??16)}%`}}/></div>}
+        </div>}
       </div>
 
+      {journal&&hud.discovery&&<aside className="adventure-journal" aria-label="Adventure journal">
+        <header><h2>Explorer journal</h2><button onClick={()=>setJournal(false)} aria-label="Close journal">×</button></header>
+        <p>{hud.discovery.clue}</p>
+        <div className="discovery-totals"><span><b>{hud.discovery.maps}/12</b> maps</span><span><b>{hud.discovery.treasures}/12</b> treasures</span><span><b>{hud.discovery.vaults}/12</b> vaults</span></div>
+        <h3>Abilities</h3>
+        {ABILITIES.map(a=><div key={a.id} className="ability-row"><div><strong>{a.name}</strong><small>{a.description}</small></div><span className={abilityUnlocked(hud.profile.discovery,a.id)?'ability-on':''}>{abilityUnlocked(hud.profile.discovery,a.id)?'Unlocked':a.requirement+' vaults'}</span></div>)}
+      </aside>}
       {hud.openWorld&&<div className="world-map" aria-label="Open world region map">
         <div className="world-map-title"><strong>World map</strong><small>{hud.openWorld.visited.length}/12 discovered</small></div>
         <div className="world-map-grid">
@@ -163,9 +181,10 @@ export function GameHud({
             const current=hud.openWorld!.region===r.theme,visited=hud.openWorld!.visited.includes(r.theme),boss=hud.openWorld!.bosses.includes(r.theme),quest=hud.openWorld!.quests.includes(r.theme);
             return <div key={r.theme} className={`world-map-region${current?' current':''}${visited?' visited':''}`} style={{background:'#'+ENVIRONMENT[r.theme].top.toString(16).padStart(6,'0')}} title={`${r.name}${boss?' · Guardian defeated':''}${quest?' · Cave complete':''}`}><span>{r.name.split(' ')[0]}</span><small>{boss?'★':''}{quest?'◆':''}</small></div>;
           })}
+          {hud.discovery?.marker&&<span className="map-discovery" aria-label="Treasure map destination" style={{left:`${(hud.discovery.marker.x-WORLD_MIN_X)/WORLD_WIDTH*100}%`,top:`${(hud.discovery.marker.z-WORLD_MIN_Z)/WORLD_DEPTH*100}%`}}/>}
           <span className="map-player" aria-label="Your position" style={{left:`${Math.max(0,Math.min(100,hud.openWorld.x*100))}%`,top:`${Math.max(0,Math.min(100,hud.openWorld.z*100))}%`}}/>
         </div>
-        <small className="world-map-legend">★ guardian · ◆ cave · ● you</small>
+        <small className="world-map-legend">★ guardian · ◆ cave · ◇ treasure trail · ● you</small>
       </div>}
       <div
         className={`toast${hud.toastVisible ? ' show' : ''}`}
@@ -192,7 +211,7 @@ export function GameHud({
           <span>
             <kbd>SHIFT</kbd> Run
           </span>
-          {hud.expedition&&<span><kbd>R</kbd> Interact</span>}
+          {(hud.expedition||hud.discovery)&&<span><kbd>R</kbd> Interact</span>}{hud.discovery?.canDive&&<span><kbd>X</kbd> Dive / surface</span>}
           {hud.canFight&&<span><kbd>C</kbd> Sneak · <kbd>F F G</kbd> Combo</span>}
           <span id="attackHint" hidden={!hud.canFight}>
             <kbd>F</kbd> Hit <kbd>G</kbd> Heavy

@@ -1,3 +1,5 @@
+import {DISCOVERY,ABILITIES,abilityUnlocked,emptyDiscovery,markDiscovery,freshPuzzle,type Ability} from './discovery';
+import {RegionDiscovery,VaultRoom,discoveryLayout} from './discoveryWorld';
 import {chapterScene,guideScene,guardianScene,endingScene,nextStory,type StoryScene} from './story';
 import {poseCreature,resetCreature,disposeCreature} from './creatureRig';
 import {WorldClimate,climateAt,formatWorldTime} from './climate';
@@ -357,6 +359,80 @@ export class ClaytopiaEngine {
 
   private worldSpecs: WorldSpec[] = [];
   private stageInfo: Array<StageEntry | null> = [null];
+  private discoveries=new Map<Biome,RegionDiscovery>();
+  private vaultCache=new Map<Biome,{room:VaultRoom;boss:BossFight}>();
+  private activeVault?:{room:VaultRoom;boss:BossFight;previous:StageEntry;returnPos:T.Vector3};
+  private diving=false;
+  private air=0;
+  private discoverySave(){return this.profile.discovery??=emptyDiscovery();}
+  private ability(id:Ability){return abilityUnlocked(this.profile?.discovery,id);}
+  private get airMax(){return this.ability('diver')?32:16;}
+  public toggleDive(){
+    if(this.paused||this.stage!==OPEN_WORLD_STAGE||this.activeVault)return;
+    if(this.diving){this.surfaceDive('Surfaced safely.');this.emitHud(true);return;}
+    const p=this.player.position;
+    if(traversalAt(p.x,p.z)!=='swim'||overworldHeight(p.x,p.z)>-1.8||p.y>SWIM_SITE.water+.2){this.toast('Swim toward the deep centre of Coral Coast’s pool first.');return;}
+    this.diving=true;this.air=this.airMax;this.orbitSnap=true;this.grounded=true;this.vy=0;this.dodgeTime=0;this.pendingImpact=undefined;this.strike=0;
+    p.y=Math.max(overworldHeight(p.x,p.z)+.20,-2.23);this.toast('Dive! Collect pearls before your air runs out.');this.emitHud(true);
+  }
+  private surfaceDive(message?:string){
+    if(!this.diving)return;this.diving=false;this.air=0;this.orbitSnap=true;this.player.position.y=SWIM_SITE.water-.19;this.vy=0;this.grounded=true;
+    if(message)this.toast(message);
+  }
+  private discoveryTick(dt:number){
+    if(this.stage!==OPEN_WORLD_STAGE)return;
+    const save=this.discoverySave();
+    if(this.activeVault){
+      const {room,boss}=this.activeVault;room.tick(this.player.position,this.time,dt);
+      if(room.state.solved&&!this.currentStage().fight){this.currentStage().fight=boss;this.resetFight();this.toast('Seal opened! A secret guardian awaits.');this.emitHud(true);}
+      return;
+    }
+    const site=this.discoveries.get(this.openRegion??this.currentStage().theme??'forest');
+    if(site&&site.update(save,this.player.position,this.time,dt,this.diving)&&markDiscovery(save,'missions',site.theme)){
+      this.profile.xp+=20;saveProfile(this.profile);this.toast('Side mission complete! Follow the map to the treasure. +20 XP');this.emitHud(true);
+    }
+  }
+  private discoveryInteract(){
+    if(this.stage!==OPEN_WORLD_STAGE)return false;
+    if(this.activeVault){
+      const result=this.activeVault.room.action(this.player.position,this.time);
+      if(result?.exit)this.leaveVault();else if(result){this.toast(result.message);this.discoveryTick(0);this.emitHud(true);}else this.toast('Approach a rune pedestal or the exit arch.');
+      return true;
+    }
+    const site=this.discoveries.get(this.openRegion??this.currentStage().theme??'forest'),save=this.discoverySave();
+    if(!site)return false;
+    const result=site.action(save,this.player.position,this.time,this.diving);
+    if(!result)return false;
+    if(result.kind==='map'&&markDiscovery(save,'maps',site.theme)){this.toast('Treasure map found: '+site.spec.title);saveProfile(this.profile);}
+    else if(result.kind==='task')this.toast(result.message??'Recorded');
+    else if(result.kind==='treasure'&&markDiscovery(save,'treasures',site.theme)){this.profile.coins+=site.spec.reward;this.profile.xp+=15;saveProfile(this.profile);this.toast('Hidden treasure! +'+site.spec.reward+' coins · vault unlocked.');}
+    else if(result.kind==='vault'){this.enterVault(site.theme);return true;}
+    this.discoveryTick(0);this.emitHud(true);return true;
+  }
+  private enterVault(theme:Biome){
+    if(this.activeVault||!this.discoverySave().treasures.includes(theme))return;
+    this.surfaceDive();
+    let cached=this.vaultCache.get(theme);
+    if(!cached){
+      const room=new VaultRoom(this.worldArt,this.scene,theme),spec=DISCOVERY[theme],palette=ENVIRONMENT[theme];
+      const boss=this.newGuardian(room.root,{name:spec.vault,theme,sky:palette.sky,water:palette.sea,top:palette.top,base:palette.rock,accent:palette.accent,path:[],goal:'Solve the gate and defeat the secret guardian.',boss:[spec.boss,12+REGION_PLANS.findIndex(p=>p.theme===theme)%5]},room.arena,this.worldArt.mat(palette.rock),this.worldArt.mat(palette.accent),this.worldArt.mat(palette.top));
+      cached={room,boss};this.vaultCache.set(theme,cached);
+    }
+    const {room,boss}=cached;Object.assign(room.state,freshPuzzle());room.tick(new T.Vector3(...room.spawn),this.time,0);
+    const previous=this.currentStage();previous.world!.visible=false;room.root.visible=true;
+    this.activeVault={room,boss,previous,returnPos:this.player.position.clone()};
+    this.stageInfo[OPEN_WORLD_STAGE]={name:room.spec.vault,world:room.root,coins:[],enemies:[],powerups:[],hazards:[],spawn:room.spawn,theme,sky:previous.sky,water:previous.water,goal:'Solve the runic seal and battle the secret guardian.'};
+    boss.g.visible=false;this.bossAwake=false;this.bossDefeated=false;this.bossStunned=false;this.deathTime=0;
+    this.clearOrbs();this.debris.clear();this.impulses.clear();this.nav.clear();this.bossReveal?.hide();this.shot=null;this.player.position.set(...room.spawn);this.velX=this.velZ=this.vy=0;this.grounded=true;this.jumps=0;this.orbitSnap=true;this.pendingImpact=undefined;this.strike=0;
+    this.health=this.maxHealth();this.toast('Entered '+room.spec.vault);this.emitHud(true);
+  }
+  private leaveVault(notify=true){
+    const active=this.activeVault;if(!active)return;
+    active.room.root.visible=false;this.stageInfo[OPEN_WORLD_STAGE]=active.previous;active.previous.world!.visible=true;this.activeVault=undefined;
+    this.clearOrbs();this.debris.clear();this.impulses.clear();this.nav.clear();this.bossReveal?.hide();this.deathTime=0;this.shot=null;
+    this.player.position.copy(active.returnPos);this.velX=this.velZ=this.vy=0;this.grounded=true;this.jumps=0;this.orbitSnap=true;this.pendingImpact=undefined;this.strike=0;
+    this.openRegion=undefined;this.syncOverworld(true);if(notify){this.toast('Back in the kingdom.');this.emitHud(true);}
+  }
   private overworld?:OverworldMap;
   private overworldFights=new Map<Biome,BossFight>();
   private openRegion?:Biome;
@@ -2768,6 +2844,9 @@ export class ClaytopiaEngine {
       this.worldArt.hoop(pg,0xffe9ca,0,0,0,.38).rotation.x=Math.PI/2;
       powerups.push({g:pg,h,kind,taken:false});dynamic.add(pg);
       this.overworld.solids.addScene(court,[...p.coins,...placements,p.spawn,...missionClearance(region.expedition.plan),{x:spot.x,z:spot.z,h}]);
+      const layout=discoveryLayout(p,(x,z,y)=>map.blocked(x,z,y),[...reserved,...placements,{x:hx,z:hz,h:hh},{x:spot.x,z:spot.z,h}]);
+      const discovery=new RegionDiscovery(this.worldArt,region.root,theme,layout);this.discoveries.set(theme,discovery);dynamic.add(discovery.root);
+      discovery.update(this.discoverySave(),new T.Vector3(10000,0,10000),this.time,0,false);
       this.batchStatic(region.root,dynamic);
       court.name='guardian-court-'+theme;
     }
@@ -2776,7 +2855,7 @@ export class ClaytopiaEngine {
   }
 
   private syncOverworld(force=false){
-    if(this.stage!==OPEN_WORLD_STAGE||!this.overworld)return;
+    if(this.stage!==OPEN_WORLD_STAGE||!this.overworld||this.activeVault)return;
     const pos=this.player.position,region=this.overworld.region(pos.x,pos.z),p=region.plan;
     this.overworld.updateVisibility(pos.x,pos.z);
     if(!force&&this.openRegion===p.theme)return;
@@ -2806,6 +2885,7 @@ export class ClaytopiaEngine {
     this.player.position.set(p.spawn.x,p.spawn.h,p.spawn.z);
     for(const r of this.overworld.regions){
       r.expedition.reset(open.quests.includes(r.plan.theme));
+      this.discoveries.get(r.plan.theme)?.update(this.discoverySave(),new T.Vector3(10000,0,10000),this.time,0,false);
       const boss=this.overworldFights.get(r.plan.theme)!;boss.g.visible=!open.bosses.includes(r.plan.theme);
       boss.g.position.set(boss.x,boss.base,boss.z);boss.b.scale.set(1,1,1);
       boss.ring.visible=false;boss.stars.forEach(s=>s.visible=false);
@@ -2953,10 +3033,12 @@ export class ClaytopiaEngine {
   }
   public interact(){
     if(this.paused||this.overlayVisible||this.shopVisible||this.wardrobeVisible)return;
+    if(this.discoveryInteract())return;
     const site=this.activeExpedition();if(site)this.expeditionEvent(site.act(this.player.position));
   }
 
   private currentScore(): number {
+    if(this.activeVault)return 0;
     return this.stage === 1
       ? this.score
       : this.stage === 2
@@ -3000,7 +3082,7 @@ export class ClaytopiaEngine {
     return WEAPON_INFO[this.wardrobe.weapon] || WEAPON_INFO.sword;
   }
 
-  private maxHealth(){return this.wardrobe.hero==='titan'?5:3;}
+  private maxHealth(){return (this.wardrobe.hero==='titan'?5:3)+(this.ability('ward')?1:0);}
   private awardCoin(){refreshDay(this.profile);this.profile.coins++;this.profile.dailyCoins++;this.profile.xp++;saveProfile(this.profile);}
   private awardKill(){refreshDay(this.profile);this.profile.dailyKills++;this.profile.xp+=8;saveProfile(this.profile);}
   private styleElite(g:T.Group,b:T.Group,theme:Biome){
@@ -3022,7 +3104,7 @@ export class ClaytopiaEngine {
   }
 
   private attackDamage(): number {
-    return this.weapon().damage + (this.powerTime > 0 ? 1 : 0)+this.attackBonus+this.comboDamage+(this.wardrobe.hero==='titan'?1:0);
+    return this.weapon().damage + (this.powerTime > 0 ? 1 : 0)+this.attackBonus+this.comboDamage+(this.wardrobe.hero==='titan'?1:0)+(this.attackBonus>0&&this.ability('power')?1:0);
   }
 
   private hasPack(id: StoreProductId): boolean {
@@ -3230,9 +3312,11 @@ export class ClaytopiaEngine {
     return p.shape==='box'?xx<1&&zz<1:xx*xx+zz*zz<1;
   }
   private scenery(){
+    if(this.activeVault)return undefined;
     return this.stage===OPEN_WORLD_STAGE?this.overworld?.solids:this.currentStage().solids;
   }
   private staticBlocked(x:number,z:number,y:number){
+    if(this.activeVault)return this.activeVault.room.blocked(x,z);
     if(this.stage===OPEN_WORLD_STAGE){
       if(!inOverworld(x,z,.35))return true;
       return !!this.overworld?.solids.blocked(x,z,y)||!!this.overworld?.regions.some(r=>Math.hypot(r.plan.x-x,r.plan.z-z)<23&&r.expedition.blocked(x,z,y));
@@ -3242,6 +3326,7 @@ export class ClaytopiaEngine {
     return (this.currentStage().design?.walls||[]).some(([wx,wz,wy,w,d,h])=>Math.abs(x-wx)<w/2+.20&&Math.abs(z-wz)<d/2+.20&&y<wy+h-.08&&y+1.2>wy);
   }
   private cameraBlocked(x:number,y:number,z:number,r=.20){
+    if(this.activeVault)return this.activeVault.room.cameraBlocked(x,y,z,r);
     const floor=this.heightAt(x,z);
     if(floor>-4&&y<floor+r)return true;
     if(this.scenery()?.pointBlocked(x,y,z,r))return true;
@@ -3252,6 +3337,7 @@ export class ClaytopiaEngine {
     return (this.currentStage().design?.walls||[]).some(([wx,wz,wy,w,d,h])=>Math.abs(x-wx)<w/2+r&&Math.abs(z-wz)<d/2+r&&y+r>wy&&y-r<wy+h);
   }
   private wallBlocked(x:number,z:number,y:number){
+    if(this.activeVault)return this.activeVault.room.blocked(x,z);
     if(this.stage===OPEN_WORLD_STAGE)return !!this.overworld?.blocked(x,z,y);
     return this.staticBlocked(x,z,y)||!!this.activeExpedition()?.objectBlocked(x,z,y);
   }
@@ -3340,6 +3426,7 @@ export class ClaytopiaEngine {
     }
   }
   private missionProgress(){
+    if(this.activeVault)return this.activeVault.room.state.solved?'SECRET GUARDIAN':'RUNIC SEAL';
     if(this.stage===OPEN_WORLD_STAGE)return this.profile.openWorld.visited.length+'/12 regions · '+this.profile.openWorld.bosses.length+'/12 guardians';
     const info=this.currentStage(),d=info.design;
     if(!d)return '';
@@ -3351,6 +3438,7 @@ export class ClaytopiaEngine {
     return 'COINS · '+this.currentScore()+'/'+info.coins.length;
   }
   private heightAt(x: number, z: number): number {
+    if(this.activeVault)return this.activeVault.room.height(x,z);
     if(this.stage===OPEN_WORLD_STAGE)return overworldHeight(x,z);
     const side=this.activeExpedition()?.plan.floors.find(p=>this.floorContains(p,x,z));
     if(side)return side.h;
@@ -3399,6 +3487,7 @@ export class ClaytopiaEngine {
   }
 
   private respawn(): void {
+    this.diving=false;this.air=0;
     if (this.stage === 2 && this.checkpoint) {
       this.player.position.set(0, 0, -6.2);
     } else if (this.stage === 3 && this.checkpoint) {
@@ -3792,7 +3881,8 @@ export class ClaytopiaEngine {
         this.bossPhaseText = 'Approaching';
         this.emitHud(true);
         this.toast(`${b.name} awakens!`);
-        if((this.challengeMode==='story'||this.challengeMode==='overworld')&&this.profile){this.showStory(guardianScene(this.stage===OPEN_WORLD_STAGE?this.currentStage().theme??'forest':String(this.stage),b.name,this.currentStage().theme??'forest'),undefined,true);if(this.storyScene)return;}
+        if(this.activeVault&&!this.reducedMotion&&!this.compatibilityMode)this.shot={kind:'boss',duration:1.6,remaining:1.6};
+        if(!this.activeVault&&(this.challengeMode==='story'||this.challengeMode==='overworld')&&this.profile){this.showStory(guardianScene(this.stage===OPEN_WORLD_STAGE?this.currentStage().theme??'forest':String(this.stage),b.name,this.currentStage().theme??'forest'),undefined,true);if(this.storyScene)return;}
       } else {
         b.b.scale.y=1+Math.sin(this.time*2.1)*.025;poseCreature(b.b,dt,'idle');
         if(b.eyes)for(const e of b.eyes)e.scale.y=Math.max(.05,1-Math.pow(Math.max(0,Math.cos(this.time*1.18)),42));
@@ -3953,7 +4043,16 @@ export class ClaytopiaEngine {
           this.clearOrbs();
           this.bossPhaseText = 'Defeated';
           this.emitHud(true);
-          if(this.stage===OPEN_WORLD_STAGE){
+          if(this.activeVault){
+            const theme=this.activeVault.room.theme,save=this.discoverySave();
+            if(markDiscovery(save,'vaults',theme)){
+              this.profile.coins+=45;this.profile.xp+=65;saveProfile(this.profile);
+              const unlocked=ABILITIES.find(a=>a.requirement===save.vaults.length);
+              if(unlocked){if(unlocked.id==='ward')this.health=this.maxHealth();this.toast('Vault cleared! Ability unlocked: '+unlocked.name+' · +45 coins');}
+              else this.toast('Secret guardian defeated! +45 coins · +65 XP');
+            }else this.toast('Guardian defeated again! No duplicate vault reward.');
+            this.emitHud(true);
+          } else if(this.stage===OPEN_WORLD_STAGE){
             const theme=this.currentStage().theme||'forest',open=this.profile.openWorld;
             if(!open.bosses.includes(theme)){open.bosses.push(theme);this.profile.coins+=18;this.profile.xp+=35;saveProfile(this.profile);}
             this.toast(open.bosses.length===12?'All twelve guardians defeated! Keep exploring.':b.name+' defeated! +18 coins · +35 XP');
@@ -4142,7 +4241,7 @@ export class ClaytopiaEngine {
         dz = this.mobileZ;
       }
       const moving = !!(dx || dz);
-      const localTraversal=this.stage===OPEN_WORLD_STAGE?traversalAt(px,pz):undefined;
+      const localTraversal=this.stage===OPEN_WORLD_STAGE&&!this.activeVault?traversalAt(px,pz):undefined;
       const swimming=localTraversal==='swim'&&py<=SWIM_SITE.water+.2;
       const climbing=localTraversal==='climb'&&this.grounded&&moving;
       this.locomotion=swimming?'swim':climbing?'climb':undefined;
@@ -4150,7 +4249,8 @@ export class ClaytopiaEngine {
       if(this.keys.shift||this.jumpQueued||this.dodgeQueued){this.sneaking=false;if(this.keys.shift&&moving)this.noiseUntil=this.time+.45;}
       let speed =
         (this.keys.shift ? 7 : 4.8) * (this.speedTime > 0 ? 1.26 : 1)*(this.wardrobe.hero==='ninja'?1.16:1)*(this.keys.control ? .58:1)*(this.sneaking?.48:1);
-      if(swimming)speed=Math.min(speed,2.65);else if(climbing)speed=Math.min(speed,1.9);
+      if(this.ability('swift'))speed*=1.08;
+      if(swimming)speed=Math.min(speed,this.diving?2.25:2.65);else if(climbing)speed=Math.min(speed,1.9);
       if (moving) {
         const len = Math.max(1, Math.hypot(dx, dz));
         dx /= len;
@@ -4164,7 +4264,7 @@ export class ClaytopiaEngine {
       this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
       this.dodgeTime = Math.max(0, this.dodgeTime - dt);
       if (this.dodgeQueued && !this.locomotion && this.dodgeCooldown === 0 && this.canFight()) {
-        this.dodgeCooldown = this.wardrobe.hero==='ninja' ? .85:1.25;
+        this.dodgeCooldown = (this.wardrobe.hero==='ninja' ? .85:1.25)*(this.ability('dash')?.8:1);
         this.dodgeTime = 0.23;
         this.dodgeX = moving ? dx : Math.sin(this.player.rotation.y);
         this.dodgeZ = moving ? dz : Math.cos(this.player.rotation.y);
@@ -4192,13 +4292,13 @@ export class ClaytopiaEngine {
         }
         const floor = this.heightAt(nx, nz);
         const stepLimit=(climbing&&traversalAt(nx,nz)==='climb')?.30:.18;
-        if (floor <= py + stepLimit&&!sweptBlocked(px,pz,nx,nz,py,(x,z,y)=>this.wallBlocked(x,z,y))) {
+        if ((this.diving?floor<-1.8:floor <= py + stepLimit)&&!sweptBlocked(px,pz,nx,nz,py,(x,z,y)=>this.wallBlocked(x,z,y))) {
           this.player.position.x = nx;
           this.player.position.z = nz;
         } else {
-          if (this.heightAt(nx, pz) <= py + 0.18&&!sweptBlocked(px,pz,nx,pz,py,(x,z,y)=>this.wallBlocked(x,z,y))) this.player.position.x = nx;
+          if ((this.diving?this.heightAt(nx,pz)<-1.8:this.heightAt(nx,pz)<=py+.18)&&!sweptBlocked(px,pz,nx,pz,py,(x,z,y)=>this.wallBlocked(x,z,y))) this.player.position.x = nx;
           const slideX=this.player.position.x;
-          if (this.heightAt(slideX, nz) <= py + 0.18&&!sweptBlocked(slideX,pz,slideX,nz,py,(x,z,y)=>this.wallBlocked(x,z,y))) this.player.position.z = nz;
+          if ((this.diving?this.heightAt(slideX,nz)<-1.8:this.heightAt(slideX,nz)<=py+.18)&&!sweptBlocked(slideX,pz,slideX,nz,py,(x,z,y)=>this.wallBlocked(x,z,y))) this.player.position.z = nz;
         }
         const facing = Math.atan2(this.velX, this.velZ);
         const diff = Math.atan2(
@@ -4210,16 +4310,16 @@ export class ClaytopiaEngine {
 
       if (this.jumpQueued && !swimming && (this.grounded || this.jumps<2)) {
         this.jumps=this.grounded?1:2;
-        this.vy = this.grounded?8.3:7.1;
+        this.vy = (this.grounded?8.3:7.1)*(this.ability('spring')?1.06:1);
         this.grounded = false;
         this.sound(330);
       }
       this.jumpQueued = false;
       const {x:footX,z:footZ}=this.player.position;
-      const solids=this.stage===OPEN_WORLD_STAGE?this.overworld?.solids:this.currentStage().solids;
-      const objectFloor=this.stage===OPEN_WORLD_STAGE?this.overworld?.objectSupport(footX,footZ,py):this.activeExpedition()?.objectSupport(footX,footZ,py);
-      const wetFloor=this.stage===OPEN_WORLD_STAGE&&traversalAt(footX,footZ)==='swim'&&py<=SWIM_SITE.water+.2;
-      const floor=Math.max(wetFloor?SWIM_SITE.water-.19:this.heightAt(footX,footZ),solids?.support(footX,footZ,py)??-Infinity,objectFloor??-Infinity);
+      const solids=this.scenery();
+      const objectFloor=this.stage===OPEN_WORLD_STAGE&&!this.activeVault?this.overworld?.objectSupport(footX,footZ,py):this.activeExpedition()?.objectSupport(footX,footZ,py);
+      const wetFloor=this.stage===OPEN_WORLD_STAGE&&!this.activeVault&&traversalAt(footX,footZ)==='swim'&&py<=SWIM_SITE.water+.2;
+      const floor=Math.max(wetFloor?(this.diving?Math.max(this.heightAt(footX,footZ)+.20,-2.23):SWIM_SITE.water-.19):this.heightAt(footX,footZ),solids?.support(footX,footZ,py)??-Infinity,objectFloor??-Infinity);
       if(wetFloor){this.grounded=true;this.vy=0;this.jumps=0;this.locomotion='swim';}
       if (this.grounded && floor < this.player.position.y - 0.2) {
         this.grounded = false;
@@ -4240,12 +4340,14 @@ export class ClaytopiaEngine {
         this.player.position.y = floor;
       }
 
-      if (this.player.position.y < -1.1) this.respawn();
+      if(this.diving){this.air=Math.max(0,this.air-dt);if(!this.air)this.surfaceDive('Out of air — surfaced safely.');}
+      if (this.player.position.y < -1.1&&!this.diving) this.respawn();
       if(this.stage===OPEN_WORLD_STAGE){
         this.syncOverworld();
         const p=this.player.position;this.keyLight.position.set(p.x-12,19,p.z+10);this.keyLight.target.position.set(p.x,0,p.z);this.keyLight.target.updateMatrixWorld();
         this.atmosphere.position.set(p.x,0,p.z);
       }
+      this.discoveryTick(dt);
       this.tileTick(dt);
       this.activeExpedition()?.update(this.time,this.player.position);
       this.activeExpedition()?.physicsTick(dt,this.player.position,(x,z)=>this.heightAt(x,z),(x,z,y)=>this.staticBlocked(x,z,y));
@@ -4460,6 +4562,12 @@ export class ClaytopiaEngine {
       this.desired.copy(this.focus).add(new T.Vector3(Math.sin(angle)*radius,wide?5.6:focus==='boss'?2.2:1.1,Math.cos(angle)*radius));
       this.target.copy(this.focus).add(new T.Vector3(0,wide?.3:0,0));
     }
+    if(this.diving){
+      const p=this.player.position;this.focus.set(p.x,p.y+.70,p.z);
+      this.desired.set(p.x+Math.sin(this.orbitYaw)*1.9,-.65,p.z+Math.cos(this.orbitYaw)*1.9);
+      const r=Math.hypot(this.desired.x-SWIM_SITE.x,this.desired.z-SWIM_SITE.z);if(r>2.15){this.desired.x=SWIM_SITE.x+(this.desired.x-SWIM_SITE.x)*2.15/r;this.desired.z=SWIM_SITE.z+(this.desired.z-SWIM_SITE.z)*2.15/r;}
+      this.target.copy(this.focus);this.target.y+=.20;
+    }
     const baseFov=this.camera.aspect<1?57:41;
     const fov=baseFov+(this.wideView?3:Math.min(3.8,Math.max(0,Math.hypot(this.velX,this.velZ)-4.6)*1.1));
     this.camera.fov=damp(this.camera.fov,fov,dt,5);this.camera.updateProjectionMatrix();
@@ -4484,6 +4592,9 @@ export class ClaytopiaEngine {
     const theme=this.currentStage().theme||'forest',weather=climateAt(theme,this.time,this.wardrobe.lighting,this.reducedMotion);
     flowClock.value=this.time;
     this.climate?.update(theme,this.time,this.wardrobe.lighting,this.player.position,this.camera,this.reducedMotion,dt);
+    this.sea.visible=!this.diving;
+    if(this.diving&&this.scene.fog instanceof T.FogExp2){this.scene.fog.color.setHex(0x317b8e);this.scene.fog.density=.14;}
+
     clayWetness.value=damp(clayWetness.value,(weather.weather==='rain'||weather.weather==='storm')?weather.intensity:0,dt,1.6);
     for(let i=0;i<this.skyClouds.length;i++){
       const cloud=this.skyClouds[i],base=this.cloudPositions[i],wind=this.reducedMotion?.12:weather.wind;
@@ -4526,6 +4637,7 @@ export class ClaytopiaEngine {
         if (k === 'e' && !e.repeat) this.specialQueued=true;
       }
       if(k==='c'&&!e.repeat){e.preventDefault();this.toggleSneak();}
+      if(k==='x'&&!e.repeat){e.preventDefault();this.toggleDive();}
       if(k==='r'&&!e.repeat){e.preventDefault();this.interact();}
       if (k === 'escape' && !e.repeat) this.pause();
       if (k === 'v' && !e.repeat) this.toggleView();
@@ -4652,6 +4764,7 @@ export class ClaytopiaEngine {
   }
 
   private computeGoalText(): string {
+    if(this.activeVault)return 'Solve the runic seal, defeat the secret guardian, and return through the entrance.';
     if(this.stage===OPEN_WORLD_STAGE)return 'Follow the paths, meet the guide, discover the cave and challenge the local guardian. All regions are open.';
     const active = this.currentStage().coins;
     const n = this.currentScore();
@@ -4678,6 +4791,13 @@ export class ClaytopiaEngine {
           'Jump from mesa to mesa and collect every coin.';
   }
 
+  private discoveryHud(){
+    const save=this.discoverySave();
+    if(this.activeVault)return this.activeVault.room.hud(save,this.player.position,this.time,this.bossDefeated);
+    const site=this.discoveries.get(this.openRegion??this.currentStage().theme??'forest');if(!site)return undefined;
+    const hud=site.hud(save,this.player.position,this.time),p=this.player.position;
+    return {...hud,diving:this.diving,air:this.air,airMax:this.airMax,canDive:this.diving||(traversalAt(p.x,p.z)==='swim'&&p.y<=SWIM_SITE.water+.2&&overworldHeight(p.x,p.z)<-1.8)};
+  }
   private emitHud(force: boolean): void {
     if (this.disposed) return;
     if (!force && !this.toastVisible && this.paused) return;
@@ -4704,11 +4824,12 @@ export class ClaytopiaEngine {
       stageName: info.name,
       biomeName:BIOME_ART[info.theme||'forest'].name,
       climateLabel:formatWorldTime(climate.hour)+' · '+climate.label,
-      levelStyle:this.stage===OPEN_WORLD_STAGE?'Continuous open world':info.design?.label||'Classic adventure',
+      levelStyle:this.activeVault?'Hidden vault':this.stage===OPEN_WORLD_STAGE?'Continuous open world':info.design?.label||'Classic adventure',
       missionProgress:this.missionProgress(),
       storyScene:this.storyScene,
       expedition:this.activeExpedition()?.status(this.player.position),
-      openWorld:this.stage===OPEN_WORLD_STAGE?{x:(this.player.position.x-WORLD_MIN_X)/WORLD_WIDTH,z:(this.player.position.z-WORLD_MIN_Z)/WORLD_DEPTH,region:info.theme||'forest',visited:[...this.profile.openWorld.visited],quests:[...this.profile.openWorld.quests],bosses:[...this.profile.openWorld.bosses]}:undefined,
+      discovery:this.stage===OPEN_WORLD_STAGE?this.discoveryHud():undefined,
+      openWorld:this.stage===OPEN_WORLD_STAGE&&!this.activeVault?{x:(this.player.position.x-WORLD_MIN_X)/WORLD_WIDTH,z:(this.player.position.z-WORLD_MIN_Z)/WORLD_DEPTH,region:info.theme||'forest',visited:[...this.profile.openWorld.visited],quests:[...this.profile.openWorld.quests],bosses:[...this.profile.openWorld.bosses]}:undefined,
       score: this.currentScore(),
       totalCoins: info.coins.length,
       health: this.health,
@@ -4782,6 +4903,7 @@ export class ClaytopiaEngine {
     this.stageInfo[index]={...spec,world:null,coins:[],spawn:[0,0,12]};
   }
   public setStage(next: number): void {
+    this.leaveVault(false);this.diving=false;this.air=0;
     if(next===OPEN_WORLD_STAGE&&!this.overworld)this.buildOverworld();
     const target = this.stageInfo[next];
     if (!target) return;
@@ -4808,6 +4930,7 @@ export class ClaytopiaEngine {
   }
 
   public reset(): void {
+    this.leaveVault(false);this.diving=false;this.air=0;
     this.storyScene=undefined;this.storyGuide=undefined;
     this.debris.clear();this.impulses.clear();this.nav.clear();
     this.sneaking=false;this.noiseUntil=0;this.detected=false;this.combo=emptyCombo();this.comboDamage=0;this.swingConfirmed=false;this.bufferedAttack=null;this.player.scale.y=1;this.bossForm=1;this.transformRemaining=0;this.transformLength=0;
@@ -4918,6 +5041,7 @@ export class ClaytopiaEngine {
     this.emitHud(true);
   }
   private challengeStatus():string{
+    if(this.activeVault)return 'HIDDEN VAULT · '+this.discoverySave().vaults.length+'/12 cleared';
     if(this.challengeMode==='overworld')return 'OPEN WORLD · '+this.profile.openWorld.quests.length+'/12 caves';
     if(this.challengeMode==='trial')return 'TIME LEFT '+Math.max(0,Math.ceil(100-this.challengeElapsed))+'s';
     if(this.challengeMode==='treasure')return 'EMERALDS '+this.treasures+'/3';
@@ -5229,7 +5353,7 @@ export class ClaytopiaEngine {
       if (key === 'q') this.dodgeQueued = true;
       if(key==='g')this.heavyQueued=true;
       if(key==='e')this.specialQueued=true;
-      if(key==='r')this.interact();
+      if(key==='r')this.interact();if(key==='x')this.toggleDive();
       if(key==='c')this.toggleSneak();
     }
   }
