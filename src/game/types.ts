@@ -44,6 +44,8 @@ export interface ExplorerProfile {
   dailyKills: number;
   dailyRewardDate: string;
   missionClaimDate: string;
+  rewardClaims?:string[];
+  completedStages?:number[];
   bestTimes: Record<number, number>;
   bestEndless: number;
   bestBossRush: number;
@@ -52,7 +54,7 @@ export interface ExplorerProfile {
   storySeen?:string[];
   discovery?:DiscoverySave;
   adventure?:AdventureSave;
-  openWorld: {region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][];coins:string[]};
+  openWorld: {checkpoint?:{x:number;z:number};region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][];coins:string[]};
 }
 
 export interface WardrobeState {
@@ -82,6 +84,7 @@ export interface StoreState {
 }
 
 export interface HudSnapshot {
+  saveWarning?:string;
   stage: number;
   stageName: string;
   biomeName: string;
@@ -99,6 +102,7 @@ export interface HudSnapshot {
   discovery?:DiscoveryHud;
   adventure?:AdventureHud;
   adventurePanel?:boolean;
+  journalVisible?:boolean;
   expedition?: {title:string;text:string;action:string};
   openWorld?: {x:number;z:number;region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][]};
   canFight: boolean;

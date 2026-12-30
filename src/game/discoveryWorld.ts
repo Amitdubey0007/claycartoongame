@@ -2,20 +2,13 @@ import * as T from 'three';
 import {DISCOVERY,freshPuzzle,puzzleAction,puzzleHint,puzzleTick,type DiscoverySave,type Kingdom,type PuzzleState} from './discovery.ts';
 import {BIOME_ART,type WorldArt} from './worldArt.ts';
 import type {Point} from './exploration.ts';
-import {overworldHeight,traversalAt,SWIM_SITE,type RegionPlan} from './overworld.ts';
+import {sitePicker} from './sitePlacement.ts';
+import {overworldHeight,SWIM_SITE,type RegionPlan} from './overworld.ts';
 export type DiscoveryHud={title:string;detail:string;clue:string;action:string;maps:number;treasures:number;vaults:number;marker?:{x:number;z:number};diving?:boolean;air?:number;airMax?:number;canDive?:boolean;vault?:boolean};
 export type RegionLayout={map:Point;tasks:Point[];entrance:Point};
 /** Find clear spots on ordinary walkable ground; never overlay routes, cave footprints or boss courts. */
 export function discoveryLayout(p:RegionPlan,blocked:(x:number,z:number,y:number)=>boolean,reserved:Point[]):RegionLayout{
- const occupied=[...reserved],safe=(x:number,z:number)=>{
-  const h=overworldHeight(x,z);
-  return Math.abs(h)<.18&&!traversalAt(x,z)&&Math.hypot(x-p.arena.x,z-p.arena.z)>p.arena.r+1.8&&occupied.every(q=>Math.hypot(x-q.x,z-q.z)>2.25)&&[[-.55,0],[.55,0],[0,-.55],[0,.55],[0,0]].every(([dx,dz])=>!blocked(x+dx,z+dz,h));
- };
- const pick=(dx:number,dz:number)=>{
-  const candidates:{x:number;z:number;h:number;d:number}[]=[];
-  for(let x=p.x-14;x<=p.x+14;x+=.5)for(let z=p.z-13;z<=p.z+13;z+=.5)if(safe(x,z))candidates.push({x,z,h:overworldHeight(x,z),d:Math.hypot(x-p.x-dx,z-p.z-dz)});
-  candidates.sort((a,b)=>a.d-b.d);const result=candidates[0];if(!result)throw Error('No discovery site in '+p.theme);occupied.push(result);return result;
- };
+ const pick=sitePicker(p,blocked,reserved,2.25,1.8,.55);
  const map=pick(-3,5),tasks=p.theme==='ocean'?[[-.9,-.6],[.9,-.6],[0,1]].map(([dx,dz])=>({x:SWIM_SITE.x+dx,z:SWIM_SITE.z+dz,h:overworldHeight(SWIM_SITE.x+dx,SWIM_SITE.z+dz)+.45})): [pick(-7,5),pick(7,7),pick(-5,12)];
  return {map,tasks,entrance:pick(5,12)};
 }
@@ -52,18 +45,32 @@ export class RegionDiscovery{
   this.gate.visible=done;
   return mapped&&!done&&this.state.solved;
  }
+ private taskAt(pos:T.Vector3){
+  let index=-1,best=Infinity;
+  this.layout.tasks.forEach((p,i)=>{
+   const d=Math.hypot(p.x-pos.x,p.z-pos.z);
+   if(d<1.2&&Math.abs(p.h-pos.y)<1.7&&d<best){best=d;index=i;}
+  });
+  return index;
+ }
+ private nextTask(){
+  const {mode,order}=this.spec;
+  if(mode==='sequence')return this.layout.tasks[order[this.state.done.length]];
+  return this.layout.tasks.find((_,i)=>mode==='dial'
+   ?this.state.dials[i]!==order[i]:!this.state.done.includes(i));
+ }
  action(save:DiscoverySave,pos:T.Vector3,time:number,diving:boolean):{kind:'map'|'task'|'treasure'|'vault';message?:string}|undefined{
   const mapped=save.maps.includes(this.theme),done=save.missions.includes(this.theme);
   if(!mapped&&near(this.layout.map,pos))return {kind:'map'};
-  if(mapped&&!done){const i=this.layout.tasks.findIndex(p=>near(p,pos,1.2));if(i>=0)return {kind:'task',message:puzzleAction(this.state,this.spec.mode,this.spec.order,i,time,26,diving)};}
+  if(mapped&&!done){const i=this.taskAt(pos);if(i>=0)return {kind:'task',message:puzzleAction(this.state,this.spec.mode,this.spec.order,i,time,26,diving)};}
   if(done&&near(this.layout.entrance,pos,1.7)){
    return {kind:save.treasures.includes(this.theme)?'vault':'treasure'};
   }
  }
  hud(save:DiscoverySave,pos:T.Vector3,time:number):DiscoveryHud{
   const mapped=save.maps.includes(this.theme),done=save.missions.includes(this.theme),treasure=save.treasures.includes(this.theme);
-  const task=this.layout.tasks.findIndex(p=>near(p,pos,1.2));
-  const target=!mapped?this.layout.map:!done?this.layout.tasks.find((_,i)=>!this.state.done.includes(i)&& (this.spec.mode!=='dial'||this.state.dials[i]!==this.spec.order[i]))??this.layout.tasks[0]:this.layout.entrance;
+  const task=this.taskAt(pos);
+  const target=!mapped?this.layout.map:!done?this.nextTask()??this.layout.entrance:this.layout.entrance;
   return {title:this.spec.title,detail:!mapped?'Find the map tablet':!done?puzzleHint(this.spec.mode,this.spec.labels,this.spec.order,this.state,time):!treasure?'Mission complete · reveal the treasure chest':save.vaults.includes(this.theme)?'Vault cleared · replay anytime':'Treasure found · enter the hidden vault',clue: mapped?this.spec.clue:'A marked tablet near the regional crossroads reveals the side mission.',action:!mapped&&near(this.layout.map,pos)?'Read treasure map':mapped&&!done&&task>=0?'Inspect '+this.spec.labels[task]:done&&near(this.layout.entrance,pos,1.7)?treasure?'Enter '+this.spec.vault:'Open hidden treasure':'',maps:save.maps.length,treasures:save.treasures.length,vaults:save.vaults.length,marker:{x:target.x,z:target.z}};
  }
 }

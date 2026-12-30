@@ -1,8 +1,29 @@
-# Web release acceptance checklist — 2.4.0
+# Web release acceptance checklist — 3.0.1
 
 The React/Three.js version is the preview target. Unity is not required.
 
-## Automated checks
+## Phase 6A verification
+
+Run `npm run lint`, `npm test` and `npm run build` from the repository root with Node 24. The suite runs every registered `test:*` script. The focused checks below also run independently.
+
+| Check | Coverage |
+| --- | --- |
+| `npm run test:stability` | Real GLB parsing and game-loop steps for levels 1–100, Survival and Open World. Checks scenery at coins, pause and keyboard/touch input, camera drag cancellation, backgrounded loading, award limits, saved location, upgrade caps and graphics recovery events. |
+| `npm run test:discovery` | Next required marker in sequence puzzles, Candy wrong first order, all regional missions and vault seals. |
+| `npm run test:adventure` | 12 traders with solid roofs and an accessible interaction point, 36 gather sites and 108 event pickup locations. Checks route changes, visible mesh positions and map guidance. |
+
+The runtime harness replaces the WebGL renderer and browser surfaces with test doubles. It advances two frames per campaign level and exercises selected gameplay actions. This checks construction and state changes. It does not measure rendering quality, FPS or full playthroughs.
+
+### Manual release checks
+
+- Test AI Studio on a fresh origin. Verify the model request count is 11 on normal startup and zero with `?compat=1`. Open an uncached region and then Open World. Verify up to 38 distinct GLBs and no errors in the browser console.
+- On Motorola Edge 40, drag the camera and hold the joystick while opening a panel or switching apps. Return, release the controls and resume. Check for unintended movement, attack or camera changes.
+- On dry ground away from enemies, pause and reload. Re-enter Open World and check the saved position. Repeat during flight and diving to verify a safe return. An explicit restart should use the regional spawn.
+- Check a browser WebGL context loss and recovery, then a prolonged loss. Verify that the first recovers while paused and the latter performs one compatibility retry. Confirm there is no reload loop.
+- Complete a campaign stage twice in one UTC day. Check equal objective progress on both runs and a single bank payout. Check that a fresh day permits pickup payouts while the first-clear bonus stays claimed.
+
+## Earlier automated checks and historical browser runs
+
 - `npm run lint`: TypeScript strict check.
 - `npm run build`: Vite production output.
 - `npm run test:campaign`: level count, unique names, 10 chapters, 25 boss encounters (including the two original special fights), generated route gap/elevation sanity, heroes/pets and daily reset.

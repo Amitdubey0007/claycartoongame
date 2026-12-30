@@ -1,4 +1,4 @@
-import { useRef,useState } from 'react';
+import { useEffect,useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {LEVELS_PER_CHAPTER,STORY_TITLES,TOTAL_LEVELS} from '../game/constants';
 import type { HudSnapshot } from '../game/types';
@@ -17,6 +17,7 @@ interface GameHudProps {
   onPause: () => void;
   onTouchKey: (key: string, pressed: boolean, trigger?: boolean) => void;
   onJoystickMove: (x: number, z: number) => void;
+  onJournal:()=>void;
   onInteract: () => void;
 }
 
@@ -31,12 +32,20 @@ export function GameHud({
   onPause,
   onTouchKey,
   onJoystickMove,
-  onInteract,
+  onInteract,onJournal,
 }: GameHudProps) {
-  const [journal,setJournal]=useState(false);
+  const journal=!!hud.journalVisible;
   const joystickRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLDivElement | null>(null);
   const joyPointerRef = useRef<number | null>(null);
+
+  useEffect(()=>{
+    if(!hud.paused)return;
+    const id=joyPointerRef.current,el=joystickRef.current;
+    joyPointerRef.current=null;
+    if(id!==null&&el?.hasPointerCapture(id))el.releasePointerCapture(id);
+    if(knobRef.current)knobRef.current.style.transform='translate(0,0)';
+  },[hud.paused]);
 
   const updateJoystick = (e: ReactPointerEvent<HTMLDivElement>) => {
     const el = joystickRef.current;
@@ -158,7 +167,7 @@ export function GameHud({
           {!hud.paused&&hud.expedition.action&&<button className="expedition-action" onClick={onInteract}><kbd>R</kbd> {hud.expedition.action}</button>}
         </div>}
         {hud.discovery&&<div className="discovery-card">
-          <div className="discovery-heading"><strong>{hud.discovery.title}</strong><button className="journal-toggle" onClick={()=>setJournal(v=>!v)} aria-expanded={journal}>Journal {journal?'▴':'▾'}</button></div>
+          <div className="discovery-heading"><strong>{hud.discovery.title}</strong><button className="journal-toggle" onClick={onJournal} aria-expanded={journal}>Journal {journal?'▴':'▾'}</button></div>
           <span>{hud.discovery.detail}</span>
           {hud.discovery.marker&&hud.openWorld&&<small>Map marker · {Math.round(Math.hypot(hud.discovery.marker.x-(WORLD_MIN_X+hud.openWorld.x*WORLD_WIDTH),hud.discovery.marker.z-(WORLD_MIN_Z+hud.openWorld.z*WORLD_DEPTH)))}m</small>}
           {(!hud.paused&&hud.discovery.action)&&<button className="expedition-action" onClick={onInteract}><kbd>R</kbd> {hud.discovery.action}</button>}
@@ -167,13 +176,13 @@ export function GameHud({
         </div>}
       </div>
 
-      {journal&&hud.discovery&&<aside className="adventure-journal" aria-label="Adventure journal">
-        <header><h2>Explorer journal</h2><button onClick={()=>setJournal(false)} aria-label="Close journal">×</button></header>
+      {journal&&hud.discovery&&<div className="journal-scrim"><aside className="adventure-journal" aria-label="Adventure journal">
+        <header><h2>Explorer journal</h2><button onClick={onJournal} aria-label="Close journal">×</button></header>
         <p>{hud.discovery.clue}</p>
         <div className="discovery-totals"><span><b>{hud.discovery.maps}/12</b> maps</span><span><b>{hud.discovery.treasures}/12</b> treasures</span><span><b>{hud.discovery.vaults}/12</b> vaults</span></div>
         <h3>Abilities</h3>
         {ABILITIES.map(a=><div key={a.id} className="ability-row"><div><strong>{a.name}</strong><small>{a.description}</small></div><span className={abilityUnlocked(hud.profile.discovery,a.id)?'ability-on':''}>{abilityUnlocked(hud.profile.discovery,a.id)?'Unlocked':a.requirement+' vaults'}</span></div>)}
-      </aside>}
+      </aside></div>}
       {hud.openWorld&&<div className="world-map" aria-label="Open world region map">
         <div className="world-map-title"><strong>World map</strong><small>{hud.openWorld.visited.length}/12 discovered</small></div>
         <div className="world-map-grid">
@@ -236,6 +245,7 @@ export function GameHud({
             aria-label="Movement joystick"
             onPointerDown={(e) => {
               e.preventDefault();
+              if(hud.paused||joyPointerRef.current!==null)return;
               joyPointerRef.current = e.pointerId;
               e.currentTarget.setPointerCapture(e.pointerId);
               updateJoystick(e);
@@ -257,7 +267,7 @@ export function GameHud({
             id="islandSwitch"
             aria-label="Choose level"
             value={String(hud.stage)}
-            onChange={(e) => onSelectStage(Number(e.target.value))}
+            onChange={(e) => {e.currentTarget.blur();onSelectStage(Number(e.target.value));}}
           >
             <option value={String(OPEN_WORLD_STAGE)}>Open world · 12 regions</option>
             {hud.stage===TOTAL_LEVELS+1&&<option value={String(hud.stage)}>Survival arena</option>}

@@ -40,7 +40,16 @@ for(const region of map.regions){
  const site=new RegionDiscovery(art,region.root,theme,layout);
  assert.equal(site.action(save,pos(layout.map),0,false)?.kind,'map');assert.equal(markDiscovery(save,'maps',theme),true);assert.equal(markDiscovery(save,'maps',theme),false);
  assert.equal(markDiscovery(save,'treasures',theme),false);assert.equal(markDiscovery(save,'vaults',theme),false);
- const act=(i:number)=>{const r=site.action(save,pos(layout.tasks[i]),1,theme==='ocean');assert.equal(r?.kind,'task');};
+ const marker=()=>site.hud(save,pos(layout.map),1).marker;
+ if(theme==='candy'){
+  assert.deepEqual(spec.order,[2,0,1]);
+  site.action(save,pos(layout.tasks[0]),1,false);
+  assert.deepEqual(site.state.done,[]);
+ }
+ const act=(i:number)=>{
+   const {x,z}=layout.tasks[i];
+   if(spec.mode==='sequence')assert.deepEqual(marker(),{x,z},theme+' points to next required task');
+   const r=site.action(save,pos(layout.tasks[i]),1,theme==='ocean');assert.equal(r?.kind,'task');};
  const hold=(i:number)=>{for(let j=0;j<16;j++)site.update(save,pos(layout.tasks[i]),j*.1,.1,false);};
  if(theme==='ocean'){assert.ok(layout.tasks.every(q=>q.h<-1.8));assert.equal(site.action(save,pos(layout.tasks[0]),0,false)?.message,'Dive below the surface first.');}
  solve(site.state,spec.mode,spec.order,act,hold);

@@ -866,3 +866,7 @@ kbd {
 .map-trader{position:absolute;width:8px;height:8px;background:#f2dc80;border:1px solid #5b5434;border-radius:50%;transform:translate(-50%,-50%);z-index:4}
 
 .world-map .adventure-quick{position:static;max-width:none;margin-top:7px;border-top:1px solid #d8d0aa;padding-top:7px}.world-map .adventure-quick-buttons{justify-content:stretch}.world-map .adventure-quick-buttons button{flex:1}.world-map .adventure-quick button{padding:6px 8px}.world-map .world-event,.world-map .mount-status{box-shadow:none;background:#e9e6ce}.world-map .adventure-near{font-size:12px}.world-map .map-trader{z-index:3}
+.journal-scrim {position:fixed;inset:0;z-index:26;pointer-events:auto;background:#112e2e78}
+#error:not(:empty){position:fixed;z-index:12000;pointer-events:auto}
+
+.save-warning{position:fixed;z-index:9998;top:env(safe-area-inset-top,0);left:50%;transform:translateX(-50%);width:max-content;max-width:88vw;padding:.35rem .8rem;background:#5a3025;color:#fff5db;border-radius:0 0 .6rem .6rem;font-size:.85rem;pointer-events:none}

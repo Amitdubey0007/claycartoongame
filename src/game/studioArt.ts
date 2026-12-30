@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {AssetQueue} from './assetQueue.ts';
 import {rigCreature,attachCreatureMotion} from './creatureRig.ts';
 import {applyClayFinish} from "./clayFinish.ts";
 import * as T from 'three';
@@ -8,23 +9,43 @@ import type { Biome } from './worldArt';
 import type { MotionState } from './cinematic';
 
 const biomes:Biome[]=['forest','lava','candy','crystal','sky','castle','ice','desert','ocean','haunted','prehistoric','space'];
-export interface StudioAssets { hero?:GLTF; landmarks:Map<Biome,GLTF>; biomes?:Map<Biome,GLTF>; bossForms?:Map<Biome,GLTF>; forestDetail?:GLTF }
+export interface StudioAssets { hero?:GLTF; landmarks:Map<Biome,GLTF>; biomes?:Map<Biome,GLTF>; bossForms?:Map<Biome,GLTF>; forestDetail?:GLTF;prepare?:(theme:Biome|'all')=>Promise<void>|undefined }
 export interface CreatureRig {body:T.Group;arms:T.Object3D[];eyes:T.Object3D[];brows:T.Object3D[]}
 
-/** Local, original Blender exports. No remote asset server or dependency on an AI API. */
+// The four classic stages are built together on boot. Generated levels need
+// only their own theme. The continuous world needs all regions before batching.
+export async function prepareStudioAssets(fetchAsset:(name:string)=>Promise<GLTF|undefined>):Promise<StudioAssets>{
+ const queue=new AssetQueue(fetchAsset);
+ const landmarks=new Map<Biome,GLTF>(),biomeModels=new Map<Biome,GLTF>(),bossForms=new Map<Biome,GLTF>();
+ const ready=new Set<Biome>();
+ const prepare=(theme:Biome|'all')=>{
+   const missing=(theme==='all'?biomes:[theme]).filter(b=>!ready.has(b));
+   if(!missing.length)return;
+   return Promise.all(missing.map(async b=>{
+     const [landmark,model,forms]=await Promise.all(['landmark-','biome-','boss-forms-'].map(prefix=>queue.load(prefix+b)));
+     if(landmark)landmarks.set(b,landmark);
+     if(model)biomeModels.set(b,model);
+     if(forms)bossForms.set(b,forms);
+     ready.add(b);
+   })).then(()=>{});
+ };
+ const [hero,forestDetail]=await Promise.all([queue.load('pip-rig'),queue.load('forest-detail'),prepare('forest'),prepare('ice'),prepare('desert')]);
+ return {hero,landmarks,biomes:biomeModels,bossForms,forestDetail,prepare};
+}
+
 export async function loadStudioAssets():Promise<StudioAssets>{
- const loader=new GLTFLoader(),landmarks=new Map<Biome,GLTF>(),biomeModels=new Map<Biome,GLTF>(),bossForms=new Map<Biome,GLTF>();
- if(new URLSearchParams(window.location.search).get('compat')==='1')return {landmarks};
- const load=async(name:string)=>{
+ if(new URLSearchParams(window.location.search).get('compat')==='1')return {landmarks:new Map()};
+ const loader=new GLTFLoader();
+ return prepareStudioAssets(async name=>{
+   const url=new URL(import.meta.env.BASE_URL+'models/'+name+'.glb',window.location.href);
+   const controller=new AbortController();
+   const timeout=setTimeout(()=>controller.abort(),10000);
    try{
-     const url=new URL(import.meta.env.BASE_URL+'models/'+name+'.glb',window.location.href);
-     const response=await fetch(url,{signal:AbortSignal.timeout(10000)});
+     const response=await fetch(url,{signal:controller.signal});
      if(!response.ok)throw Error('Asset '+response.status);
      return await loader.parseAsync(await response.arrayBuffer(),'');
-   }catch(e){console.warn('Clay model fallback:',name,e);return undefined;}
- };
- const [hero,forestDetail]=await Promise.all([load('pip-rig'),load('forest-detail'),...biomes.map(async b=>{const a=await load('landmark-'+b);if(a)landmarks.set(b,a);}),...biomes.map(async b=>{const a=await load('biome-'+b);if(a)biomeModels.set(b,a);}),...biomes.map(async b=>{const a=await load('boss-forms-'+b);if(a)bossForms.set(b,a);})]);
- return {hero,landmarks,biomes:biomeModels,bossForms,forestDetail};
+   }finally{clearTimeout(timeout);}
+ });
 }
 /** Clay pigment & tiny dents from the local surface, independent of UV seams. */
 function finishMaterial(m:T.Material){
@@ -38,8 +59,18 @@ export class StudioArt {
  private assets:StudioAssets;
  constructor(assets:StudioAssets){
    this.assets=assets;
+   this.registerAssets();
+ }
+ private registered=new Set<GLTF>();
+ prepare(theme:Biome|'all'){
+   return this.assets.prepare?.(theme)?.then(()=>this.registerAssets());
+ }
+ private registerAssets(){
+   const assets=this.assets;
    for(const gltf of [assets.hero,assets.forestDetail,...assets.landmarks.values(),...(assets.biomes?.values()??[]),...(assets.bossForms?.values()??[])]){
-     gltf?.scene.traverse(o=>{
+     if(!gltf||this.registered.has(gltf))continue;
+     this.registered.add(gltf);
+     gltf.scene.traverse(o=>{
        if(o instanceof T.Mesh){
          this.geometries.add(o.geometry);o.castShadow=true;o.receiveShadow=true;
          if(o instanceof T.SkinnedMesh)o.frustumCulled=false;

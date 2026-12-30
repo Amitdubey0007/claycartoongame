@@ -1,0 +1,153 @@
+// Run the real game loop and GLB parser with a no-op display. No GPU or DOM is
+// required here. Browser visuals and phone performance need separate testing.
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
+import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+const dir=await mkdtemp(resolve('tests/.stability-'));
+const storage=new Map();
+Object.defineProperty(globalThis,'localStorage',{value:{
+  getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)
+},configurable:true});
+let nextFrame;
+globalThis.window=Object.assign(new EventTarget(),{
+  innerWidth:1280,innerHeight:720,devicePixelRatio:1,location:new URL('https://test.invalid/'),
+  requestAnimationFrame:fn=>{nextFrame=fn;return 1;},cancelAnimationFrame(){},
+  setTimeout:()=>1,clearTimeout(){},matchMedia:()=>({matches:false})
+});
+const gradient=()=>({addColorStop(){}});
+const context=new Proxy({
+  createRadialGradient:gradient,createLinearGradient:gradient,
+  createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+  getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)})
+},{get:(obj,key)=>obj[key]??(()=>{})});
+const canvas=()=>Object.assign(new EventTarget(),{style:{},getContext:()=>context});
+globalThis.document=Object.assign(new EventTarget(),{createElement:canvas,hidden:false});
+globalThis.TestRenderer=class {
+  domElement=canvas();shadowMap={};extensions={has:()=>false};
+  capabilities={getMaxAnisotropy:()=>1};
+  setPixelRatio(){}setSize(){}render(){}resetState(){}dispose(){}
+};
+const key=(key,repeat=false)=>window.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{key,repeat}));
+try{
+  const source=await readFile('src/game/engine.ts','utf8');
+  const result=await build({stdin:{contents:source.replace('new T.WebGLRenderer(','new globalThis.TestRenderer(')+
+    "\nexport {prepareStudioAssets} from './studioArt';export {overworldHeight} from './overworld';",
+    resolveDir:resolve('src/game'),loader:'ts'},bundle:true,platform:'node',format:'esm',packages:'external',write:false,logLevel:'silent'});
+  const file=join(dir,'engine.mjs');
+  await writeFile(file,result.outputFiles[0].text);
+  const {ClaytopiaEngine,prepareStudioAssets,overworldHeight}=await import(pathToFileURL(file).href);
+  const loader=new GLTFLoader(),requests=[];
+  let active=0,peak=0,loading=false,hud;
+  const assets=await prepareStudioAssets(async name=>{
+    requests.push(name);peak=Math.max(peak,++active);
+    try{
+      const data=await readFile('public/models/'+name+'.glb');
+      return await loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
+    }finally{active--;}
+  });
+  assert.equal(requests.length,11);
+  assert.ok(assets.hero&&assets.forestDetail);
+  const container={appendChild(){},removeChild(){}},errors=[];
+  const callbacks={onHudChange:s=>hud=s,onLoading:v=>loading=v,onStoreChange(){},onError:e=>errors.push(e)};
+  storage.set('claytopia.wardrobe',JSON.stringify({weapon:'thornaxe',hero:'titan',graphics:'bogus'}));
+  const game=new ClaytopiaEngine(container,callbacks,assets);
+  assert.equal(game.wardrobe.weapon,'sword');assert.equal(game.wardrobe.hero,'pip');assert.equal(game.wardrobe.graphics,'medium');
+  game.muted=true;
+  const tick=()=>nextFrame(game.prev+16);
+  let backgroundChecked=false;
+  const enter=async n=>{
+    game.selectStageFromDropdown(n);
+    if(loading){
+      if(!backgroundChecked){
+        window.dispatchEvent(new Event('blur'));
+        game.startChallenge('survival');
+        assert.equal(game.challengeMode,'free');
+      }
+      key('f');game.setTouchKey(' ',true,true);game.setJoystickVector(1,1);
+      assert.ok(!game.jumpQueued&&!game.attackQueued&&!game.mobileX);
+    }
+    while(loading)await new Promise(r=>setTimeout(r,2));
+    if(!backgroundChecked&&n>1&&game.paused){
+      assert.equal(game.menuMode,'pause');game.pause();backgroundChecked=true;
+    }
+    assert.equal(game.stage,n,'stage '+n+': '+errors.join(' '));
+    tick();tick();
+    assert.ok(game.currentStage().world.visible&&game.playing());
+    const stage=game.currentStage();
+    for(const c of stage.coins){
+      const {x,z}=c.g.position;
+      assert.ok(!game.scenery()?.blocked(x,z,c.y-1),'solid scenery obstructs coin in stage '+n);
+    }
+    assert.ok([...game.player.position.toArray(),...game.camera.position.toArray()].every(Number.isFinite));
+  };
+  await enter(1);
+  key('w');key('f');game.setJoystickVector(1,1);assert.ok(game.keys.w&&game.attackQueued);
+  key('Escape');assert.ok(game.paused&&!game.keys.w&&!game.mobileX&&!game.attackQueued);
+  key('f');key(' ');game.setJoystickVector(1,-1);game.setTouchKey('g',true,true);
+  assert.ok(!game.heavyQueued&&!game.attackQueued&&!game.jumpQueued&&!game.mobileX);
+  key('Escape');key('i');assert.ok(game.adventurePanel&&game.paused);
+  key('g');game.setTouchKey('f',true,true);key('i');
+  assert.ok(game.playing()&&!game.attackQueued&&!game.heavyQueued);
+  key('w');document.hidden=true;document.dispatchEvent(new Event('visibilitychange'));
+  assert.ok(game.paused&&!game.keys.w);document.hidden=false;game.pause();
+  const area=game.renderer.domElement;
+  area.setPointerCapture=()=>{};area.hasPointerCapture=()=>true;area.releasePointerCapture=()=>{};
+  const drag=(type,clientX)=>area.dispatchEvent(Object.assign(new Event(type),{clientX,clientY:40,pointerId:12,button:0}));
+  drag('pointerdown',20);drag('pointermove',40);
+  const yaw=game.orbitYawTarget;assert.notEqual(yaw,0);
+  game.pause();game.pause();drag('pointermove',110);assert.equal(game.orbitYawTarget,yaw);
+  game.showWardrobe();key('f');game.hideWardrobe();assert.ok(!game.attackQueued);
+  game.openShop();key(' ');game.closeShop();assert.ok(!game.jumpQueued);
+  assert.equal(area.dispatchEvent(new Event('webglcontextlost',{cancelable:true})),false);
+  assert.ok(game.paused&&game.graphicsLost);tick();
+  area.dispatchEvent(new Event('webglcontextrestored'));
+  assert.ok(!game.graphicsLost&&game.paused);assert.equal(errors.pop(),'');
+  assert.match(errors.pop(),/interrupted/);game.pause();
+  const pickup=()=>{
+    const c=game.currentStage().coins[0];
+    game.player.position.copy(c.g.position);game.player.position.y=c.y-.93;tick();
+    assert.ok(c.collected);
+  };
+  pickup();const bank=game.profile.coins,xp=game.profile.xp;
+  assert.ok(bank>0);game.restartCurrentLevel();pickup();
+  assert.equal(game.profile.coins,bank);assert.equal(game.profile.xp,xp);assert.ok(game.score>0);
+  game.win();const bonus=game.profile.coins;
+  assert.equal(bonus,bank+15);
+  game.restartCurrentLevel();game.win();assert.equal(game.profile.coins,bonus);
+  for(let n=2;n<=100;n++)await enter(n);
+  assert.ok(backgroundChecked);
+  console.log('All 100 campaign levels built and advanced the game loop. Input, restart and graphics lifecycle assertions passed.');
+  game.startChallenge('survival');while(loading)await new Promise(r=>setTimeout(r,2));
+  tick();assert.equal(game.stage,101);assert.equal(game.currentStage().enemies.length,4);
+  await enter(102);
+  assert.equal(game.overworld.regions.length,12);
+  assert.equal(requests.length,38);assert.equal(new Set(requests).size,38);
+  assert.ok(peak<=4);assert.equal(assets.landmarks.size+assets.biomes.size+assets.bossForms.size,36);
+  game.toggleJournal();key('f');assert.ok(game.paused&&game.journalVisible&&!game.attackQueued);
+  window.clayBack();assert.ok(game.playing());
+  const open=game.profile.openWorld,p=game.player.position;
+  // A guard can already see the starting crossroads. Never bookmark a
+  // fight. Walk to a clear path and let the alert expire before saving.
+  game.detected=true;game.rememberWorldPosition(true);
+  assert.equal(open.checkpoint,undefined);
+  const x=-54,z=15;p.set(x,overworldHeight(x,z),z);
+  game.sneaking=true;game.time+=5;tick();
+  assert.ok(!game.detected&&!game.wallBlocked(x,z,p.y));
+  game.pause();assert.deepEqual(open.checkpoint,{x,z});game.pause();
+  p.set(x+1,9,z);game.grounded=false;game.mainMenu();assert.deepEqual(open.checkpoint,{x,z});
+  await enter(102);assert.equal(p.x,x);assert.equal(p.z,z);
+  p.set(x-3,-2,z);game.respawn();assert.equal(p.x,x);assert.equal(p.z,z);
+  const shop=game.adventureSite().layout.shop;
+  assert.ok(game.wallBlocked(shop.x,shop.z,shop.h)&&game.cameraBlocked(shop.x,shop.h+.4,shop.z));
+  open.checkpoint={x:shop.x,z:shop.z};game.reset();
+  assert.notEqual(p.distanceTo(game.adventureSite().shop.position),0);
+  assert.equal(open.checkpoint,undefined);
+  assert.deepEqual(errors,[]);
+  game.dispose();assert.equal(window.clayPause,undefined);
+  assert.ok(JSON.parse(storage.get('claytopia.explorer.v2')).completedStages.includes(1));
+  console.log('38 GLBs loaded once with peak concurrency '+peak+'. Survival, Open World, journal, checkpoint validation, merchant collisions and disposal passed.');
+}finally{await rm(dir,{recursive:true,force:true});}

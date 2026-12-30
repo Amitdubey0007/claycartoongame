@@ -1,31 +1,32 @@
 import * as T from 'three';
 import {type WorldArt,BIOME_ART} from './worldArt.ts';
-import {overworldHeight,traversalAt,type RegionPlan} from './overworld.ts';
+import {sitePicker} from './sitePlacement.ts';
+import {markSolid} from './collision.ts';
+import {type RegionPlan} from './overworld.ts';
 import type {Point} from './exploration.ts';
 import {type AdventureSave,type MountId,resourceFor,EVENT_TYPES,startEvent,eventCollect,type EventRun,type Resource} from './adventure.ts';
 export type AdventureHud={shopNear:boolean;action:string;mount?:MountId;altitude:number;event?:{title:string;detail:string;remaining:number;count:number};shopName:string;marker?:{x:number;z:number};trader:{x:number;z:number}};
 export function adventureLayout(p:RegionPlan,blocked:(x:number,z:number,h:number)=>boolean,reserved:Point[]){
- const occupied=[...reserved];const pick=(dx:number,dz:number)=>{
-  const candidates:{point:Point;distance:number}[]=[];
-  for(let x=p.x-14;x<=p.x+14;x+=.5)for(let z=p.z-13;z<=p.z+13;z+=.5){const h=overworldHeight(x,z);
-   if(Math.abs(h)>.18||traversalAt(x,z)||Math.hypot(x-p.arena.x,z-p.arena.z)<p.arena.r+2||occupied.some(q=>Math.hypot(x-q.x,z-q.z)<1.9)||[[-.45,0],[.45,0],[0,-.45],[0,.45],[0,0]].some(([a,b])=>blocked(x+a,z+b,h)))continue;
-   candidates.push({point:{x,z,h},distance:Math.hypot(x-p.x-dx,z-p.z-dz)});
-  }
-  candidates.sort((a,b)=>a.distance-b.distance);const q=candidates[0]?.point;if(!q)throw Error('No adventure location '+p.theme);occupied.push(q);return q;
- };
- return {shop:pick(-1,2),resources:[pick(-11,3),pick(10,5),pick(2,12)],events:[pick(-7,0),pick(6,0),pick(0,9)]};
+ const pick=sitePicker(p,blocked,reserved,2.1,2,.65);
+ const shop=pick(-1,2),resources=[pick(-11,3),pick(10,5),pick(2,12)];
+ const events=[pick(-7,0),pick(6,0),pick(0,9)];
+ const routes=[events,[pick(11,-4),pick(-4,-7),pick(-7,11)],[pick(6,11),pick(-12,-5),pick(1,4)]];
+ return {shop,resources,events,routes};
+
 }
 const near=(p:Point,v:T.Vector3,r=1.45)=>Math.hypot(p.x-v.x,p.z-v.z)<r&&Math.abs(p.h-v.y)<.9;
 export class AdventureRegion{
- readonly root:T.Group;readonly resources:T.Group[];readonly pickups:T.Group[];readonly layout;readonly types:Resource[];
+ readonly shop:T.Group;readonly root:T.Group;readonly resources:T.Group[];readonly pickups:T.Group[];readonly layout;readonly types:Resource[];
+ private routeIndex=-1;
  run?:EventRun;nextEvent=0;
  constructor(a:WorldArt,parent:T.Object3D,readonly plan:RegionPlan,layout:ReturnType<typeof adventureLayout>){
   this.layout=layout;this.root=a.group(parent);const c=BIOME_ART[plan.theme].colors[1],p=layout.shop,g=a.group(this.root,p.x,p.h,p.z);
+  this.shop=markSolid(g) as T.Group;
   a.shadow(g,0,0,.8,.65);a.cube(g,0x81563c,0,.32,.18,1.24,.64,.58);
   a.ball(g,c,0,.87,-.28,.32,.45,.28);a.ball(g,0xe8b88b,0,1.37,-.22,.30,.31,.27);
   a.drum(g,0x805b43,0,1.65,-.22,.39,.12);a.ball(g,c,0,1.74,-.22,.26,.16,.27);
   for(const side of [-1,1]){a.ball(g,0x352c36,side*.10,1.4,.03,.047,.055,.034);a.branch(g,0x81563c,[side*.59,.28,-.1],[side*.59,2.02,-.1],.07);}
-  a.cube(g,c,0,2.04,-.1,1.45,.14,.90);a.cube(g,0xffdf9c,0,2.18,-.1,.76,.14,.67);
+  a.cube(g,c,0,2.04,-.1,1.45,.26,.90);a.cube(g,0xffdf9c,0,2.18,-.1,.76,.14,.67);
   this.types=[resourceFor[plan.theme],'clay',plan.row%2?'ore':'wood'];
   this.resources=layout.resources.map((p,i)=>{const g=a.group(this.root,p.x,p.h,p.z),r=this.types[i],color={clay:0xc78360,wood:0x956343,ore:0xa4a5ac,crystal:0x98dcf3,herb:0x86c674}[r];a.shadow(g,0,0,.42);for(let j=0;j<3;j++){if(r==='crystal'||r==='ore')a.gem(g,color,(j-1)*.21,.30+j*.05,0,.17,.29,.17);else a.ball(g,color,(j-1)*.22,.24,0,.23,.22,.22);}return g;});
   this.pickups=layout.events.map(p=>{const g=a.group(this.root,p.x,p.h,p.z);const cargo=a.group(g);a.cube(cargo,0xb98b56,0,.28,0,.42,.30,.34);a.cube(cargo,0xf2d1a1,0,.28,0,.10,.31,.35);const star=a.group(g);a.gem(star,0x85dbf2,0,.55,0,.31,.47,.31);a.hoop(star,0xffedaa,0,.24,0,.35).rotation.x=Math.PI/2;const wisp=a.group(g);a.ball(wisp,0xdcc9ff,0,.65,0,.28,.32,.28);a.ball(wisp,0xfff0c5,0,.94,0,.11,.14,.11);a.gem(wisp,0xa6c4ff,0,.26,0,.11,.22,.11);g.visible=false;return g;});
@@ -33,7 +34,13 @@ export class AdventureRegion{
  update(s:AdventureSave,pos:T.Vector3,time:number,now=Date.now()){
   this.resources.forEach((g,i)=>g.visible=s.gathered[this.plan.theme+':'+i]===undefined||now-s.gathered[this.plan.theme+':'+i]>=90000);
   if(this.run&&time>=this.run.until){this.run=undefined;this.nextEvent=time+30;}
-  if(!this.run&&time>=this.nextEvent){this.run=startEvent(time);this.nextEvent=time+60;}
+  if(!this.run&&time>=this.nextEvent){
+   this.run=startEvent(time);this.nextEvent=time+60;
+   const previous=this.routeIndex;
+   this.routeIndex=previous<0?0:(previous+1+Math.floor(Math.random()*(this.layout.routes.length-1)))%this.layout.routes.length;
+   this.layout.events=this.layout.routes[this.routeIndex];
+   this.pickups.forEach((g,i)=>{const p=this.layout.events[i];g.position.set(p.x,p.h,p.z);});
+  }
   this.pickups.forEach((g,i)=>{g.visible=!!this.run&&!this.run.done.includes(i)&&(this.run.kind!==2||i===this.run.done.length);g.children.forEach((c,j)=>c.visible=j===this.run?.kind);g.rotation.y=time*.75;});
  }
  action(pos:T.Vector3,time:number){if(near(this.layout.shop,pos,1.8))return {kind:'shop' as const,index:0};

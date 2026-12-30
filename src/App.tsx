@@ -76,22 +76,32 @@ export function App() {
 
     let instance: ClaytopiaEngine | null = null;
     let cancelled=false;
-    void loadStudioAssets().then(assets=>{
+    // StrictMode discards the first effect before this microtask runs.
+    void Promise.resolve().then(async()=>{
+      if(cancelled)return;
+      const assets=await loadStudioAssets();
       if(cancelled)return;
       try {
         instance = new ClaytopiaEngine(container, {
           onHudChange: (snapshot) => setHud(snapshot),
           onStoreChange: (state) => setStoreState(state),
-          onError: (message) => setFatalError(message),
+          onError: setFatalError,
+          onLoading: setLoadingArt,
         },assets);
         engineRef.current = instance;
-      } catch {
+      } catch (error) {
+        console.error('Game startup failed',error);
         setFatalError(
           'This game needs WebGL. Enable hardware acceleration or try another browser.',
         );
       } finally {
         setLoadingArt(false);
       }
+    }).catch(error=>{
+      if(cancelled)return;
+      console.error('Studio asset preparation failed',error);
+      setFatalError('Model loading failed. Try compatibility mode.');
+      setLoadingArt(false);
     });
 
     return () => {
@@ -114,6 +124,7 @@ export function App() {
   return (
     <>
       <main id="world" ref={worldRef} aria-label="Claytopia 3D game" />
+      {hud.saveWarning&&<div role="status" className="save-warning">{hud.saveWarning}</div>}
       {loadingArt&&<div role="status" aria-live="polite" style={{position:'fixed',inset:0,zIndex:10000,display:'grid',placeItems:'center',background:'#203a34',color:'#fff4d7',fontWeight:700,fontSize:'1.2rem'}}>Loading Claytopia studio models…</div>}
       {!hud.storyScene&&<GameHud
         hud={hud}
@@ -129,6 +140,7 @@ export function App() {
         }
         onJoystickMove={(x, z) => engineRef.current?.setJoystickVector(x, z)}
         onInteract={() => engineRef.current?.interact()}
+        onJournal={()=>engineRef.current?.toggleJournal()}
       />}
       {!hud.storyScene&&<ModalOverlay
         hud={hud}
@@ -162,7 +174,7 @@ export function App() {
         {errorText ? (
           <div>
             <p>{errorText}</p>
-            {!isCompat && (
+            {isCompat?<button className="primary" onClick={()=>window.location.reload()}>Reload game</button>:(
               <button
                 className="primary"
                 onClick={() => {

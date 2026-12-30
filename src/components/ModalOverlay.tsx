@@ -57,7 +57,7 @@ export function ModalOverlay({
             </div>
           </div>
           <div className="daily-panel">
-            <div><b>Explorer journal</b><small>Daily mission: {Math.min(hud.profile.dailyCoins,15)}/15 coins · {Math.min(hud.profile.dailyKills,5)}/5 enemies</small></div>
+            <div><b>Explorer journal</b><small>Daily mission: {Math.min(hud.profile.dailyCoins,15)}/15 coins · {Math.min(hud.profile.dailyKills,5)}/5 enemies</small><small>Each campaign coin and enemy pays once per day (UTC). Replays still count toward level goals.</small></div>
             <button className="secondary" disabled={hud.profile.dailyRewardDate===today()} onClick={onClaimDaily}>{hud.profile.dailyRewardDate===today()?'Daily reward claimed':'Claim daily +20'}</button>
             <button className="secondary" disabled={hud.profile.missionClaimDate===today()||hud.profile.dailyCoins<15||hud.profile.dailyKills<5} onClick={onClaimMission}>{hud.profile.missionClaimDate===today()?'Mission claimed':'Claim mission +40'}</button>
             <small>Best: Survival {hud.profile.bestSurvival} · Boss rush {hud.profile.bestBossRush}/10 · Endless {hud.profile.bestEndless}</small>

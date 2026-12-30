@@ -1,3 +1,4 @@
+import {isRecord,readSave,writeSave} from './storage.ts';
 import {emptyAdventure,sanitizeAdventure} from './adventure.ts';
 import {emptyDiscovery,sanitizeDiscovery} from './discovery.ts';
 import type { ExplorerProfile, HeroId, PetId } from './types';
@@ -23,26 +24,31 @@ export function defaultProfile():ExplorerProfile{
   return {coins:0,xp:0,heroes:['pip'],pets:['none'],dailyDate:today(),dailyCoins:0,dailyKills:0,dailyRewardDate:'',missionClaimDate:'',bestTimes:{},bestEndless:0,bestBossRush:0,bestSurvival:0,secretMissions:[],storySeen:[],discovery:emptyDiscovery(),adventure:emptyAdventure(),openWorld:{region:'forest',visited:[],quests:[],bosses:[],coins:[]}};
 }
 export function refreshDay(p:ExplorerProfile){
-  if(p.dailyDate!==today()){p.dailyDate=today();p.dailyCoins=0;p.dailyKills=0;}
+  if(p.dailyDate!==today()){p.dailyDate=today();p.dailyCoins=0;p.dailyKills=0;p.rewardClaims=[];}
 }
 export function loadProfile():ExplorerProfile {
   const initial=defaultProfile();
   try{
-    const raw=JSON.parse(localStorage.getItem(KEY)||'{}');
+    const raw=readSave(KEY,x=>isRecord(x)&&Object.keys(x as object).some(k=>k in initial))??{};
+    const stages=(list:unknown):number[]=>Array.isArray(list)?[...new Set(list.filter(v=>Number.isInteger(v)&&v>0&&v<=100))]:[];
     const p={...initial,...raw} as ExplorerProfile;
     for(const key of ['coins','xp','dailyCoins','dailyKills','bestEndless','bestBossRush','bestSurvival'] as const)
       p[key]=Number.isFinite(p[key])?Math.max(0,Math.floor(p[key])):0;
     p.heroes=Array.isArray(p.heroes)?HEROES.filter(h=>h.id==='pip'||p.heroes.includes(h.id)).map(h=>h.id):['pip'];
     p.pets=Array.isArray(p.pets)?PETS.filter(h=>h.id==='none'||p.pets.includes(h.id)).map(h=>h.id):['none'];
-    p.bestTimes=p.bestTimes&&typeof p.bestTimes==='object'?p.bestTimes:{};
+    p.bestTimes=isRecord(raw.bestTimes)?Object.fromEntries(Object.entries(p.bestTimes).filter(([k,v])=>/^(100|[1-9][0-9]?)$/.test(k)&&typeof v==='number'&&Number.isFinite(v)&&v>0)):{};
+    p.completedStages=stages(raw.completedStages);
+    p.rewardClaims=Array.isArray(raw.rewardClaims)?Array.from(new Set<string>(raw.rewardClaims.filter((v:unknown)=>typeof v==='string'&&/^(coin|emerald|guard|boss|vault|trial|treasure|bossRush):[0-9]{1,3}:[a-z0-9-]{1,30}$/.test(v)).slice(0,10000))):[];
     p.secretMissions=Array.isArray(p.secretMissions)?Array.from(new Set(p.secretMissions.filter(n=>Number.isInteger(n)&&n>=1&&n<=100))):[];
     p.storySeen=Array.isArray(raw.storySeen)?Array.from(new Set(raw.storySeen.filter((x:unknown)=>typeof x==='string'&&/^(chapter:(10|[1-9])|guardian:([0-9]{1,3}|forest|lava|candy|crystal|sky|castle|ice|desert|ocean|haunted|prehistoric|space)|ending)$/.test(x)))):[];
     const themes=['forest','lava','candy','crystal','sky','castle','ice','desert','ocean','haunted','prehistoric','space'];
     const rawOpen=raw.openWorld&&typeof raw.openWorld==='object'?raw.openWorld:{};
     const uniqueThemes=(v:unknown)=>Array.isArray(v)?Array.from(new Set(v.filter(x=>themes.includes(x)))):[];
     p.openWorld={region:themes.includes(rawOpen.region)?rawOpen.region:'forest',visited:uniqueThemes(rawOpen.visited),quests:uniqueThemes(rawOpen.quests),bosses:uniqueThemes(rawOpen.bosses),coins:Array.isArray(rawOpen.coins)?Array.from(new Set(rawOpen.coins.filter((x:unknown)=>typeof x==='string'&&/^(forest|lava|candy|crystal|sky|castle|ice|desert|ocean|haunted|prehistoric|space):([0-9]|10)$/.test(x)))):[]};
+    const spot=rawOpen.checkpoint;
+    if(Number.isFinite(spot?.x)&&Number.isFinite(spot?.z)&&Math.abs(spot.x)<=72&&Math.abs(spot.z)<=54)p.openWorld.checkpoint={x:spot.x,z:spot.z};
     p.discovery=sanitizeDiscovery(raw.discovery);p.adventure=sanitizeAdventure(raw.adventure);
     refreshDay(p);return p;
   }catch{return initial;}
 }
-export function saveProfile(p:ExplorerProfile){try{localStorage.setItem(KEY,JSON.stringify(p));}catch{/* private iframe storage may be denied */}}
+export function saveProfile(p:ExplorerProfile){return writeSave(KEY,p);}
