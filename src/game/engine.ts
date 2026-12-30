@@ -1,3 +1,5 @@
+import {emptyAdventure,hasSkill,learn,craft,gather,trade,buyMount,rideAltitude,forgeWeapon,isForgeWeapon,MOUNTS,EVENT_TYPES,type MountId,type SkillId,type Resource} from './adventure';
+import {AdventureRegion,MountModel,adventureLayout} from './adventureWorld';
 import {DISCOVERY,ABILITIES,abilityUnlocked,emptyDiscovery,markDiscovery,freshPuzzle,type Ability} from './discovery';
 import {RegionDiscovery,VaultRoom,discoveryLayout} from './discoveryWorld';
 import {chapterScene,guideScene,guardianScene,endingScene,nextStory,type StoryScene} from './story';
@@ -359,6 +361,69 @@ export class ClaytopiaEngine {
 
   private worldSpecs: WorldSpec[] = [];
   private stageInfo: Array<StageEntry | null> = [null];
+  private adventures=new Map<Biome,AdventureRegion>();
+  private mountModels=new Map<MountId,MountModel>();
+  private mounted?:MountId;
+  private rideHeight=1;
+  private adventurePanel=false;
+  private adventureSave(){return this.profile.adventure??=emptyAdventure();}
+  private skill(id:SkillId){return hasSkill(this.profile?.adventure,id);}
+  private adventureSite(){return this.stage===OPEN_WORLD_STAGE&&!this.activeVault?this.adventures?.get(this.openRegion??this.currentStage().theme??'forest'):undefined;}
+  private rideSafe(x:number,z:number){const h=this.heightAt(x,z);return h>=-.12&&inOverworld(x,z,.65)&&[[0,0],[-.35,0],[.35,0],[0,-.35],[0,.35]].every(([dx,dz])=>!this.wallBlocked(x+dx,z+dz,this.heightAt(x+dx,z+dz)));}
+  private stopMount(){
+    if(!this.mounted)return;
+    const model=this.mountModels.get(this.mounted);if(model)model.root.visible=false;
+    this.mounted=undefined;this.rideHeight=1;this.grounded=true;this.vy=0;this.velX=this.velZ=0;
+    this.player.position.y=this.heightAt(this.player.position.x,this.player.position.z);this.orbitSnap=true;
+  }
+  public toggleMount(){
+    if(this.paused||this.stage!==OPEN_WORLD_STAGE||this.activeVault||this.diving)return;
+    if(this.mounted){this.stopMount();this.toast('Safely dismounted.');this.emitHud(true);return;}
+    const p=this.player.position;if(!this.grounded||!this.rideSafe(p.x,p.z)||this.bossAwake&&!this.bossDefeated){this.toast('Mount on clear dry ground away from an active guardian.');return;}
+    const s=this.adventureSave(),id=s.selected;if(!s.mounts.includes(id))return;
+    let model=this.mountModels.get(id);if(!model){model=new MountModel(this.worldArt,this.player,id);this.mountModels.set(id,model);}
+    this.mounted=id;this.rideHeight=1;model.root.visible=true;p.y=this.heightAt(p.x,p.z)+1;
+    this.sneaking=false;this.dodgeTime=0;this.pendingImpact=undefined;this.strike=0;this.jumpQueued=false;this.vy=0;this.toast(MOUNTS.find(m=>m.id===id)!.name+' mounted. Space ascend · Z descend · M dismount.');this.emitHud(true);
+  }
+  public toggleAdventure(){
+    if(this.adventurePanel){this.adventurePanel=false;this.paused=false;this.emitHud(true);return;}
+    if(this.paused||this.overlayVisible||this.shopVisible||this.wardrobeVisible||this.storyScene||this.mounted)return;
+    this.adventurePanel=true;this.paused=true;for(const k in this.keys)this.keys[k]=false;this.mobileX=this.mobileZ=0;this.jumpQueued=this.attackQueued=this.heavyQueued=this.specialQueued=this.dodgeQueued=false;this.emitHud(true);
+  }
+  public adventureCommand(kind:string,id:string){
+    if(!this.adventurePanel)return;
+    const s=this.adventureSave(),near=!!this.adventureSite()?.hud(this.player.position,this.time).shopNear;
+    let ok=false;const before=this.maxHealth();
+    if(kind==='learn')ok=learn(s,id as SkillId,this.profile.xp);
+    if(kind==='forge'&&near)ok=forgeWeapon(s,id);
+    if(kind==='equip'&&isForgeWeapon(id)&&s.forged.includes(id)){this.updateWardrobe('weapon',id);ok=true;}
+    if(kind==='craft'&&near)ok=this.allowedOption('weapon',this.wardrobe.weapon)&&craft(s,this.wardrobe.weapon);
+    if((kind==='buy'||kind==='sell')&&near){const n=trade(s,this.profile.coins,kind,id as Resource);if(n!==undefined){this.profile.coins=n;ok=true;}}
+    if(kind==='mount'&&near){const n=buyMount(s,id as MountId,this.profile.coins);if(n!==undefined){this.profile.coins=n;ok=true;}}
+    if(kind==='select'&&s.mounts.includes(id as MountId)){s.selected=id as MountId;ok=true;}
+    if(kind==='brew'&&near&&s.materials.herb>=2&&s.potions<99){s.materials.herb-=2;s.potions++;ok=true;}
+    if(kind==='heal'&&s.potions>0&&this.health<this.maxHealth()){s.potions--;this.health=Math.min(this.maxHealth(),this.health+2);ok=true;}
+    if(ok){if(this.maxHealth()>before)this.health+=this.maxHealth()-before;saveProfile(this.profile);this.toast('Adventure journal updated.');}
+    else this.toast('Requirements not met. Check materials, points or trader distance.');
+    this.emitHud(true);
+  }
+  private adventureInteract(){
+    const site=this.adventureSite();if(!site||this.mounted||this.diving)return false;
+    const r=site.action(this.player.position,this.time);if(!r)return false;
+    if(r.kind==='shop'){this.toggleAdventure();return true;}
+    const s=this.adventureSave();
+    if(r.kind==='gather'&&gather(s,site.plan.theme+':'+r.index,site.types[r.index])){this.toast('Gathered '+site.types[r.index]);saveProfile(this.profile);}
+    if(r.kind==='event'&&site.run){if(site.run.done.length===3){const reward=EVENT_TYPES[site.run.kind].reward;this.profile.coins+=reward;this.profile.xp+=30;s.events++;site.run=undefined;site.nextEvent=this.time+45;saveProfile(this.profile);this.toast('World event complete! +'+reward+' coins · +30 XP');}else this.toast('Event item recovered '+site.run.done.length+'/3');}
+    site.update(s,this.player.position,this.time);this.emitHud(true);return true;
+  }
+  private adventureTick(){
+    const site=this.adventureSite();if(site)site.update(this.adventureSave(),this.player.position,this.time);
+    if(this.mounted)this.mountModels.get(this.mounted)?.tick(this.time,Math.hypot(this.velX,this.velZ),this.rideHeight>1.15);
+  }
+  private adventureHud(){
+    const site=this.adventureSite();if(!site)return undefined;
+    const h=site.hud(this.player.position,this.time);return {...h,mount:this.mounted,altitude:Math.max(0,this.rideHeight-1),action:this.mounted?'':h.action};
+  }
   private discoveries=new Map<Biome,RegionDiscovery>();
   private vaultCache=new Map<Biome,{room:VaultRoom;boss:BossFight}>();
   private activeVault?:{room:VaultRoom;boss:BossFight;previous:StageEntry;returnPos:T.Vector3};
@@ -368,7 +433,7 @@ export class ClaytopiaEngine {
   private ability(id:Ability){return abilityUnlocked(this.profile?.discovery,id);}
   private get airMax(){return this.ability('diver')?32:16;}
   public toggleDive(){
-    if(this.paused||this.stage!==OPEN_WORLD_STAGE||this.activeVault)return;
+    if(this.paused||this.stage!==OPEN_WORLD_STAGE||this.activeVault||this.mounted)return;
     if(this.diving){this.surfaceDive('Surfaced safely.');this.emitHud(true);return;}
     const p=this.player.position;
     if(traversalAt(p.x,p.z)!=='swim'||overworldHeight(p.x,p.z)>-1.8||p.y>SWIM_SITE.water+.2){this.toast('Swim toward the deep centre of Coral Coast’s pool first.');return;}
@@ -1725,7 +1790,17 @@ export class ClaytopiaEngine {
       );
     }
     this.blob(this.cream, 0, -0.81, 0.075, 0.12, 0.12, 0.035, sunstaff);
-    this.equipMeshes = { sword, hammer, wand, crystal, sunstaff };
+    const thornaxe=this.group(0,0,0,hand),moonlance=this.group(0,0,0,hand);
+    this.blob(this.bark,0,-.38,0,.08,.44,.08,thornaxe);
+    this.blob(this.leaf,0,-.65,0,.34,.24,.12,thornaxe);
+    this.blob(this.cream,.27,-.65,0,.12,.25,.095,thornaxe);
+    this.blob(this.yellow,0,-.66,.10,.13,.12,.05,thornaxe);
+    for(const side of [-1,1])this.blob(this.leaf2,side*.12,-.42,0,.08,.18,.065,thornaxe).rotation.z=side*.55;
+    this.blob(this.violet,0,-.35,0,.065,.42,.065,moonlance);
+    this.blob(this.yellow,0,-.76,0,.19,.065,.08,moonlance);
+    this.blob(this.blue,0,-1.0,0,.12,.28,.075,moonlance);
+    this.blob(this.cream,0,-1.14,.04,.053,.15,.035,moonlance);
+    this.equipMeshes = { sword, hammer, wand, crystal, sunstaff, thornaxe, moonlance };
     this.weaponGrip=hand;
     this.studioHero=this.studio?.makeHero(this.body);
     if(this.studioHero){
@@ -2847,6 +2922,8 @@ export class ClaytopiaEngine {
       const layout=discoveryLayout(p,(x,z,y)=>map.blocked(x,z,y),[...reserved,...placements,{x:hx,z:hz,h:hh},{x:spot.x,z:spot.z,h}]);
       const discovery=new RegionDiscovery(this.worldArt,region.root,theme,layout);this.discoveries.set(theme,discovery);dynamic.add(discovery.root);
       discovery.update(this.discoverySave(),new T.Vector3(10000,0,10000),this.time,0,false);
+      const adventure=new AdventureRegion(this.worldArt,region.root,p,adventureLayout(p,(x,z,y)=>map.blocked(x,z,y),[...reserved,...placements,...layout.tasks,layout.map,layout.entrance]));
+      adventure.nextEvent=this.time+15;this.adventures.set(theme,adventure);dynamic.add(adventure.root);
       this.batchStatic(region.root,dynamic);
       court.name='guardian-court-'+theme;
     }
@@ -3033,6 +3110,8 @@ export class ClaytopiaEngine {
   }
   public interact(){
     if(this.paused||this.overlayVisible||this.shopVisible||this.wardrobeVisible)return;
+    if(this.mounted){this.toast('Dismount before exploring or interacting.');return;}
+    if(this.adventureInteract())return;
     if(this.discoveryInteract())return;
     const site=this.activeExpedition();if(site)this.expeditionEvent(site.act(this.player.position));
   }
@@ -3082,7 +3161,7 @@ export class ClaytopiaEngine {
     return WEAPON_INFO[this.wardrobe.weapon] || WEAPON_INFO.sword;
   }
 
-  private maxHealth(){return (this.wardrobe.hero==='titan'?5:3)+(this.ability('ward')?1:0);}
+  private maxHealth(){return (this.wardrobe.hero==='titan'?5:3)+(this.ability('ward')?1:0)+(this.skill('vitality')?1:0);}
   private awardCoin(){refreshDay(this.profile);this.profile.coins++;this.profile.dailyCoins++;this.profile.xp++;saveProfile(this.profile);}
   private awardKill(){refreshDay(this.profile);this.profile.dailyKills++;this.profile.xp+=8;saveProfile(this.profile);}
   private styleElite(g:T.Group,b:T.Group,theme:Biome){
@@ -3096,15 +3175,15 @@ export class ClaytopiaEngine {
     if(this.comboDamage===2)this.toast('FINISHER! '+this.combo.count+' hit combo');
   }
   public toggleSneak(){
-    if(this.paused||this.overlayVisible||this.wardrobeVisible||this.shopVisible||!this.grounded)return;
+    if(this.paused||this.mounted||this.overlayVisible||this.wardrobeVisible||this.shopVisible||!this.grounded)return;
     this.sneaking=!this.sneaking;this.emitHud(true);
   }
   private attackRange(): number {
-    return this.weapon().range + (this.powerTime > 0 ? 0.45 : 0)+(this.wardrobe.hero==='mage' ? .65:0)+(this.attackBonus>1 ? .8:0);
+    return this.weapon().range + (this.powerTime > 0 ? 0.45 : 0)+(this.wardrobe.hero==='mage' ? .65:0)+(this.attackBonus>1 ? .8:0)+(this.skill('mastery')?.35:0);
   }
 
   private attackDamage(): number {
-    return this.weapon().damage + (this.powerTime > 0 ? 1 : 0)+this.attackBonus+this.comboDamage+(this.wardrobe.hero==='titan'?1:0)+(this.attackBonus>0&&this.ability('power')?1:0);
+    return this.weapon().damage + (this.powerTime > 0 ? 1 : 0)+this.attackBonus+this.comboDamage+(this.wardrobe.hero==='titan'?1:0)+(this.attackBonus>0&&this.ability('power')?1:0)+(this.profile?.adventure?.upgrades[this.wardrobe.weapon]??0)+(this.skill('strength')?1:0);
   }
 
   private hasPack(id: StoreProductId): boolean {
@@ -3123,8 +3202,9 @@ export class ClaytopiaEngine {
       const opt = HAT_OPTIONS.find((o) => o.value === val);
       return !opt?.pack || this.hasPack(opt.pack);
     }
+    if(isForgeWeapon(val))return !!this.profile.adventure?.forged.includes(val);
     const opt = WEAPON_OPTIONS.find((o) => o.value === val);
-    return !opt?.pack || this.hasPack(opt.pack);
+    return !!opt&&(!opt.pack || this.hasPack(opt.pack));
   }
 
   private enforceWardrobe(): void {
@@ -3338,7 +3418,7 @@ export class ClaytopiaEngine {
   }
   private wallBlocked(x:number,z:number,y:number){
     if(this.activeVault)return this.activeVault.room.blocked(x,z);
-    if(this.stage===OPEN_WORLD_STAGE)return !!this.overworld?.blocked(x,z,y);
+    if(this.stage===OPEN_WORLD_STAGE){const shop=this.adventures?.get(this.overworld?.region(x,z).plan.theme??'forest')?.layout.shop;return !!this.overworld?.blocked(x,z,y)||!!shop&&Math.hypot(x-shop.x,z-shop.z)<.67&&y<2.3;}
     return this.staticBlocked(x,z,y)||!!this.activeExpedition()?.objectBlocked(x,z,y);
   }
   private clearCombatLine(x:number,y:number,z:number,tx:number,ty:number,tz:number,includeEnd=false){
@@ -3487,7 +3567,7 @@ export class ClaytopiaEngine {
   }
 
   private respawn(): void {
-    this.diving=false;this.air=0;
+    this.stopMount();this.diving=false;this.air=0;
     if (this.stage === 2 && this.checkpoint) {
       this.player.position.set(0, 0, -6.2);
     } else if (this.stage === 3 && this.checkpoint) {
@@ -4250,6 +4330,8 @@ export class ClaytopiaEngine {
       let speed =
         (this.keys.shift ? 7 : 4.8) * (this.speedTime > 0 ? 1.26 : 1)*(this.wardrobe.hero==='ninja'?1.16:1)*(this.keys.control ? .58:1)*(this.sneaking?.48:1);
       if(this.ability('swift'))speed*=1.08;
+      if(this.skill('endurance'))speed*=1.10;
+      if(this.mounted)speed=MOUNTS.find(m=>m.id===this.mounted)!.speed;
       if(swimming)speed=Math.min(speed,this.diving?2.25:2.65);else if(climbing)speed=Math.min(speed,1.9);
       if (moving) {
         const len = Math.max(1, Math.hypot(dx, dz));
@@ -4263,7 +4345,7 @@ export class ClaytopiaEngine {
 
       this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
       this.dodgeTime = Math.max(0, this.dodgeTime - dt);
-      if (this.dodgeQueued && !this.locomotion && this.dodgeCooldown === 0 && this.canFight()) {
+      if (this.dodgeQueued && !this.mounted && !this.locomotion && this.dodgeCooldown === 0 && this.canFight()) {
         this.dodgeCooldown = (this.wardrobe.hero==='ninja' ? .85:1.25)*(this.ability('dash')?.8:1);
         this.dodgeTime = 0.23;
         this.dodgeX = moving ? dx : Math.sin(this.player.rotation.y);
@@ -4286,13 +4368,17 @@ export class ClaytopiaEngine {
       if (Math.hypot(this.velX, this.velZ) > 0.035) {
         let nx = px + this.velX * dt;
         let nz = pz + this.velZ * dt;
-        if(moving&&this.grounded&&this.dodgeTime<=0&&this.activeExpedition()?.push(this.player.position,nx-px,nz-pz,dt,(x,z)=>this.heightAt(x,z),(x,z,y)=>this.staticBlocked(x,z,y))){
+        if(!this.mounted&&moving&&this.grounded&&this.dodgeTime<=0&&this.activeExpedition()?.push(this.player.position,nx-px,nz-pz,dt,(x,z)=>this.heightAt(x,z),(x,z,y)=>this.staticBlocked(x,z,y))){
           // Weight makes a successful push slower than running.
           nx=px+(nx-px)*.57;nz=pz+(nz-pz)*.57;
         }
         const floor = this.heightAt(nx, nz);
         const stepLimit=(climbing&&traversalAt(nx,nz)==='climb')?.30:.18;
-        if ((this.diving?floor<-1.8:floor <= py + stepLimit)&&!sweptBlocked(px,pz,nx,nz,py,(x,z,y)=>this.wallBlocked(x,z,y))) {
+        if(this.mounted){
+          if(!sweptBlocked(px,pz,nx,nz,0,(x,z)=>!this.rideSafe(x,z))){this.player.position.x=nx;this.player.position.z=nz;}
+          else{if(!sweptBlocked(px,pz,nx,pz,0,(x,z)=>!this.rideSafe(x,z)))this.player.position.x=nx;
+            if(!sweptBlocked(this.player.position.x,pz,this.player.position.x,nz,0,(x,z)=>!this.rideSafe(x,z)))this.player.position.z=nz;}
+        } else if ((this.diving?floor<-1.8:floor <= py + stepLimit)&&!sweptBlocked(px,pz,nx,nz,py,(x,z,y)=>this.wallBlocked(x,z,y))) {
           this.player.position.x = nx;
           this.player.position.z = nz;
         } else {
@@ -4308,7 +4394,7 @@ export class ClaytopiaEngine {
         this.player.rotation.y += diff * (1 - Math.exp(-16 * dt));
       }
 
-      if (this.jumpQueued && !swimming && (this.grounded || this.jumps<2)) {
+      if (this.jumpQueued && !this.mounted && !swimming && (this.grounded || this.jumps<2)) {
         this.jumps=this.grounded?1:2;
         this.vy = (this.grounded?8.3:7.1)*(this.ability('spring')?1.06:1);
         this.grounded = false;
@@ -4320,6 +4406,10 @@ export class ClaytopiaEngine {
       const objectFloor=this.stage===OPEN_WORLD_STAGE&&!this.activeVault?this.overworld?.objectSupport(footX,footZ,py):this.activeExpedition()?.objectSupport(footX,footZ,py);
       const wetFloor=this.stage===OPEN_WORLD_STAGE&&!this.activeVault&&traversalAt(footX,footZ)==='swim'&&py<=SWIM_SITE.water+.2;
       const floor=Math.max(wetFloor?(this.diving?Math.max(this.heightAt(footX,footZ)+.20,-2.23):SWIM_SITE.water-.19):this.heightAt(footX,footZ),solids?.support(footX,footZ,py)??-Infinity,objectFloor??-Infinity);
+      if(this.mounted){
+        this.rideHeight=rideAltitude(this.mounted,this.rideHeight,dt,!!this.keys[' '],!!this.keys.z);
+        this.player.position.y=this.heightAt(footX,footZ)+this.rideHeight;this.vy=0;this.grounded=true;this.jumps=0;
+      }else{
       if(wetFloor){this.grounded=true;this.vy=0;this.jumps=0;this.locomotion='swim';}
       if (this.grounded && floor < this.player.position.y - 0.2) {
         this.grounded = false;
@@ -4340,6 +4430,7 @@ export class ClaytopiaEngine {
         this.player.position.y = floor;
       }
 
+      }
       if(this.diving){this.air=Math.max(0,this.air-dt);if(!this.air)this.surfaceDive('Out of air — surfaced safely.');}
       if (this.player.position.y < -1.1&&!this.diving) this.respawn();
       if(this.stage===OPEN_WORLD_STAGE){
@@ -4347,7 +4438,8 @@ export class ClaytopiaEngine {
         const p=this.player.position;this.keyLight.position.set(p.x-12,19,p.z+10);this.keyLight.target.position.set(p.x,0,p.z);this.keyLight.target.updateMatrixWorld();
         this.atmosphere.position.set(p.x,0,p.z);
       }
-      this.discoveryTick(dt);
+      if(!this.mounted)this.discoveryTick(dt);
+      this.adventureTick();
       this.tileTick(dt);
       this.activeExpedition()?.update(this.time,this.player.position);
       this.activeExpedition()?.physicsTick(dt,this.player.position,(x,z)=>this.heightAt(x,z),(x,z,y)=>this.staticBlocked(x,z,y));
@@ -4357,7 +4449,7 @@ export class ClaytopiaEngine {
       this.walkBlend=damp(this.walkBlend,Math.min(1,speedVisual/4.8),dt,10);
       this.walkPhase+=dt*(5+this.walkBlend*8);
       this.landSpring*=Math.exp(-9*dt);
-      const motion={dt,time:this.time,speed:speedVisual,vy:this.vy,grounded:this.grounded,land:this.landSpring,dodge:this.dodgeTime,block:!!this.keys.control,strike:this.strike,attackLength:this.attackLength,attackType:this.attackType,attackSerial:this.attackSerial,hit:this.hitMotion,locomotion:this.locomotion,sneaking:this.sneaking};
+      const motion={dt,time:this.time,speed:this.mounted?0:speedVisual,vy:this.vy,grounded:this.grounded,land:this.landSpring,dodge:this.dodgeTime,block:!!this.keys.control,strike:this.strike,attackLength:this.attackLength,attackType:this.attackType,attackSerial:this.attackSerial,hit:this.hitMotion,locomotion:this.locomotion,sneaking:this.sneaking,mounted:!!this.mounted};
       this.player.scale.y=damp(this.player.scale.y,this.sneaking?.84:1,dt,12);
       this.heroMotion.update(motion);
       if(this.studioHero&&this.weaponGrip)this.studioHero.update(motion,this.weaponGrip);
@@ -4448,6 +4540,7 @@ export class ClaytopiaEngine {
       }
       this.petTick(dt);
       this.powerTick(dt);
+      if(this.mounted){this.attackQueued=this.heavyQueued=this.specialQueued=false;this.pendingImpact=undefined;}
       if (this.canFight()) this.combatTick(dt);
       else {
         this.attackQueued = false;
@@ -4626,6 +4719,7 @@ export class ClaytopiaEngine {
           'g',
           'e',
           'control',
+          'z',
         ].includes(k)
       ) {
         e.preventDefault();
@@ -4638,8 +4732,10 @@ export class ClaytopiaEngine {
       }
       if(k==='c'&&!e.repeat){e.preventDefault();this.toggleSneak();}
       if(k==='x'&&!e.repeat){e.preventDefault();this.toggleDive();}
+      if(k==='i'&&!e.repeat){e.preventDefault();this.toggleAdventure();}
+      if(k==='m'&&!e.repeat){e.preventDefault();this.toggleMount();}
       if(k==='r'&&!e.repeat){e.preventDefault();this.interact();}
-      if (k === 'escape' && !e.repeat) this.pause();
+      if (k === 'escape' && !e.repeat) {if(this.adventurePanel)this.toggleAdventure();else this.pause();}
       if (k === 'v' && !e.repeat) this.toggleView();
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -4829,6 +4925,7 @@ export class ClaytopiaEngine {
       storyScene:this.storyScene,
       expedition:this.activeExpedition()?.status(this.player.position),
       discovery:this.stage===OPEN_WORLD_STAGE?this.discoveryHud():undefined,
+      adventure:this.adventureHud(),adventurePanel:this.adventurePanel,
       openWorld:this.stage===OPEN_WORLD_STAGE&&!this.activeVault?{x:(this.player.position.x-WORLD_MIN_X)/WORLD_WIDTH,z:(this.player.position.z-WORLD_MIN_Z)/WORLD_DEPTH,region:info.theme||'forest',visited:[...this.profile.openWorld.visited],quests:[...this.profile.openWorld.quests],bosses:[...this.profile.openWorld.bosses]}:undefined,
       score: this.currentScore(),
       totalCoins: info.coins.length,
@@ -4903,7 +5000,7 @@ export class ClaytopiaEngine {
     this.stageInfo[index]={...spec,world:null,coins:[],spawn:[0,0,12]};
   }
   public setStage(next: number): void {
-    this.leaveVault(false);this.diving=false;this.air=0;
+    this.stopMount();this.adventurePanel=false;this.leaveVault(false);this.diving=false;this.air=0;
     if(next===OPEN_WORLD_STAGE&&!this.overworld)this.buildOverworld();
     const target = this.stageInfo[next];
     if (!target) return;
@@ -4930,7 +5027,7 @@ export class ClaytopiaEngine {
   }
 
   public reset(): void {
-    this.leaveVault(false);this.diving=false;this.air=0;
+    this.stopMount();this.adventurePanel=false;this.leaveVault(false);this.diving=false;this.air=0;
     this.storyScene=undefined;this.storyGuide=undefined;
     this.debris.clear();this.impulses.clear();this.nav.clear();
     this.sneaking=false;this.noiseUntil=0;this.detected=false;this.combo=emptyCombo();this.comboDamage=0;this.swingConfirmed=false;this.bufferedAttack=null;this.player.scale.y=1;this.bossForm=1;this.transformRemaining=0;this.transformLength=0;
@@ -5114,6 +5211,7 @@ export class ClaytopiaEngine {
   }
 
   public pause(): void {
+    if(this.adventurePanel){this.toggleAdventure();return;}
     if(this.storyScene)return;
     if (this.won || this.menuMode === 'menu' || this.menuMode === 'intro'||this.menuMode==='fail') return;
     this.paused = !this.paused;
@@ -5355,6 +5453,7 @@ export class ClaytopiaEngine {
       if(key==='e')this.specialQueued=true;
       if(key==='r')this.interact();if(key==='x')this.toggleDive();
       if(key==='c')this.toggleSneak();
+      if(key==='m')this.toggleMount();if(key==='i')this.toggleAdventure();
     }
   }
 

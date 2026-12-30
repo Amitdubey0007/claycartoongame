@@ -85,7 +85,7 @@ export const smooth=(t:number)=>{t=T.MathUtils.clamp(t,0,1);return t*t*(3-2*t);}
 export const damp=(a:number,b:number,dt:number,speed=12)=>a+(b-a)*(1-Math.exp(-dt*speed));
 
 export interface MotionState{
- dt:number;time:number;speed:number;vy:number;grounded:boolean;land:number;dodge:number;block:boolean;strike:number;attackLength:number;attackType:number;locomotion?:'climb'|'swim';sneaking?:boolean;hit?:number;attackSerial?:number;
+ dt:number;time:number;speed:number;vy:number;grounded:boolean;land:number;dodge:number;block:boolean;strike:number;attackLength:number;attackType:number;locomotion?:'climb'|'swim';sneaking?:boolean;mounted?:boolean;hit?:number;attackSerial?:number;
 }
 /** Blended pose targets: animation state only, never moves the physical collision root. */
 export class HeroMotion{
@@ -111,15 +111,16 @@ export class HeroMotion{
      let spread=side*(.16+a*.36);
      if(s.locomotion==='climb'){shoulder=-1.9+swing*.55;elbow=-.5-.4*lift;hip=-.55+swing*.55;knee=.65+.3*lift;spread=side*.22;}
      if(s.locomotion==='swim'){shoulder=-1.2+swing*.8;elbow=-.5;hip=swing*.35;knee=.27+.2*lift;spread=side*.6;}
-     if(block){shoulder=-1.12;elbow=-.72;spread=side*.32;hip*=.35;knee=.26;}
+     if(s.mounted){hip=-.60;knee=.75;shoulder=-1.0;elbow=-.48;spread=side*.26;}
+     if(block&&!s.mounted){shoulder=-1.12;elbow=-.72;spread=side*.32;hip*=.35;knee=.26;}
      if(i===1&&strike>0){shoulder=-.45-1.1*strikeWeight;spread=.12-1.06*strikeWeight;elbow=-.28-.70*strikeWeight; }
      if(i===0&&strike>0){shoulder=.45*strikeWeight;spread=-.38;}
      if(dodge>0){hip+=.9*dodgeWeight;knee+=.75*dodgeWeight;shoulder=.55*dodgeWeight;}
-     pose(this.legs[i],hip,0,side*.025);pose(this.knees[i],knee,0,0);
+     pose(this.legs[i],hip,0,side*(s.mounted?.42:.025));pose(this.knees[i],knee,0,0);
      pose(this.arms[i],shoulder, i===1&&strike>0?-.32*strikeWeight:0,spread);pose(this.elbows[i],elbow,0,0);
    }
    const breath=Math.sin(time*2.8)*.012;
-   this.body.position.y=damp(this.body.position.y,(Math.abs(Math.sin(p))*run*.072+breath)*(1-a)+.035*a-.06*land,dt,16);
+   this.body.position.y=damp(this.body.position.y,(Math.abs(Math.sin(p))*run*.072+breath)*(1-a)+.035*a-.06*land-(s.mounted?.20:0),dt,16);
    this.body.scale.y=damp(this.body.scale.y,1+breath+a*.055-.19*land-.14*dodgeWeight,dt,17);
    this.body.scale.x=this.body.scale.z=damp(this.body.scale.x,1-.022*a+.09*land+.07*dodgeWeight,dt,17);
    pose(this.body,(s.locomotion==='swim'?-.65:s.locomotion==='climb'?-.19:0)+(-g*.075)+(block?.13:0)+dodgeWeight*.65+strikeWeight*.13+up*a*-.08,strikeWeight*(attackType>0?.44:.24),Math.sin(p)*run*.047*(1-a));

@@ -1,3 +1,5 @@
+import type {AdventureSave} from './adventure.ts';
+import type {AdventureHud} from './adventureWorld.ts';
 import type {DiscoverySave} from './discovery.ts';
 import type {DiscoveryHud} from './discoveryWorld.ts';
 import type {StoryScene} from './story.ts';
@@ -21,7 +23,7 @@ export type HatId =
 
 export type AccessoryId = 'scarf' | 'goggles' | 'none';
 
-export type WeaponId = 'sword' | 'hammer' | 'wand' | 'crystal' | 'sunstaff';
+export type WeaponId = 'sword' | 'hammer' | 'wand' | 'crystal' | 'sunstaff' | 'thornaxe' | 'moonlance';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type LightingMode = 'cycle' | 'day' | 'dusk' | 'night';
@@ -49,6 +51,7 @@ export interface ExplorerProfile {
   secretMissions: number[];
   storySeen?:string[];
   discovery?:DiscoverySave;
+  adventure?:AdventureSave;
   openWorld: {region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][];coins:string[]};
 }
 
@@ -94,6 +97,8 @@ export interface HudSnapshot {
   missionProgress: string;
   storyScene?:StoryScene;
   discovery?:DiscoveryHud;
+  adventure?:AdventureHud;
+  adventurePanel?:boolean;
   expedition?: {title:string;text:string;action:string};
   openWorld?: {x:number;z:number;region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][]};
   canFight: boolean;

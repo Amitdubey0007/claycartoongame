@@ -73,6 +73,7 @@ export class StudioArt {
  dispose(){this.geometries.forEach(g=>g.dispose());this.materials.forEach(m=>m.dispose());}
 }
 export function motionClip(s:MotionState){
+ if(s.mounted)return "Block";
  if(s.dodge>0)return 'Dodge';
  if(s.hit&&s.hit>0)return 'Hit';
  if(s.strike>0)return s.attackType===2?'Skill':s.attackType===1?'Heavy':(s.attackSerial??0)%2===0?'Attack2':'Attack';

@@ -1,3 +1,4 @@
+import {isForgeWeapon} from '../game/adventure';
 import {
   COAT_OPTIONS,
   HAT_OPTIONS,
@@ -135,7 +136,7 @@ export function WardrobeModal({
                 <option
                   key={opt.value}
                   value={opt.value}
-                  disabled={!hasPack(opt.pack)}
+                  disabled={!hasPack(opt.pack)||isForgeWeapon(opt.value)&&!profile.adventure?.forged.includes(opt.value)}
                 >
                   {opt.label}
                 </option>

@@ -1,3 +1,4 @@
+import {AdventurePanel} from './components/AdventurePanel';
 import {loadStudioAssets} from './game/studioArt';
 import { useEffect, useRef, useState } from 'react';
 import {StoryOverlay} from './components/StoryOverlay';
@@ -140,6 +141,7 @@ export function App() {
         onClaimMission={()=>engineRef.current?.claimMission()}
       />}
       {hud.storyScene&&<StoryOverlay scene={hud.storyScene} onNext={()=>engineRef.current?.advanceStory()} onSkip={()=>engineRef.current?.advanceStory(true)}/>}
+      {hud.adventurePanel&&<AdventurePanel hud={hud} onClose={()=>engineRef.current?.toggleAdventure()} onCommand={(kind,id)=>engineRef.current?.adventureCommand(kind,id)}/>}
       <WardrobeModal
         visible={hud.wardrobeVisible}
         wardrobe={hud.wardrobe}

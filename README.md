@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v2.9.0
+# Claytopia Adventure — Web edition v3.0.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -25,8 +25,17 @@ npm run test:physics
 npm run test:ai
 npm run test:tactics
 npm run test:discovery
+npm run test:adventure
 ```
 The campaign data test uses Node 22+ with TypeScript strip-types support. AI Studio must support WebGL2 in its preview frame. If needed, append `?compat=1` for low graphics.
+
+## Phase 5 — Mounts, crafting and world economy
+- Explore Open World: press **M** on clear dry ground to summon your selected mount. Emberwing dragon is unlocked initially; Cloudfeather griffin (60 coins) and Copperback beetle (35 coins) unlock at regional traders. Move with WASD/joystick. Hold **Space** to ascend and **Z** to descend on flying mounts; M lands safely and dismounts. Mobile flight buttons are available. Flight is a low-altitude travel mode (up to 3.4 m above riding height) restricted to unobstructed dry routes to protect cave seals and scenery collisions. Dismount before combat and interaction. Mounts use original procedural clay geometry, animated wings, legs and tails.
+- **I** opens the paused inventory, forge, mounts and skills panel. Every region has a physical trader and three resource locations (36 overall). Gather materials with R; nodes regenerate after 90 real-world seconds. Buy/sell at the trader for 6/3 coins each. Brew a healing tonic with two herbs, then use it from your pack.
+- Forge two original material-exclusive weapons, Bramble Axe and Moonstone Lance, or upgrade your equipped, legitimately unlocked weapon up to rank 3 at the trader. Each rank adds damage against regular enemies and consumes clay, wood, ore and crystals; existing boss damage caps maintain phase balance. Premium weapon entitlements are unchanged.
+- Six skill nodes in three branches (damage/reach, health/speed, gathering/crafting) use one point per 80 lifetime XP; advanced nodes require their parent. Inventory, purchases, learned skills, upgrade ranks and event completion counts save locally.
+- Random timed regional events: lost caravan crates, crystal showers and ordered wandering spirits. Recover three physical event items before the countdown expires; earn coins and XP. The world map marks the trader (gold dot) and next event target (coral diamond). Events start only as the active region is explored; cooldowns and active timers are session state.
+- Existing Phase 4 vaults and the 100-level campaign remain unchanged; the shop/flight/event systems are for open-world mode. Inventory, skill bonuses and weapon upgrade bonuses can also be used in the campaign.
 
 ## Phase 4 — Discoveries and secret vaults
 - Start **Explore Open World**, follow the discovery HUD marker, and interact (R or mobile action) with the regional map tablet. Every kingdom has a distinct three-part side mission with clue-driven collection, ordered activation, timed challenges, dial alignment, pressure seals or diving. Completing a trail reveals treasure and a secret vault.

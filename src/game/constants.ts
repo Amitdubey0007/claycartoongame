@@ -48,6 +48,8 @@ export const WEAPON_INFO: Record<
   wand: { name: 'Star Wand', range: 3.8, cool: 0.78, damage: 1 },
   crystal: { name: 'Crystal Saber', range: 2.7, cool: 0.4, damage: 2 },
   sunstaff: { name: 'Sun Staff', range: 4.15, cool: 0.7, damage: 2 },
+  thornaxe:{name:'Bramble Axe',range:2.65,cool:.57,damage:2},
+  moonlance:{name:'Moonstone Lance',range:3.45,cool:.48,damage:2},
 };
 
 export const COAT_OPTIONS: Array<{
@@ -88,6 +90,8 @@ export const WEAPON_OPTIONS: Array<{
   { value: 'wand', label: 'Star Wand · reach' },
   { value: 'crystal', label: 'Crystal Saber · premium', pack: 'premium_weapons' },
   { value: 'sunstaff', label: 'Sun Staff · premium', pack: 'premium_weapons' },
+  {value:'thornaxe',label:'Bramble Axe · forge'},
+  {value:'moonlance',label:'Moonstone Lance · forge'},
 ];
 
 export const STORY_TITLES = [

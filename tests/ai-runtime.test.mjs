@@ -42,6 +42,24 @@ try {
  expedition.toggleDive();assert.ok(!expedition.diving,'cannot dive on dry ground');expedition.player.position.set(22,-.41,45);expedition.toggleDive();assert.equal(expedition.diving,true);assert.equal(expedition.air,16);assert.ok(expedition.player.position.y<-1.8);
  expedition.toggleDive();assert.equal(expedition.diving,false);assert.ok(Math.abs(expedition.player.position.y+.41)<1e-6);
  expedition.profile.discovery.vaults=['forest','lava','ice','castle','ocean','candy'];expedition.toggleDive();assert.equal(expedition.air,32);expedition.surfaceDive();assert.equal(expedition.diving,false);
+ // Runtime mount/dismount, shop proximity and persistent skill/crafting commands.
+ const travel=makeEngine(),model={root:new T.Group(),tick(){}};
+ Object.assign(travel,{stage:102,stageInfo:[],bossAwake:false,paused:false,keys:{},wardrobe:{hero:'pip',weapon:'sword'},mountModels:new Map([['dragon',model]]),adventures:new Map(),profile:{coins:100,xp:240},grounded:true,health:3,wallBlocked:(x,z)=>x>3,allowedOption:()=>true});
+ travel.stageInfo[102]={theme:'forest'};travel.player.position.set(0,0,0);
+ assert.equal(travel.rideSafe(0,0),true);assert.equal(travel.rideSafe(3,0),false);assert.equal(travel.rideSafe(80,0),false);
+ travel.toggleMount();assert.equal(travel.mounted,'dragon');assert.equal(travel.player.position.y,1);assert.equal(model.root.visible,true);
+ travel.toggleAdventure();assert.equal(travel.adventurePanel,undefined);travel.toggleMount();assert.equal(travel.mounted,undefined);assert.equal(travel.player.position.y,0);assert.equal(model.root.visible,false);
+ travel.toggleAdventure();assert.equal(travel.paused,true);travel.adventureCommand('learn','strength');assert.ok(travel.profile.adventure.skills.includes('strength'));
+ travel.adventureCommand('buy','ore');assert.equal(travel.profile.coins,100,'remote purchases denied');
+ const site={hud:()=>({shopNear:true}),plan:{theme:'forest'},types:['wood'],action:()=>({kind:'gather',index:0}),update(){}};
+ travel.adventures.set('forest',site);travel.adventureCommand('buy','ore');assert.equal(travel.profile.coins,94);
+ travel.adventureCommand('mount','griffin');assert.equal(travel.profile.coins,34);assert.ok(travel.profile.adventure.mounts.includes('griffin'));
+ travel.adventureCommand('select','griffin');assert.equal(travel.profile.adventure.selected,'griffin');
+ for(const r of Object.keys(travel.profile.adventure.materials))travel.profile.adventure.materials[r]=10;
+ travel.adventureCommand('craft','');assert.equal(travel.profile.adventure.upgrades.sword,1);
+ travel.adventureCommand('brew','');assert.equal(travel.profile.adventure.potions,1);travel.health=1;travel.adventureCommand('heal','');assert.equal(travel.health,3);
+ travel.toggleAdventure();assert.equal(travel.paused,false);const wood=travel.profile.adventure.materials.wood;assert.ok(travel.adventureInteract());assert.equal(travel.profile.adventure.materials.wood,wood+2);
+ site.run={kind:0,done:[0,1,2]};site.action=()=>({kind:'event',index:2});const oldCoins=travel.profile.coins;travel.adventureInteract();assert.equal(travel.profile.coins,oldCoins+18);assert.equal(travel.profile.adventure.events,1);assert.equal(site.run,undefined);
  const data=Object.entries({forest:'fan',lava:'meteor',candy:'spiral',crystal:'cross',sky:'pounce',castle:'sweep',ice:'frost',desert:'rush',ocean:'volley',haunted:'ring',prehistoric:'slam',space:'beam'});
  for(const [theme,move] of data){
   const e=makeEngine(),g=new T.Group(),body=new T.Group(),ring=new T.Mesh(),boss={g,b:body,ring,stars:[],arms:[],base:0,x:0,z:0,max:10,name:theme+' guardian',kind:'spore',arena:{x:0,z:0,h:0,r:8,rz:8}};
