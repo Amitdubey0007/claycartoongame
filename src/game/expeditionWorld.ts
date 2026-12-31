@@ -142,6 +142,15 @@ export class ExpeditionWorld {
   for(const i of [this.gate,...this.props,...this.targets])if(!i.broken)choices.push([i.kind,this.distance(i.point,position),i]);
   return choices.filter(c=>c[1]<limit).sort((a,b)=>a[1]-b[1])[0];
  }
+ destination(position:T.Vector3){
+  if(this.claimed)return;
+  if(!this.accepted||this.done)return {point:this.plan.npc,label:this.done?'Return to guide':'Cave guide'};
+  if(!this.gate.broken)return {point:this.gate.point,label:'Cracked gate'};
+  const targets=this.targets.filter(i=>!i.broken);
+  const range=(i:Item)=>Math.hypot(i.point.x-position.x,i.point.z-position.z);
+  const item=targets.sort((a,b)=>range(a)-range(b))[0];
+  if(item)return {point:item.point,label:'Cave '+item.kind};
+ }
  status(position:T.Vector3){
   const near=this.nearby(position);
   const text=this.claimed?'Secret mission complete':!this.accepted?'Find the guide · '+this.plan.guide+' ('+Math.round(Math.hypot(position.x-this.plan.npc.x,position.z-this.plan.npc.z))+'m)':

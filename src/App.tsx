@@ -140,9 +140,11 @@ export function App() {
         }
         onJoystickMove={(x, z) => engineRef.current?.setJoystickVector(x, z)}
         onInteract={() => engineRef.current?.interact()}
+        onTrack={(id,region)=>engineRef.current?.trackQuest(id,region)}
+        onSkipTutorial={()=>engineRef.current?.tutorial(false)}
         onJournal={()=>engineRef.current?.toggleJournal()}
       />}
-      {hud.overlayVisible&&!hud.storyScene&&<ModalOverlay
+      {!loadingArt&&hud.overlayVisible&&!hud.storyScene&&<ModalOverlay
         hud={hud}
         onResume={() => engineRef.current?.handleResumeAction()}
         onOpenWardrobe={() => engineRef.current?.showWardrobe()}
@@ -150,6 +152,7 @@ export function App() {
         onSecondary={() => engineRef.current?.handleSecondaryModalAction()}
         onChallenge={(mode)=>engineRef.current?.startChallenge(mode)}
         onClaimDaily={()=>engineRef.current?.claimDaily()}
+        onClaimTrophy={id=>engineRef.current?.collectTrophy(id)}
         onClaimMission={()=>engineRef.current?.claimMission()}
       />}
       {hud.storyScene&&<StoryOverlay scene={hud.storyScene} onNext={()=>engineRef.current?.advanceStory()} onSkip={()=>engineRef.current?.advanceStory(true)}/>}
@@ -161,6 +164,7 @@ export function App() {
         weaponLabel={hud.weaponLabel}
         storeState={storeState}
         onClose={() => engineRef.current?.hideWardrobe()}
+        onTutorial={replay=>engineRef.current?.tutorial(replay)}
         onChange={handleWardrobeChange}
       />}
       {hud.shopVisible&&<ShopModal

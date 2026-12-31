@@ -1,3 +1,4 @@
+import {DIFFICULTIES,type Difficulty} from '../game/fieldGuide';
 import {isForgeWeapon} from '../game/adventure';
 import {
   COAT_OPTIONS,
@@ -23,6 +24,7 @@ interface WardrobeModalProps {
   weaponLabel: string;
   storeState: StoreState;
   onClose: () => void;
+  onTutorial:(replay:boolean)=>void;
   onChange: <K extends keyof WardrobeState>(
     key: K,
     value: WardrobeState[K],
@@ -35,7 +37,7 @@ export function WardrobeModal({
   profile,
   weaponLabel,
   storeState,
-  onClose,
+  onClose,onTutorial,
   onChange,
 }: WardrobeModalProps) {
   const hasPack = (pack?: 'premium_weapons' | 'premium_outfits' | 'remove_ads') =>
@@ -143,6 +145,19 @@ export function WardrobeModal({
               ))}
             </select>
           </label>
+          <label>Combat difficulty
+            <select aria-label="Combat difficulty" value={wardrobe.difficulty}
+              onChange={e=>onChange('difficulty',e.target.value as Difficulty)}>
+              {Object.entries(DIFFICULTIES).map(([id,v])=><option key={id} value={id}>{v.name}</option>)}
+            </select>
+            <small>{Math.round(DIFFICULTIES[wardrobe.difficulty].parry*1000)} ms parry · {DIFFICULTIES[wardrobe.difficulty].grace}s protection after a hit. Challenges use Standard.</small>
+          </label>
+          <label>Combat vibration
+            <select aria-label="Combat vibration" value={wardrobe.haptics?'on':'off'} onChange={e=>onChange('haptics',e.target.value==='on')}>
+              <option value="off">Off</option><option value="on">On</option>
+            </select>
+            <small>Short pulses on supported devices.</small>
+          </label>
           <label>
             Graphics
             <select
@@ -180,6 +195,11 @@ export function WardrobeModal({
               <option value="night">Moonlight</option>
             </select>
           </label>
+        </div>
+        <div className="training-settings">
+          <span>Training · {profile.guide.skipped?'Skipped':profile.guide.done.length+'/6 actions'}</span>
+          <button onClick={()=>onTutorial(true)}>Replay</button>
+          {!profile.guide.skipped&&<button onClick={()=>onTutorial(false)}>Skip</button>}
         </div>
         <div className="weapon-info">
           Equipped: <b id="weaponLabel">{weaponLabel}</b>

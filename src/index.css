@@ -782,7 +782,7 @@ kbd {
 }
 
 /* Campaign and challenge UI, designed to fit short game-preview iframes as well as desktop. */
-.expanded-menu{width:min(650px,94vw);max-height:92vh;overflow:auto;padding:22px 24px;scrollbar-width:thin}
+.expanded-menu{width:min(650px,94vw);max-width:100%;max-height:92vh;overflow:auto;padding:22px 24px;scrollbar-width:thin}
 .expanded-menu .emoji{font-size:34px}
 .expanded-menu h2{font-size:clamp(24px,4vw,34px)}
 .expanded-menu p{font-size:14px;margin:6px 0 13px}
@@ -966,4 +966,109 @@ kbd {
   .hud .world-map .adventure-quick{margin-top:3px;padding-top:3px}
   .hud .world-map-grid{grid-template-rows:repeat(3,14px)}
   .hud .toast{top:22%;max-width:46vw;font-size:11px}
+}
+
+/* The local compass shares the objective card so it stays clear of the camera and thumb controls. */
+.objective {
+  max-height: max(135px,calc(100dvh - 255px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+}
+.field-guide {margin-bottom:9px}
+.trail {
+  display:flex; align-items:center; gap:8px; padding:7px;
+  background:#215047; color:#fff5d9; border-radius:14px;
+  box-shadow:inset 0 -3px #143d36;
+}
+.trail-dial {width:54px;flex:none}
+.trail>div {min-width:0;flex:1}
+.trail strong {font-size:13px;line-height:1.2;display:block;overflow-wrap:anywhere}
+.trail select {display:block;color:#24493d;font-weight:800;font-size:12px;background:#e1efcd;border-radius:7px;padding:4px;width:100%;margin-top:4px;cursor:pointer}
+.lesson {background:#f5e3b8;color:#5a4125;border-radius:13px;margin:8px 0;padding:7px 10px;line-height:1.35}
+.lesson>div,.training-settings {display:flex;align-items:center;justify-content:space-between;gap:5px}
+.lesson b {font-size:11px;color:#725129}
+.lesson span {display:block;font-size:.92em;font-weight:650}
+.lesson button,.training-settings button,.trophy-case button {
+  background:#366b59; color:#fff9df; font-weight:850; font-size:12px;
+  padding:6px 10px; border-radius:10px; border:0;
+}
+.lesson>div button {background:transparent;color:#695336;text-decoration:underline;padding:5px}
+.lesson>button {margin-top:7px}
+.training-settings {margin-top:12px;background:#e4ead1;border-radius:12px;padding:10px;flex-wrap:wrap}
+.training-settings span {margin-right:auto;font-weight:800;font-size:13px}
+.world-map-grid button {pointer-events:auto;padding:0;touch-action:manipulation}
+.world-map-grid button:hover,.world-map-grid button[aria-pressed=true] {opacity:1;box-shadow:inset 0 0 0 2px #334d32}
+.world-map-grid>span {pointer-events:none}
+.map-target {position:absolute;z-index:4;transform:translate(-50%,-50%);border:2px solid #ffe792;box-shadow:0 0 0 1px #193c35;width:13px;height:13px;border-radius:50%}
+#overlay,#wardrobePanel,#shopPanel {z-index:24}
+.modal:not(.expanded-menu) {overflow:auto;max-height:calc(100dvh - 42px);overscroll-behavior:contain}
+.trophy-case {margin:14px 0 4px;padding:4px 9px;border:1px solid #cfd8bd;border-radius:15px;background:#f4f2df;text-align:left}
+.trophy-case summary {padding:7px 3px;cursor:pointer;font-size:14px;font-weight:900;color:#245546}
+.trophy-case summary span+span {float:right;font-size:11px;color:#745120;line-height:1.8}
+.trophy-case .book-tabs {display:flex;gap:6px;margin:6px 0 8px}
+.book-tabs button {flex:1;padding:9px 3px}
+.book-tabs button[aria-pressed=false] {background:#e2e6ce;color:#345747}
+.trophy-case p,.trophy-case small {font-size:12px;line-height:1.4;margin:0;color:#53644e;display:block}
+.trophy-case li {display:flex;align-items:center;gap:9px;padding:9px 2px;border-top:1px dashed #cdcba8;font-size:13px}
+.trophy-case ul {margin-top:9px}
+.trophy-case li i {font-size:20px;font-style:normal;line-height:1;color:#6a8063}
+.trophy-case li.earned i {color:#d47b1c;text-shadow:0 1px #815422}
+.trophy-case li>span,.trophy-case li>button {margin-left:auto;font-size:11px;font-weight:900}
+.trophy-case li button {background:#ffca68;color:#563811;box-shadow:0 2px #d39440;min-height:32px}
+.trophy-case button:disabled {opacity:.64}
+.seal-notice {margin-top:14px;font-weight:900;color:#81521d}
+@media(pointer:coarse),(max-width:700px){
+  .trail {gap:5px;padding:5px}
+  .trail-dial {width:clamp(30px,9vw,45px)}
+  .trail select,.trail strong {font-size:11px}
+  .lesson {padding:4px 7px}
+  .lesson b {font-size:10px}
+  .modal:not(.expanded-menu) {padding:16px}
+}
+.compact-quests,.quick-progress {display:none}
+@media(pointer:coarse),(max-width:700px){
+  .hud .coinpanel {padding:5px 10px;border-radius:17px;min-width:108px}
+  .hud .coinpanel .coinline {gap:6px;line-height:1.2}
+  .hud .coinpanel .coinline b,.hud .hearts {font-size:15px;margin:0;line-height:1.25}
+  .hud .coinpanel .coin {width:16px;height:16px;margin-right:4px}
+  .hud .coinpanel .track {height:4px;margin:4px 0}
+  .hud .world-map {top:85px}
+  .hud .objective {width:min(46vw,200px);padding:6px;left:10px}
+  .field-guide {margin-bottom:0}
+  .compact-quests {display:flex;flex-direction:column;gap:4px;margin-bottom:4px}
+  .compact-quests button {border-radius:8px;font-size:11px;font-weight:850;line-height:1.25;background:#e1e7cd;padding:6px 4px}
+  .compact-quests .quick-act {background:#ffc866;color:#493312}
+  .objective:not(.expanded) .quest-details,.objective.expanded .field-guide,.objective:has(.quick-act) .lesson {display:none}
+  .quick-progress:not(:empty) {display:grid;gap:3px;font-size:10px;font-weight:900;padding:4px}
+  .hud .world-map-grid {grid-template-rows:repeat(3,24px)}
+  .hud .world-map .world-map-region {font-size:7px}
+  .hud .world-map .world-map-region small:empty {display:none}
+  .hud .world-map .world-map-legend {display:none}
+  .hud .toast {font-size:12px;padding:8px 11px}
+}
+@media(pointer:coarse) and (orientation:portrait),(max-width:700px) and (orientation:portrait){
+  .hud .toast {top:auto;bottom:calc(2 * var(--pad) + 78px);width:max-content;max-width:80vw}
+  .hud .world-map {width:min(45vw,200px)}
+  .hud .world-map-title {font-size:10px}
+  .hud .world-map-title small {font-size:8px}
+}
+@media(pointer:coarse) and (orientation:landscape),(max-width:700px) and (orientation:landscape){
+  .hud .coinpanel {display:flex;gap:10px;align-items:center;min-width:0}
+  .hud .coinpanel .track,.hud .coinline>span,.hud .world-map-title {display:none}
+  .hud .world-map {top:52px}
+  .hud .objective {top:52px;max-height:calc(100dvh - 176px)}
+  .hud .world-map-grid {grid-template-rows:repeat(3,22px)}
+  .hud .toast {top:16%;font-size:11px}
+  .lesson {margin:4px 0 0}
+}
+.settings-grid label,.settings-grid select,.wardrobe-top>div {min-width:0}
+@media(max-width:600px) {
+  .settings-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .modal.wardrobe {padding:13px}
+  .wardrobe h2 {font-size:22px}
+  .wardrobe-top {align-items:start}
+  .wardrobe-top .circle {flex:none}
 }

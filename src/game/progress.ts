@@ -1,3 +1,4 @@
+import {emptyGuide,sanitizeGuide} from './fieldGuide.ts';
 import {isRecord,readSave,writeSave} from './storage.ts';
 import {emptyAdventure,sanitizeAdventure} from './adventure.ts';
 import {emptyDiscovery,sanitizeDiscovery} from './discovery.ts';
@@ -21,7 +22,7 @@ export const PETS: {id:PetId;name:string;detail:string;cost:number;color:number}
 const KEY='claytopia.explorer.v2';
 export const today=()=>new Date().toISOString().slice(0,10);
 export function defaultProfile():ExplorerProfile{
-  return {coins:0,xp:0,heroes:['pip'],pets:['none'],dailyDate:today(),dailyCoins:0,dailyKills:0,dailyRewardDate:'',missionClaimDate:'',bestTimes:{},bestEndless:0,bestBossRush:0,bestSurvival:0,secretMissions:[],storySeen:[],discovery:emptyDiscovery(),adventure:emptyAdventure(),openWorld:{region:'forest',visited:[],quests:[],bosses:[],coins:[]}};
+  return {guide:emptyGuide(),completedStages:[],rewardClaims:[],coins:0,xp:0,heroes:['pip'],pets:['none'],dailyDate:today(),dailyCoins:0,dailyKills:0,dailyRewardDate:'',missionClaimDate:'',bestTimes:{},bestEndless:0,bestBossRush:0,bestSurvival:0,secretMissions:[],storySeen:[],discovery:emptyDiscovery(),adventure:emptyAdventure(),openWorld:{region:'forest',visited:[],quests:[],bosses:[],coins:[]}};
 }
 export function refreshDay(p:ExplorerProfile){
   if(p.dailyDate!==today()){p.dailyDate=today();p.dailyCoins=0;p.dailyKills=0;p.rewardClaims=[];}
@@ -29,7 +30,7 @@ export function refreshDay(p:ExplorerProfile){
 export function loadProfile():ExplorerProfile {
   const initial=defaultProfile();
   try{
-    const raw=readSave(KEY,x=>isRecord(x)&&Object.keys(x as object).some(k=>k in initial))??{};
+    const raw=readSave(KEY,x=>isRecord(x)&&Object.keys(x as object).some(k=>Object.hasOwn(initial,k)))??{};
     const stages=(list:unknown):number[]=>Array.isArray(list)?[...new Set(list.filter(v=>Number.isInteger(v)&&v>0&&v<=100))]:[];
     const p={...initial,...raw} as ExplorerProfile;
     for(const key of ['coins','xp','dailyCoins','dailyKills','bestEndless','bestBossRush','bestSurvival'] as const)
@@ -47,6 +48,7 @@ export function loadProfile():ExplorerProfile {
     p.openWorld={region:themes.includes(rawOpen.region)?rawOpen.region:'forest',visited:uniqueThemes(rawOpen.visited),quests:uniqueThemes(rawOpen.quests),bosses:uniqueThemes(rawOpen.bosses),coins:Array.isArray(rawOpen.coins)?Array.from(new Set(rawOpen.coins.filter((x:unknown)=>typeof x==='string'&&/^(forest|lava|candy|crystal|sky|castle|ice|desert|ocean|haunted|prehistoric|space):([0-9]|10)$/.test(x)))):[]};
     const spot=rawOpen.checkpoint;
     if(Number.isFinite(spot?.x)&&Number.isFinite(spot?.z)&&Math.abs(spot.x)<=72&&Math.abs(spot.z)<=54)p.openWorld.checkpoint={x:spot.x,z:spot.z};
+    p.guide=sanitizeGuide(raw.guide);
     p.discovery=sanitizeDiscovery(raw.discovery);p.adventure=sanitizeAdventure(raw.adventure);
     refreshDay(p);return p;
   }catch{return initial;}

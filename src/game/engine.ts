@@ -1,3 +1,5 @@
+import {claimTrophy,DIFFICULTIES,difficultyFor,nextLesson,pulse,SEALS,unlockSeal,type Lesson} from './fieldGuide';
+import {track} from './trail';
 import {GameAudio,type Cue} from './gameAudio';
 import {FrameBudget} from './performance';
 import {guardResult,hitPause,inSwing} from './combatFeel';
@@ -87,7 +89,7 @@ export class ClaytopiaEngine {
   private disposed = false;
   private prev = performance.now();
   private lastHudEmit = 0;
-  private lastIdleDraw=-Infinity;
+  private idleDrawn=false;
   private levelNames?:string[];
   private clearedLevels:number[]=[];
   private toastTimer: number | undefined;
@@ -617,6 +619,14 @@ export class ClaytopiaEngine {
     if(studioAssets)this.studio=new StudioArt(studioAssets);
     this.worldArt=new WorldArt(c=>this.mat(c,.055),this.compatibilityMode,this.studio);
     this.initWorlds();
+    // Preserve already-earned boss milestones on pre-3.2 saves.
+    const guide=this.profile.guide,before=guide.seals.length;
+    for(const theme of [...this.profile.openWorld.bosses,...this.profile.discovery?.vaults??[]])unlockSeal(guide,theme);
+    for(const index of this.completed){
+      const info=this.stageInfo[index];
+      if(info?.theme&&(index===2||index===4||info.boss))unlockSeal(guide,info.theme);
+    }
+    if(guide.seals.length!==before)saveProfile(this.profile);
     this.initAtmosphere();
     this.climate=new WorldClimate(this.scene,this.keyLight,this.rimLight,this.ambientLight,this.renderer,t=>this.worldArt.environment.sky(t));
     this.applyBiomeLook('forest');
@@ -685,6 +695,8 @@ export class ClaytopiaEngine {
   private initStorage(): void {
     const saved=readSave('claytopia.wardrobe',isRecord)??{};
     const w=this.wardrobe;
+    if(typeof saved.difficulty==='string'&&Object.hasOwn(DIFFICULTIES,saved.difficulty))w.difficulty=saved.difficulty;
+    w.haptics=saved.haptics===true;
     if(typeof saved.adaptive==='boolean')w.adaptive=saved.adaptive;
     if(Number.isFinite(saved.volume))w.volume=T.MathUtils.clamp(Math.round(saved.volume),0,100);
     this.muted=w.muted=saved.muted===true;
@@ -2816,6 +2828,10 @@ export class ClaytopiaEngine {
     this.chips.emit(pos,kind,this.budget.mobile||this.budget.tier==='low',this.reducedMotion);
   }
   private signal(label:string,kind:NonNullable<HudSnapshot['feedback']>['kind']){
+    if(this.wardrobe.haptics&&!this.paused&&this.time>=this.nextPulse){
+      pulse(kind);
+      this.nextPulse=this.time+.10;
+    }
     this.feedback={label,kind,serial:++this.feedbackSerial};
     this.feedbackUntil=this.time+.58;
     this.emitHud(true);
@@ -2912,6 +2928,7 @@ export class ClaytopiaEngine {
       }
     }
     if(event.message){this.toast(event.message);this.sound(event.debris?'break':event.reward?'reward':'step');this.emitHud(true);}
+    if(event.dialogue)this.learnAction('talk');
     if(event.dialogue){const site=this.activeExpedition();if(site){const p=site.plan;this.showStory(guideScene(this.currentStage().theme??'forest',p.guide,event.message.includes(':')?p.brief:event.message,event.dialogue),new T.Vector3(p.npc.x,p.npc.h,p.npc.z));}}
   }
   public interact(){
@@ -2979,6 +2996,7 @@ export class ClaytopiaEngine {
   }
   private confirmHit(){
     if(this.swingConfirmed)return;this.swingConfirmed=true;
+    this.learnAction('hit');
     this.combo=confirmCombo(this.combo,this.time,this.attackBonus);
     if(this.comboDamage===2)this.toast('FINISHER! '+this.combo.count+' hit combo');
   }
@@ -3401,7 +3419,8 @@ export class ClaytopiaEngine {
     ) {
       return;
     }
-    const guard=guardResult(this.time,this.guardAt,this.keys.control,this.blockCooldown);
+    const rules=this.combatRules();
+    const guard=guardResult(this.time,this.guardAt,this.keys.control,this.blockCooldown,rules.parry);
     if(guard!=='hurt'){
       const perfect=guard==='parry';
       this.blockCooldown=perfect?1.25:2;this.immunity=perfect?.5:.3;
@@ -3415,7 +3434,7 @@ export class ClaytopiaEngine {
     this.counterUntil=0;this.counterStrike=false;
     this.cameraShake = this.reducedMotion?0:0.18;
     this.burst(this.player.position.clone().add(new T.Vector3(0,.67,0)),'damage');
-    this.immunity = 1.8;
+    this.immunity = rules.grace;
     this.sound('hurt');
     this.signal('−1 ♥','hurt');
     if (this.health <= 0) {
@@ -3941,7 +3960,10 @@ export class ClaytopiaEngine {
         this.impact(g,before-this.bossHP,true);
         this.emitHud(true);
         if (this.bossHP === 0) {
-          payReward(this.profile,this.activeVault?'vault':'boss',this.stage,this.currentStage().theme??'forest');
+          const biome=this.currentStage().theme??'forest';
+          const newSeal=unlockSeal(this.profile.guide,biome);
+          if(!payReward(this.profile,this.activeVault?'vault':'boss',this.stage,biome)&&newSeal)saveProfile(this.profile);
+          if(newSeal)this.lastSeal=SEALS[biome][0];
           this.bossDefeated = true;
           if(this.stage>=5&&this.challengeMode!=='bossRush'){this.deathTime=.85;this.cameraShake=this.reducedMotion?0:.28;}else g.visible=false;
           this.clearOrbs();
@@ -4118,9 +4140,14 @@ export class ClaytopiaEngine {
     if(this.graphicsLost||this.loadingStage)return;
     if(document.hidden)return;
     if(this.paused&&!this.storyScene){
-      if(now-this.lastIdleDraw<1000/15)return;
-      this.lastIdleDraw=now;
-    }else if(this.playing()&&this.budget.sample(actual))this.resize();
+      // The world clock is frozen under menus. Redraw once after a stage,
+      // camera, wardrobe or viewport change, and leave the HUD to React.
+      if(this.idleDrawn&&!this.orbitSnap)return;
+      this.idleDrawn=true;
+    }else{
+      this.idleDrawn=false;
+      if(this.playing()&&this.budget.sample(actual))this.resize();
+    }
     if(!this.paused&&this.impactTime>0){
       const hold=Math.min(this.impactTime,dt);
       this.impactTime-=hold;
@@ -4184,6 +4211,8 @@ export class ClaytopiaEngine {
       this.dodgeTime = Math.max(0, this.dodgeTime - dt);
       if (this.dodgeQueued && !this.mounted && !this.locomotion && this.dodgeCooldown === 0 && this.canFight()) {
         this.dodgeCooldown = (this.wardrobe.hero==='ninja' ? .85:1.25)*(this.ability('dash')?.8:1);
+        this.dodgeCooldown*=this.combatRules().dodge;
+        this.learnAction('dodge');
         this.dodgeTime = 0.23;
         this.dodgeX = moving ? dx : Math.sin(this.player.rotation.y);
         this.dodgeZ = moving ? dz : Math.cos(this.player.rotation.y);
@@ -4231,10 +4260,15 @@ export class ClaytopiaEngine {
         this.player.rotation.y += diff * (1 - Math.exp(-16 * dt));
       }
 
+      if(moving&&!this.mounted&&this.walked<1.5&&this.trainingEnabled()){
+        this.walked+=Math.hypot(this.player.position.x-px,this.player.position.z-pz);
+        if(this.walked>=1.5)this.learnAction('move');
+      }
       if (this.jumpQueued && !this.mounted && !swimming && (this.grounded || this.jumps<2)) {
         this.jumps=this.grounded?1:2;
         this.vy = (this.grounded?8.3:7.1)*(this.ability('spring')?1.06:1);
         this.grounded = false;
+        if(this.jumps===2)this.learnAction('jump');
         this.sound(this.jumps===2?'double':'jump');
       }
       this.jumpQueued = false;
@@ -4360,6 +4394,7 @@ export class ClaytopiaEngine {
           else if (this.stage === 2) this.reefScore++;
           else this.extraScore++;
           this.burst(c.g.position);
+          this.learnAction('coin');
           this.sound('coin',1+(this.currentScore()%5)*.035);
           this.emitHud(true);
           if (this.stage === 1 && this.score === this.coins.length) {
@@ -4592,7 +4627,7 @@ export class ClaytopiaEngine {
   }
 
   private resize(): void {
-    this.lastIdleDraw=-Infinity;
+    this.idleDrawn=false;
     const w=Math.max(1,window.innerWidth),h=Math.max(1,window.innerHeight);
     const q=this.budget.tier;
     const ratio=this.budget.resolution(w,h,window.devicePixelRatio);
@@ -4640,6 +4675,67 @@ export class ClaytopiaEngine {
           'Jump from mesa to mesa and collect every coin.';
   }
 
+  private walked=0;
+  private nextPulse=0;
+  private lastSeal?:string;
+  private tracked='auto';
+  private pin?:Biome;
+
+  private combatRules(){
+    return DIFFICULTIES[difficultyFor(this.challengeMode,this.wardrobe.difficulty)];
+  }
+  private trainingEnabled(){
+    return !this.profile.guide.skipped&&['story','free','overworld'].includes(this.challengeMode);
+  }
+  private learnAction(id:Lesson){
+    const guide=this.profile?.guide;
+    if(!guide||guide.done.includes(id)||!this.trainingEnabled())return;
+    guide.done.push(id);
+    saveProfile(this.profile);
+  }
+  public tutorial(replay:boolean){
+    const guide=this.profile.guide;
+    guide.skipped=!replay;
+    if(replay){guide.done=[];this.walked=0;}
+    saveProfile(this.profile);this.emitHud(true);
+  }
+  public collectTrophy(id:string){
+    if(!this.overlayVisible||!this.paused||this.loadingStage||this.storyScene||!claimTrophy(this.profile,id))return;
+    saveProfile(this.profile);this.sound('reward');this.emitHud(true);
+  }
+  public trackQuest(id:string,region?:Biome){
+    if(!this.playing())return;
+    if(region){
+      if(this.stage!==OPEN_WORLD_STAGE||this.activeVault||!REGION_PLANS.some(r=>r.theme===region))return;
+      this.pin=this.pin===region&&this.tracked==='pin'?undefined:region;
+      id=this.pin?'pin':'auto';
+    }
+    this.tracked=id;
+    this.emitHud(true);
+  }
+  private guideHud(info:StageEntry,boss:BossFight|null,discovery:HudSnapshot['discovery'],adventure:HudSnapshot['adventure']){
+    if(!this.playing())return {};
+    const player=this.player.position;
+    const gate=this.stage<=TOTAL_LEVELS&&this.stage!==2&&this.missionReady()
+      ?this.stage===1?{x:0,z:-9.1}:this.stageExit():undefined;
+    const cave=this.activeExpedition()?.destination(player);
+    const region=this.pin&&REGION_PLANS.find(r=>r.theme===this.pin);
+    if(region&&Math.hypot(region.spawn.x-player.x,region.spawn.z-player.z)<1.6){
+      this.pin=undefined;
+      if(this.tracked==='pin')this.tracked='auto';
+    }
+    const trail=track({
+      level:this.stage,mode:this.challengeMode,info,player,yaw:this.orbitYaw,choice:this.tracked,
+      boss:boss&&!this.bossDefeated?boss.g.position:undefined,awake:this.bossAwake,gate,
+      emeralds:this.treasureItems.filter(g=>g.visible).map(g=>g.position),cave,discovery,adventure,
+      pin:this.pin&&region?{label:region.name,point:region.spawn}:undefined,
+      vaultCleared:!!info.theme&&!!this.profile.discovery?.vaults.includes(info.theme),
+    });
+    if(!this.activeVault)this.tracked=trail?.choice??'auto';
+    const lesson=!this.activeVault&&!this.mounted&&!this.diving&&(!this.bossAwake||this.bossDefeated)&&this.trainingEnabled()
+      ?nextLesson(this.profile.guide,this.canFight(),!!cave,!!trail?.options.some(t=>t.id==='coin')):undefined;
+    return {trail,lesson};
+  }
   private discoveryHud(){
     const save=this.discoverySave();
     if(this.activeVault)return this.activeVault.room.hud(save,this.player.position,this.time,this.bossDefeated);
@@ -4666,7 +4762,11 @@ export class ClaytopiaEngine {
       .filter(Boolean)
       .join(' · ');
 
+    const discovery=this.stage===OPEN_WORLD_STAGE?this.discoveryHud():undefined;
+    const adventure=this.adventureHud();
     this.callbacks.onHudChange({
+      ...this.guideHud(info,activeBoss,discovery,adventure),
+      lastSeal:this.lastSeal,
       saveWarning:storageWarning(),
       stage: this.stage,
       stageName: info.name,
@@ -4676,8 +4776,7 @@ export class ClaytopiaEngine {
       missionProgress:this.missionProgress(),
       storyScene:this.storyScene,
       expedition:this.activeExpedition()?.status(this.player.position),
-      discovery:this.stage===OPEN_WORLD_STAGE?this.discoveryHud():undefined,
-      adventure:this.adventureHud(),adventurePanel:this.adventurePanel,journalVisible:this.journalVisible,
+      discovery,adventure,adventurePanel:this.adventurePanel,journalVisible:this.journalVisible,
       openWorld:this.stage===OPEN_WORLD_STAGE&&!this.activeVault?{x:(this.player.position.x-WORLD_MIN_X)/WORLD_WIDTH,z:(this.player.position.z-WORLD_MIN_Z)/WORLD_DEPTH,region:info.theme||'forest',visited:[...this.profile.openWorld.visited],quests:[...this.profile.openWorld.quests],bosses:[...this.profile.openWorld.bosses]}:undefined,
       score: this.currentScore(),
       totalCoins: info.coins.length,
@@ -4810,6 +4909,7 @@ export class ClaytopiaEngine {
   }
 
   public reset(): void {
+    this.tracked='auto';this.pin=undefined;this.lastSeal=undefined;
     this.stopMount();this.adventurePanel=false;this.journalVisible=false;this.leaveVault(false);this.diving=false;this.air=0;
     this.storyScene=undefined;this.storyGuide=undefined;
     this.debris.clear();this.impulses.clear();this.nav.clear();
@@ -5184,6 +5284,14 @@ export class ClaytopiaEngine {
         this.profile.coins-=item.cost;this.profile.pets.push(item.id);
       }
       saveProfile(this.profile);
+    }
+    if(key==='difficulty'||key==='haptics'){
+      if(key==='difficulty'&&(typeof value!=='string'||!Object.hasOwn(DIFFICULTIES,value)))return;
+      if(key==='haptics'&&typeof value!=='boolean')return;
+      this.wardrobe[key]=value;
+      if(key==='haptics'&&value)pulse('guard');
+      writeSave('claytopia.wardrobe',this.wardrobe);this.emitHud(true);
+      return;
     }
     if(key==='muted'&&typeof value==='boolean'){
       if(value!==this.muted)this.toggleSound();

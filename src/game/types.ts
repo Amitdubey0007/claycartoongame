@@ -1,3 +1,5 @@
+import type {GuideSave, Difficulty, nextLesson} from './fieldGuide.ts';
+import type {TrailHud} from './trail.ts';
 import type {AdventureSave} from './adventure.ts';
 import type {AdventureHud} from './adventureWorld.ts';
 import type {DiscoverySave} from './discovery.ts';
@@ -35,6 +37,7 @@ export type HeroId = 'pip' | 'mage' | 'ninja' | 'robot' | 'dragon' | 'titan';
 export type PetId = 'none' | 'fox' | 'dragon' | 'owl' | 'bot';
 export type ChallengeMode = 'story' | 'free' | 'trial' | 'treasure' | 'endless' | 'bossRush' | 'survival' | 'overworld';
 export interface ExplorerProfile {
+  guide:GuideSave;
   coins: number;
   xp: number;
   heroes: HeroId[];
@@ -66,6 +69,8 @@ export interface WardrobeState {
   weapon: WeaponId;
   graphics: GraphicsQuality;
   adaptive:boolean;
+  difficulty:Difficulty;
+  haptics:boolean;
   volume:number;
   muted:boolean;
   lighting: LightingMode;
@@ -88,6 +93,9 @@ export interface StoreState {
 
 export interface HudSnapshot {
   saveWarning?:string;
+  trail?:TrailHud;
+  lastSeal?:string;
+  lesson?:ReturnType<typeof nextLesson>;
   stage: number;
   stageName: string;
   biomeName: string;

@@ -1,6 +1,25 @@
-# Web release acceptance checklist — 3.1.0
+# Web release acceptance checklist — 3.2.0
 
 The React/Three.js version is the preview target. Unity is not required.
+
+## Phase 6C verification
+
+- `npm run test:guide` checks persisted training steps, a save containing only completed levels, reward amounts, duplicate claims across reloads, full material storage, haptic fallback, timing boundaries, relative bearings and quest priorities.
+- `npm run test:stability` constructs all 100 campaign stages and checks for a finite destination after each load. It exercises movement and double jump, a real attack during the last vulnerable window of a staged boss fight, the resulting gate and seal, duplicate claims, fixed difficulty in Survival, map pins, guide dialogue and the breakable cave entrance. This is an engine test with a simulated display.
+- `npm run test:discovery` follows the active rune markers to solve all twelve vaults, including ordered, timed, hold and dial puzzles.
+- The optional Chromium test uses a separate browser context with a synthetic level 2 save. It checks GLB requests, trophy migration and claims, a cutscene, a walking lesson, the audio request, reload and activation of the compact touch HUD. It uses normal startup for the campaign and compatibility mode for Open World. It checks layout at 390×844, 844×390, 360×740 and 740×360.
+
+### Repeating the browser test
+
+After `npm ci`, run `npm run build` and `npm run preview`. In a second terminal, install Playwright locally for testing and run against the preview server. Pass the local preview URL as the last argument if its port changed.
+
+```sh
+npm install --no-save --package-lock=false playwright@1.57.0
+npx playwright install chromium
+node tests/browser-smoke.mjs http://127.0.0.1:3000/
+```
+
+The optional test is separate from the Node suite. Browser emulation cannot establish phone FPS, thermal behaviour or vibration strength. Verify AI Studio and a physical phone separately. The automated campaign checks do not play every stage through to completion.
 
 ## Phase 6B verification
 

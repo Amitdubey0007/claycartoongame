@@ -4,7 +4,7 @@ import {BIOME_ART,type WorldArt} from './worldArt.ts';
 import type {Point} from './exploration.ts';
 import {sitePicker} from './sitePlacement.ts';
 import {overworldHeight,SWIM_SITE,type RegionPlan} from './overworld.ts';
-export type DiscoveryHud={title:string;detail:string;clue:string;action:string;maps:number;treasures:number;vaults:number;marker?:{x:number;z:number};diving?:boolean;air?:number;airMax?:number;canDive?:boolean;vault?:boolean};
+export type DiscoveryHud={targetName?:string;title:string;detail:string;clue:string;action:string;maps:number;treasures:number;vaults:number;marker?:{x:number;z:number};diving?:boolean;air?:number;airMax?:number;canDive?:boolean;vault?:boolean};
 export type RegionLayout={map:Point;tasks:Point[];entrance:Point};
 /** Find clear spots on ordinary walkable ground; never overlay routes, cave footprints or boss courts. */
 export function discoveryLayout(p:RegionPlan,blocked:(x:number,z:number,y:number)=>boolean,reserved:Point[]):RegionLayout{
@@ -71,7 +71,8 @@ export class RegionDiscovery{
   const mapped=save.maps.includes(this.theme),done=save.missions.includes(this.theme),treasure=save.treasures.includes(this.theme);
   const task=this.taskAt(pos);
   const target=!mapped?this.layout.map:!done?this.nextTask()??this.layout.entrance:this.layout.entrance;
-  return {title:this.spec.title,detail:!mapped?'Find the map tablet':!done?puzzleHint(this.spec.mode,this.spec.labels,this.spec.order,this.state,time):!treasure?'Mission complete · reveal the treasure chest':save.vaults.includes(this.theme)?'Vault cleared · replay anytime':'Treasure found · enter the hidden vault',clue: mapped?this.spec.clue:'A marked tablet near the regional crossroads reveals the side mission.',action:!mapped&&near(this.layout.map,pos)?'Read treasure map':mapped&&!done&&task>=0?'Inspect '+this.spec.labels[task]:done&&near(this.layout.entrance,pos,1.7)?treasure?'Enter '+this.spec.vault:'Open hidden treasure':'',maps:save.maps.length,treasures:save.treasures.length,vaults:save.vaults.length,marker:{x:target.x,z:target.z}};
+  const targetName=!mapped?'Map tablet':!done?this.spec.labels[this.layout.tasks.indexOf(target)]??'Clue':!treasure?'Chest':'Hidden vault';
+  return {targetName,title:this.spec.title,detail:!mapped?'Find the map tablet':!done?puzzleHint(this.spec.mode,this.spec.labels,this.spec.order,this.state,time):!treasure?'Mission complete · reveal the treasure chest':save.vaults.includes(this.theme)?'Vault cleared · replay anytime':'Treasure found · enter the hidden vault',clue: mapped?this.spec.clue:'A marked tablet near the regional crossroads reveals the side mission.',action:!mapped&&near(this.layout.map,pos)?'Read treasure map':mapped&&!done&&task>=0?'Inspect '+this.spec.labels[task]:done&&near(this.layout.entrance,pos,1.7)?treasure?'Enter '+this.spec.vault:'Open hidden treasure':'',maps:save.maps.length,treasures:save.treasures.length,vaults:save.vaults.length,marker:{x:target.x,z:target.z}};
  }
 }
 export class VaultRoom{
@@ -129,6 +130,10 @@ export class VaultRoom{
  }
  hud(save:DiscoverySave,pos:T.Vector3,time:number,defeated:boolean):DiscoveryHud{
   const i=this.points.findIndex(p=>near(p,pos,1.3)),atExit=Math.hypot(pos.x,pos.z-8.6)<1.4;
-  return {title:this.spec.vault,detail:defeated?'Secret guardian defeated! Return to the exit':this.state.solved?'Gate open · defeat '+this.spec.boss:puzzleHint(this.spec.puzzle,this.spec.runes,this.spec.key,this.state,time),clue:this.state.solved?'Enter the arena and wait for the guardian’s vulnerable phase.':'Solve the seal using its three rune pedestals.',action:atExit?'Leave vault':i>=0&&!this.state.solved?'Activate '+this.spec.runes[i]:'',maps:save.maps.length,treasures:save.treasures.length,vaults:save.vaults.length,vault:true};
+  const {puzzle,key,runes}=this.spec;
+  const next=puzzle==='sequence'?key[this.state.done.length]:this.points.findIndex((_,j)=>
+    puzzle==='dial'?this.state.dials[j]!==key[j]:!this.state.done.includes(j));
+  const marker=this.state.solved?undefined:this.points[next];
+  return {marker,targetName:marker?runes[next]:undefined,title:this.spec.vault,detail:defeated?'Secret guardian defeated! Return to the exit':this.state.solved?'Gate open · defeat '+this.spec.boss:puzzleHint(this.spec.puzzle,this.spec.runes,this.spec.key,this.state,time),clue:this.state.solved?'Enter the arena and wait for the guardian’s vulnerable phase.':'Solve the seal using its three rune pedestals.',action:atExit?'Leave vault':i>=0&&!this.state.solved?'Activate '+this.spec.runes[i]:'',maps:save.maps.length,treasures:save.treasures.length,vaults:save.vaults.length,vault:true};
  }
 }

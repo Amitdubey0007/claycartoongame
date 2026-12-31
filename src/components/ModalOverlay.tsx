@@ -1,3 +1,4 @@
+import {TrophyCase} from './FieldGuide';
 import {today} from '../game/progress';
 import type { ChallengeMode,HudSnapshot } from '../game/types';
 
@@ -9,6 +10,7 @@ interface ModalOverlayProps {
   onSecondary: () => void;
   onChallenge:(mode:ChallengeMode)=>void;
   onClaimDaily:()=>void;
+  onClaimTrophy:(id:string)=>void;
   onClaimMission:()=>void;
 }
 
@@ -18,7 +20,7 @@ export function ModalOverlay({
   onOpenWardrobe,
   onOpenShop,
   onSecondary,
-  onChallenge,onClaimDaily,onClaimMission,
+  onChallenge,onClaimDaily,onClaimMission,onClaimTrophy,
 }: ModalOverlayProps) {
   return (
     <div
@@ -39,6 +41,10 @@ export function ModalOverlay({
         <button className="primary" id="resume" onClick={onResume}>
           {hud.resumeLabel}
         </button>
+        {hud.menuMode!=='intro'&&<>
+          {hud.lastSeal&&hud.menuMode!=='menu'&&<div className="seal-notice">Guardian seal · {hud.lastSeal}</div>}
+          <TrophyCase key={hud.menuMode} hud={hud} onClaim={onClaimTrophy}/>
+        </>}
         <button
           className="secondary"
           id="menuCustomize"

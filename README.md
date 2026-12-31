@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v3.1.0
+# Claytopia Adventure — Web edition v3.2.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -16,6 +16,16 @@ npm test
 ```
 
 Use Node 24 for the full suite. Run `npm run test:stability` for the focused regressions. The AI Studio preview needs WebGL2. Append `?compat=1` for low graphics and procedural fallback models.
+
+## Phase 6C — Field guide and guardian seals
+
+- **Learn by playing.** Training remembers walking 1.5 m, double jumping, collecting a coin, talking to a guide, dodging and landing a hit. Complete actions in any order. Combat lessons appear on combat stages. Use Skip on the card or Replay under Wardrobe & settings. Challenges do not change training progress.
+- **Choose a destination.** The gold pointer turns with the camera. Press forward to travel in the direction at the top of the dial. The centre shows your position. Gold dots are coins and coral diamonds are nearby guards within 10 m. The compass measures horizontal distance and direction. Walls and gaps still require a detour or a jump.
+- **Track quests.** Auto track follows your current objective. Use the selector to follow a cave guide, an event, the next puzzle marker, a trader or a guardian. Tap a kingdom on the world map to pin its arrival point. Tap it again to clear the pin. On touch screens, Quest details expands the full objective and journal controls.
+- **Collect rewards.** Open Trophies from the main menu, pause or win screen. Claim each of 12 achievement badges for coins. Defeat a guardian to earn its kingdom’s seal. Each of the 12 seals can be exchanged once for 3 crafting materials and 15 XP while staying in your collection. A campaign, open-world or vault guardian in the same kingdom shares one seal. Previous campaign boss clears, regional victories and vaults count.
+- **Tune combat.** Choose Relaxed, Standard or Expert in Wardrobe & settings. They set the parry window to 280, 180 or 120 ms and protection after a hit to 2.5, 1.8 or 1.1 seconds. Dodge cooldown is multiplied by 0.75, 1 or 1.2. The five challenge modes always use Standard for comparable scores. Optional vibration is off by default and requires device and browser support.
+
+See [Web quality checks](docs/WEB-QUALITY.md) for the browser smoke test. Progress is local to the browser and origin. Changing AI Studio preview origins or clearing site data may make an existing save unavailable.
 
 ## Phase 6B — Combat, clay shading, sound and mobile settings
 

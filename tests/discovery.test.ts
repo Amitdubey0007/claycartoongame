@@ -59,7 +59,16 @@ for(const region of map.regions){
  const vault=new VaultRoom(art,root,theme);
  assert.ok(vault.blocked(0,0)&&vault.blocked(7.6,4));assert.equal(vault.height(0,4),0);assert.equal(vault.height(8,3),-5);
  for(let x=-7;x<=7;x+=.5)assert.ok(vault.blocked(x,0),'closed gate spans whole room');
- solve(vault.state,spec.puzzle,spec.key,i=>{assert.ok(vault.action(pos(vault.points[i]),1));},i=>{for(let j=0;j<16;j++)vault.tick(pos(vault.points[i]),j*.1,.1);});
+ // Follow only the current compass marker for each of the twelve vaults.
+ for(let n=0;n<10&&!vault.state.solved;n++){
+  const hud=vault.hud(save,new T.Vector3(...vault.spawn),n,false);
+  const i=vault.points.findIndex(p=>p.x===hud.marker?.x&&p.z===hud.marker.z);
+  assert.ok(i>=0&&hud.targetName===spec.runes[i]);
+  if(spec.puzzle==='hold')for(let j=0;j<16;j++)vault.tick(pos(vault.points[i]),n+j*.1,.1);
+  else assert.ok(vault.action(pos(vault.points[i]),n));
+ }
+ assert.ok(vault.state.solved,theme+' vault navigation');
+ assert.equal(vault.hud(save,new T.Vector3(...vault.spawn),12,false).marker,undefined);
  vault.tick(pos(vault.points[0]),2,0);assert.equal(vault.blocked(0,0),false);assert.ok(vault.action(new T.Vector3(0,0,8.6),3)?.exit);
  assert.equal(markDiscovery(save,'vaults',theme),true);assert.equal(markDiscovery(save,'vaults',theme),false);
  for(const a of ABILITIES)assert.equal(abilityUnlocked(save,a.id),save.vaults.length>=a.requirement);

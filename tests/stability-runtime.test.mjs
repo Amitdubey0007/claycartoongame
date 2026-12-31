@@ -29,7 +29,8 @@ globalThis.document=Object.assign(new EventTarget(),{createElement:canvas,hidden
 globalThis.TestRenderer=class {
   domElement=canvas();shadowMap={};extensions={has:()=>false};
   capabilities={getMaxAnisotropy:()=>1};
-  setPixelRatio(){}setSize(){}render(){}resetState(){}dispose(){}
+  frames=0;
+  setPixelRatio(){}setSize(){}render(){this.frames++;}resetState(){}dispose(){}
 };
 const key=(key,repeat=false)=>window.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{key,repeat}));
 try{
@@ -54,10 +55,20 @@ try{
   const container={appendChild(){},removeChild(){}},errors=[];
   const callbacks={onHudChange:s=>hud=s,onLoading:v=>loading=v,onStoreChange(){},onError:e=>errors.push(e)};
   storage.set('claytopia.wardrobe',JSON.stringify({weapon:'thornaxe',hero:'titan',graphics:'bogus'}));
+  storage.set('claytopia.explorer.v2',JSON.stringify({completedStages:[4],openWorld:{bosses:['sky']}}));
   const game=new ClaytopiaEngine(container,callbacks,assets);
   assert.equal(game.wardrobe.weapon,'sword');assert.equal(game.wardrobe.hero,'pip');assert.equal(game.wardrobe.graphics,'medium');
+  assert.deepEqual(new Set(game.profile.guide.seals),new Set(['ice','sky']),'old boss progress migrated');
+  assert.equal(game.profile.coins,0,'migration does not auto-pay');
   game.muted=true;
   const tick=()=>nextFrame(game.prev+16);
+  tick();
+  const idleFrames=game.renderer.frames;
+  assert.ok(idleFrames>=1);
+  for(let i=0;i<10;i++)tick();
+  assert.equal(game.renderer.frames,idleFrames,'paused menu reuses its static frame');
+  window.dispatchEvent(new Event('resize'));tick();
+  assert.equal(game.renderer.frames,idleFrames+1,'a resized viewport redraws the menu');
   let backgroundChecked=false;
   const enter=async n=>{
     game.selectStageFromDropdown(n);
@@ -77,7 +88,14 @@ try{
     assert.equal(game.stage,n,'stage '+n+': '+errors.join(' '));
     tick();tick();
     assert.ok(game.currentStage().world.visible&&game.playing());
+    game.emitHud(true);
+    assert.ok(hud.trail&&Number.isFinite(hud.trail.distance)&&Number.isFinite(hud.trail.angle),'tracked goal at '+n);
     const stage=game.currentStage();
+    const target=stage.design?.objective;
+    if(target==='switches'||target==='relics')assert.ok(hud.trail.options.some(o=>o.id==='marker'));
+    if(target==='guards')assert.equal(hud.trail.label,'Guard');
+    if(target==='boss'||n===2)assert.equal(hud.trail.label,'Guardian');
+    if(target==='race')assert.equal(hud.trail.label,'Exit gate');
     for(const c of stage.coins){
       const {x,z}=c.g.position;
       assert.ok(!game.scenery()?.blocked(x,z,c.y-1),'solid scenery obstructs coin in stage '+n);
@@ -85,6 +103,20 @@ try{
     assert.ok([...game.player.position.toArray(),...game.camera.position.toArray()].every(Number.isFinite));
   };
   await enter(1);
+  assert.equal(hud.lesson.id,'move');
+  game.trackQuest('cave');assert.equal(hud.trail.label,'Cave guide');
+  game.trackQuest('auto');assert.equal(hud.trail.label,'Gold coin');
+  game.setJoystickVector(0,-1);
+  for(let i=0;i<32;i++)tick();
+  game.setJoystickVector(0,0);game.emitHud(true);
+  assert.equal(hud.lesson.id,'jump');
+  game.setTouchKey(' ',true,true);tick();game.setTouchKey(' ',false);
+  assert.ok(!game.profile.guide.done.includes('jump'));
+  game.setTouchKey(' ',true,true);tick();game.setTouchKey(' ',false);
+  assert.ok(game.profile.guide.done.includes('jump'));
+  game.tutorial(false);assert.equal(hud.lesson,undefined);
+  game.tutorial(true);assert.equal(hud.lesson.id,'move');
+  game.restartCurrentLevel();
   key('w');key('f');game.setJoystickVector(1,1);assert.ok(game.keys.w&&game.attackQueued);
   key('Escape');assert.ok(game.paused&&!game.keys.w&&!game.mobileX&&!game.attackQueued);
   key('f');key(' ');game.setJoystickVector(1,-1);game.setTouchKey('g',true,true);
@@ -118,11 +150,36 @@ try{
   game.win();const bonus=game.profile.coins;
   assert.equal(bonus,bank+15);
   game.restartCurrentLevel();game.win();assert.equal(game.profile.coins,bonus);
+  game.collectTrophy('sprout');game.collectTrophy('sprout');
+  assert.equal(game.profile.coins,bonus+10);
   for(let n=2;n<=100;n++)await enter(n);
+  await enter(6);
+  // Start at the last vulnerable window, then use the normal input and impact path.
+  const boss=game.activeBoss();
+  game.player.position.set(boss.x,boss.base,boss.z+1.35);game.player.rotation.y=Math.PI;
+  game.bossAwake=true;game.bossForm=3;game.bossHP=1;game.bossStunned=true;
+  game.battleState.phase='stunned';game.battleState.elapsed=0;
+  game.setTouchKey('f',true,true);game.setTouchKey('f',false);
+  for(let i=0;i<20;i++)tick();
+  game.emitHud(true);
+  assert.ok(game.bossDefeated&&hud.lastSeal);
+  assert.equal(hud.trail.label,'Exit gate');
+  assert.ok(game.profile.guide.done.includes('hit'));
+  const seal='seal-'+game.currentStage().theme,beforePrize=game.profile.xp;
+  game.collectTrophy(seal);assert.equal(game.profile.xp,beforePrize,'no claims during combat');
+  game.pause();game.collectTrophy(seal);game.collectTrophy(seal);game.pause();
+  assert.equal(game.profile.xp,beforePrize+15);
+  assert.ok(JSON.parse(storage.get('claytopia.explorer.v2')).guide.claimed.includes(seal));
+  game.updateWardrobe('difficulty','expert');
+  game.setTouchKey('q',true,true);tick();game.setTouchKey('q',false);
+  assert.equal(game.dodgeCooldown,1.5);
+  assert.ok(game.profile.guide.done.includes('dodge'));
+  game.dodgeTime=0;game.shieldTime=0;game.immunity=0;game.hurt();
+  assert.equal(game.immunity,1.1);
   assert.ok(backgroundChecked);
   console.log('All 100 campaign levels built and advanced the game loop. Input, restart and graphics lifecycle assertions passed.');
   game.startChallenge('survival');while(loading)await new Promise(r=>setTimeout(r,2));
-  tick();assert.equal(game.stage,101);assert.equal(game.currentStage().enemies.length,4);
+  tick();assert.equal(game.stage,101);assert.equal(game.combatRules().name,'Standard');assert.equal(game.currentStage().enemies.length,4);
   // Use two live guards, one in front and one behind. Freeze their patrol
   // during the swing, but leave visibility, recovery and damage checks active.
   const [front,rear,...others]=game.currentStage().enemies;
@@ -148,11 +205,28 @@ try{
   assert.equal(game.health,health-1,'guard needs cooldown');game.setTouchKey('control',false);
   game.updateWardrobe('volume',40);game.toggleSound();game.updateWardrobe('adaptive',false);
   const prefs=JSON.parse(storage.get('claytopia.wardrobe'));
+  assert.equal(prefs.difficulty,'expert');
   assert.ok(prefs.muted&&prefs.volume===40&&!prefs.adaptive);
   game.updateWardrobe('adaptive',true);
   await enter(102);
   assert.equal(game.chips.count,0);assert.equal(game.counterUntil,0);
   assert.equal(game.overworld.regions.length,12);
+  game.trackQuest('pin','space');assert.equal(hud.trail.label,'Starfall Basin');
+  game.trackQuest('pin','space');assert.equal(hud.trail.choice,'auto');
+  game.trackQuest('map');assert.equal(hud.trail.label,'Map tablet');
+  game.trackQuest('shop');assert.equal(hud.trail.label,'Trader');
+  game.trackQuest('cave');assert.equal(hud.trail.label,'Cave guide');
+  const site=game.activeExpedition();
+  const npc=site.plan.npc;
+  game.player.position.set(npc.x,npc.h,npc.z);game.interact();
+  assert.ok(game.storyScene);assert.ok(game.profile.guide.done.includes('talk'));
+  game.advanceStory(true);assert.equal(hud.trail.label,'Cracked gate');
+  const gate=site.plan.gate;
+  game.player.position.set(gate.x,gate.h,gate.z);game.interact();
+  assert.equal(hud.trail.label,'Cracked gate');
+  game.interact();assert.match(hud.trail.label,/^Cave /);
+  game.trackQuest('auto');game.reset();
+  console.log('Training, all campaign bearings, real boss hit, sealed rewards, difficulty and live quest switching passed.');
   assert.equal(requests.length,38);assert.equal(new Set(requests).size,38);
   assert.ok(peak<=4);assert.equal(assets.landmarks.size+assets.biomes.size+assets.bossForms.size,36);
   game.toggleJournal();key('f');assert.ok(game.paused&&game.journalVisible&&!game.attackQueued);
