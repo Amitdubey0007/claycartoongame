@@ -1,11 +1,12 @@
 import type {WorldSpec} from './types';
 
 export type Point = {x:number;z:number;h:number};
-export type Surface = Point & {r:number;rz:number;shape?:'ellipse'|'box'};
-export type QuestKind = 'relic'|'lanterns'|'supplies';
+export type Surface = Point & {r:number;rz:number;shape?:'ellipse'|'box';effect?:'crumble'|'spring'};
+export const CAVE_TASKS=['relic','lanterns','supplies','echo','wisps','rush'] as const;
+export type QuestKind=typeof CAVE_TASKS[number];
 export interface ExpeditionPlan {
  kind:QuestKind;title:string;guide:string;brief:string;reward:number;
- angle:number;floors:Surface[];npc:Point;gate:Point;cave:Point;targets:Point[];props:Point[];
+ clue:string;chest:Point;key:number[];angle:number;floors:Surface[];npc:Point;gate:Point;cave:Point;targets:Point[];props:Point[];
 }
 const tau=Math.PI*2;
 export function seeded(seed:number){
@@ -61,36 +62,101 @@ export function coinLayout(level:number,spec:WorldSpec):Point[]{
 }
 const guides:Record<WorldSpec['theme'],string>={forest:'Moss the Forager',lava:'Cinder the Smith',candy:'Taffy the Baker',crystal:'Gemma the Miner',sky:'Nimbus the Pilot',castle:'Sir Pebble',ice:'Floe the Ranger',desert:'Saffron the Archivist',ocean:'Coral the Diver',haunted:'Wick the Lantern Keeper',prehistoric:'Fern the Fossil Hunter',space:'Orbit the Technician'};
 const caveNames:Record<WorldSpec['theme'],string>={forest:'Rootburrow',lava:'Ember Grotto',candy:'Sugar Hollow',crystal:'Prism Vault',sky:'Wind Hollow',castle:'Sealed Dungeon',ice:'Glacier Grotto',desert:'Buried Tomb',ocean:'Pearl Grotto',haunted:'Forgotten Crypt',prehistoric:'Fossil Den',space:'Derelict Outpost'};
-/** Side branch goes behind the start, never crosses the main route. Overlapping
- * walkable clay platforms create a continuous, reversible route. */
-export function expeditionPlan(level:number,theme:WorldSpec['theme'],start:Surface):ExpeditionPlan{
- const rng=seeded(level*7919),angle=(level%2?-1:1)*(.40+rng()*.48);
- const dx=Math.sin(angle),dz=Math.cos(angle),extent=Math.min(start.r/Math.max(.01,Math.abs(dx)),start.rz/dz);
- const radius=start.shape==='box'?extent:1/Math.sqrt((dx/start.r)**2+(dz/start.rz)**2);
- const a=radius+.95,b=radius+3.4,c=radius+7.0;
- const bend=level%4===0?0:level%4===1?1.05:level%4===2?-1.05:.50;
- const offset=(distance:number)=>distance<=a?0:distance<b?bend*(distance-a)/(b-a):bend;
- const at=(distance:number,side=0):Point=>({x:start.x+dx*distance+dz*(side+offset(distance)),z:start.z+dz*distance-dx*(side+offset(distance)),h:start.h});
- const floors:Surface[]=[{...at(a),r:2.15,rz:2.15,shape:level%4===0?'box':undefined},{...at(b),r:2.25,rz:2.25,shape:level%4===2?'box':undefined},{...at(c),r:4.0,rz:4.0,shape:level%4===3?'box':undefined}];
- const kind:QuestKind=(['relic','lanterns','supplies'] as const)[level%3];
- const title=caveNames[theme];
- const targets=kind==='relic'?[at(c+1.7)]:kind==='lanterns'?[at(c-.65,-1.45),at(c+.55,1.5),at(c+2.15)]:[at(c+.2,-1.5),at(c+.3,1.5),at(c+2.05)];
- return {kind,title,guide:guides[theme],angle,floors,npc:at(a,.65),gate:at(c-2.1),cave:at(c+.65),targets,
- props:[at(b,-.9),at(c-.75,1.65),at(c+1.3,-2.0)],reward:12+level%5*2,
- brief:kind==='relic'?'Find the lost keepsake in the hidden cave.':kind==='lanterns'?'Relight the three ancient crystals in the cave.':'Smash the three sealed supply crates inside the cave.'};
+export function cavePoint(c:Point,angle:number,u:number,v:number):Point{
+ return {x:c.x+Math.cos(angle)*u+Math.sin(angle)*v,z:c.z-Math.sin(angle)*u+Math.cos(angle)*v,h:c.h};
 }
+export function caveLocal(p:ExpeditionPlan,x:number,z:number){
+ const dx=x-p.cave.x,dz=z-p.cave.z,a=p.angle;
+ return {u:dx*Math.cos(a)-dz*Math.sin(a),v:dx*Math.sin(a)+dz*Math.cos(a)};
+}
+type Theme=WorldSpec['theme'];
+const signs:Record<Theme,string>={
+ forest:'red mushroom twins',lava:'split basalt horns',candy:'striped sugar columns',
+ crystal:'violet crystal fans',sky:'cloud pillars',castle:'twin watchtowers',
+ ice:'ice spires',desert:'turquoise sunstones',ocean:'coral branches',
+ haunted:'amber lanterns',prehistoric:'curved tusks',space:'mint signal lights'
+};
+const cardinal=['north','northeast','east','southeast','south','southwest','west','northwest'];
+function chamber(level:number,theme:Theme,npc:Point,cave:Point,angle:number,floors:Surface[],route:string):ExpeditionPlan{
+ const at=(u:number,v:number)=>cavePoint(cave,angle,u,v);
+ const kind=CAVE_TASKS[level%6],rng=seeded(775*level+1);
+ const side=rng()<.5?1:-1,shift=rng()*.65;
+ const gate=at(0,-2.75);
+ const targets=kind==='relic'?[at(2.45*side,2.55-shift)]:[at(-2.42*side,-.7+shift),at(2.4*side,.8-shift),at(-2.0*side,2.65)];
+ const key=[0,1,2];for(let i=2;i>0;i--){const j=Math.floor(rng()*(i+1));[key[j],key[i]]=[key[i],key[j]];}
+ const brief={
+   relic:'Find the golden keepsake.',lanterns:'Relight the three ancient crystals.',supplies:'Smash the three bound crates.',
+   echo:'Play the three numbered chimes in the order shown.',wisps:'Catch the three drifting fireflies.',rush:'Light three beacons in 12 seconds.'
+ }[kind];
+ const heading=cardinal[(8+Math.round(Math.atan2(gate.x-npc.x,npc.z-gate.z)*4/Math.PI))%8];
+ const clue=route+' Look for the '+signs[theme]+'.';
+ return {kind,title:caveNames[theme],guide:guides[theme],angle,floors,npc,gate,cave,targets,
+  props:[at(2.2,-4.25),at(2.95*side,-1.4),at(-3.12*side,1.1)],
+  chest:at(.84*side,3.29),key,reward:12+level%5*2,brief,
+  clue:clue.replace('{direction}',heading)};
+}
+
+// Keep routes stable on retry. Use an outer edge of a solid island so a
+// side path cannot replace a disappearing tile or block a ferry.
+export function expeditionPlan(level:number,theme:Theme,start:Surface,route:Surface[]=[start],avoid:Point[]=[]):ExpeditionPlan{
+ const rng=seeded(level*7919);
+ const options=route.slice(1,-1).filter(f=>!f.effect);
+ // Vary the fork and its bend without covering another step of an ascent.
+ const anchorIndex=Math.floor(rng()*options.length);
+ const design=(anchor:Surface)=>{
+  const side=anchor.x===0?(rng()>.5?1:-1):Math.sign(anchor.x);
+  const angle=side*(Math.PI/2+(rng()-.5)*.38);
+  const extent=anchor.r/Math.abs(Math.sin(angle)),bend=(rng()-.5)*2.15;
+  const at=(d:number,k=0)=>cavePoint(anchor,angle,k,extent+d);
+  const c=at(9.5+rng()*1.8,bend);
+  const floors:Surface[]=[{...at(.9),r:2.25,rz:2.25},{...at(3.88,bend*.6),r:2.35,rz:2.35},{...at(6.3,bend),r:2.25,rz:2.25},
+    {...cavePoint(c,angle,0,.9),r:6.15,rz:6.15,shape:'box'}];
+  const lookout=cavePoint(start,-side*Math.PI/2,0,start.r+.76);
+  const candidate={...lookout,r:1.76,rz:1.76};
+  let npc=at(.9,.9);
+  if((route.length>1||level<=4)&&avoid.every(q=>Math.hypot(q.x-lookout.x,q.z-lookout.z)>1.25)){
+   npc=lookout;floors.push(candidate);
+  }
+  return {anchor,side,angle,c,floors,npc};
+ };
+ const fits=(path:ReturnType<typeof design>)=>path.floors.every((f,i)=>route.every(q=>{
+  if(q===path.anchor||i===4&&q===start)return true;
+  // At equal heights a small branch overlap is fine, except for special tiles.
+  if(i!==3&&q.h===f.h&&!q.effect)return true;
+  const dx=Math.abs(f.x-q.x),dz=Math.abs(f.z-q.z);
+  if(f.shape==='box'||q.shape==='box')return dx>f.r+q.r||dz>f.rz+q.rz;
+  return Math.hypot(dx,dz)>f.r+Math.max(q.r,q.rz);
+ }));
+ let path=design(options[anchorIndex]??start);
+ for(let i=1;i<=options.length*3&&!fits(path);i++)path=design(options[(anchorIndex+i)%options.length]);
+ if(!fits(path))path=design(start);
+ const {anchor,side,angle,c,floors,npc}=path;
+ const location=anchor===start?'near the start':anchor.r>7?'beside the maze':anchor.h>=2?'on the upper terraces':
+  anchor.z<0?'on the far half of the route':'before the halfway point';
+ return chamber(level,theme,npc,c,angle,floors,'Find a '+(side>0?'right':'left')+' fork '+location+'.');
+}
+
+// Hand-placed across the four flanks of each kingdom. Local +Z runs
+// through the entrance into the chamber. All sit on flat terrain.
+const sites:Record<Theme,[number,number,number]>={
+ forest:[10,5,1],ice:[-9,-9,2],sky:[.5,10,0],crystal:[-10,4,-1],
+ space:[-9,-6,-1],castle:[-10,6,-1],desert:[8,10,0],lava:[10,4,1],
+ prehistoric:[-5,10,0],candy:[10,7,1],ocean:[-10,-4,-1],haunted:[-9,9,0]
+};
+export function regionalPlan(level:number,theme:Theme,x:number,z:number):ExpeditionPlan{
+ const [dx,dz,turn]=sites[theme];
+ const npc={x:x-2.75,z:z+1.7,h:0};
+ const c={x:x+dx,z:z+dz,h:0};
+ return chamber(level,theme,npc,c,turn*Math.PI/2,[],'Search {direction} from the guide.');
+}
+
 export function questClaimed(claimed:number[],level:number){return claimed.includes(level);}
 export function claimQuest(claimed:number[],level:number){return questClaimed(claimed,level)?claimed:[...claimed,level];}
 
 /** A cave is a sealed horizontal footprint at every altitude, not a low obstacle.
  * Once opened the front passage is clear, but cliff/side/back walls remain solid. */
 export function caveBlocked(plan:ExpeditionPlan,sealed:boolean,x:number,z:number){
- const dx=x-plan.cave.x,dz=z-plan.cave.z,a=plan.angle;
- const u=dx*Math.cos(a)-dz*Math.sin(a),v=dx*Math.sin(a)+dz*Math.cos(a);
- // Include the mouth immediately in front of the arch and every possible roof/side approach.
- if(sealed)return Math.abs(u)<2.55&&v>=-3.3&&v<=2.85;
- const wall=Math.abs(u)>=1.73&&Math.abs(u)<2.55&&v>=-2.35&&v<=2.85;
- const rear=Math.abs(u)<2.55&&v>=1.95&&v<=2.85;
- const front=Math.abs(u)>=1.32&&Math.abs(u)<2.55&&v>=-2.60&&v<=-1.85;
- return wall||rear||front;
+ const {u,v}=caveLocal(plan,x,z);
+ if(Math.abs(u)>4.85||v< -3.3||v>5.1)return false;
+ return sealed||Math.abs(u)>=3.68||v>=4.03||(v<=-1.96&&Math.abs(u)>=1.40);
 }

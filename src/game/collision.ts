@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { Point, ExpeditionPlan } from './exploration.ts';
+import {cavePoint,type Point,type ExpeditionPlan} from './exploration.ts';
 
 export const PLAYER_RADIUS=.26, PLAYER_HEIGHT=1.28;
 const CELL=3, EPS=.045;
@@ -13,7 +13,14 @@ function blocks(s:Solid,x:number,z:number,y:number,r=PLAYER_RADIUS){
  return y<s.top-EPS&&y+PLAYER_HEIGHT>s.bottom+EPS&&overlaps(s,x,z,r);
 }
 export function missionClearance(p:ExpeditionPlan):Point[]{
- return [p.npc,p.gate,p.cave,...p.targets,...p.props,...p.floors.map(({x,z,h})=>({x,z,h})),
+ // Reserve the room and approach before batching, including the taller
+ // scenery that can otherwise be seen through the open cutaway roof.
+ const clear:Point[]=[];
+ // Leave the player's entire talk radius clear of competing trader,
+ // gathering and discovery prompts, even on the way back from the cave.
+ for(let i=0;i<12;i++)clear.push(cavePoint(p.npc,i*Math.PI/6,0,1.5));
+ for(let u=-5;u<=5;u+=1)for(let v=-4;v<=5;v++)clear.push(cavePoint(p.cave,p.angle,u,v));
+ return [...clear,p.npc,p.gate,p.cave,p.chest,...p.targets,...p.props,...p.floors.map(({x,z,h})=>({x,z,h})),
  {x:p.cave.x-Math.sin(p.angle)*3.5,z:p.cave.z-Math.cos(p.angle)*3.5,h:p.cave.h}];
 }
 /** Static collision is captured before mesh instancing. Small cosmetic details remain passable. */

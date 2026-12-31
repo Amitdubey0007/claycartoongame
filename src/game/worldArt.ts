@@ -191,7 +191,7 @@ export class WorldArt{
  }
  /** Terrain and scenography are separate from physical floors. */
  dress(root:T.Object3D,f:Surface,theme:Biome,index:number,major:boolean){this.environment.dress(root,f,theme,index,major);}
- skyline(root:T.Object3D,theme:Biome,seed:number){this.environment.skyline(root,theme,seed);}
+ skyline(root:T.Object3D,theme:Biome,seed:number,room?:{x:number;z:number}){this.environment.skyline(root,theme,seed,room);}
  /** Landmark architecture and readable arena center. Scenery is non-colliding and stays at the rim. */
  court(parent:T.Object3D,f:Surface,theme:Biome,boss:boolean){
    const g=this.group(parent,f.x,f.h,f.z),[a,b,c,d,e]=BIOME_ART[theme].colors;

@@ -28,7 +28,8 @@ import {awayImpulse,dampImpulse,slideMove,clipCamera,DebrisField,type Impulse} f
 import {markSolid, SceneryColliders, missionClearance, sweptBlocked} from './collision';
 import {ENVIRONMENT} from './environment';
 import {OPEN_WORLD_STAGE,OverworldMap,inOverworld,overworldHeight,traversalAt,SWIM_SITE,REGION_PLANS,START_REGION,WORLD_WIDTH,WORLD_DEPTH,WORLD_MIN_X,WORLD_MIN_Z} from './overworld';
-import {coinLayout,claimQuest,questClaimed} from './exploration';
+import {caveBlocked,coinLayout,claimQuest,questClaimed,expeditionPlan} from './exploration';
+import {cacheId,claimCache} from './caveTreasure';
 import {ExpeditionWorld,type ExpeditionEvent} from './expeditionWorld';
 import {applyClayFinish,clayDetail,clayWetness} from './clayFinish';
 import {StudioArt,StudioHero,type StudioAssets} from './studioArt';
@@ -223,7 +224,10 @@ export class ClaytopiaEngine {
   private adventureSave(){return this.profile.adventure??=emptyAdventure();}
   private skill(id:SkillId){return hasSkill(this.profile?.adventure,id);}
   private adventureSite(){return this.stage===OPEN_WORLD_STAGE&&!this.activeVault?this.adventures?.get(this.openRegion??this.currentStage().theme??'forest'):undefined;}
-  private rideSafe(x:number,z:number){const h=this.heightAt(x,z);return h>=-.12&&inOverworld(x,z,.65)&&[[0,0],[-.35,0],[.35,0],[0,-.35],[0,.35]].every(([dx,dz])=>!this.wallBlocked(x+dx,z+dz,this.heightAt(x+dx,z+dz)));}
+  private rideSafe(x:number,z:number){
+    const site=this.activeExpedition();
+    if(site&&caveBlocked(site.plan,true,x,z))return false;
+    const h=this.heightAt(x,z);return h>=-.12&&inOverworld(x,z,.65)&&[[0,0],[-.35,0],[.35,0],[0,-.35],[0,.35]].every(([dx,dz])=>!this.wallBlocked(x+dx,z+dz,this.heightAt(x+dx,z+dz)));}
   private stopMount(){
     if(!this.mounted)return;
     const model=this.mountModels.get(this.mounted);if(model)model.root.visible=false;
@@ -2245,19 +2249,18 @@ export class ClaytopiaEngine {
     // Dress the four existing hand-built stages without changing their collision maps.
     const meadowArt=this.group(0,0,0,meadow);
     this.worldArt.dress(meadowArt,{x:0,z:0,h:0,r:12,rz:12},'forest',1,false);
-    this.worldArt.skyline(meadowArt,'forest',1);
 
     this.worldArt.dress(reef,{x:0,z:9,h:0,r:8.5,rz:4.8},'forest',0,true);
     this.worldArt.dress(reef,{x:0,z:-9,h:0,r:8.5,rz:4.8},'forest',2,true);
-    this.worldArt.skyline(reef,'forest',2);
     this.canyonFloors.forEach((f,i)=>this.worldArt.dress(canyon,f,'desert',i,i===0||i===this.canyonFloors.length-1));
-    this.worldArt.skyline(canyon,'desert',3);
     this.frostFloors.forEach((f,i)=>this.worldArt.dress(frost,f,'ice',i,i===0||i===this.frostFloors.length-1));
-    this.worldArt.skyline(frost,'ice',4);
     const classicStarts:PlatformFloor[]=[{x:0,z:0,h:0,r:12.35,rz:12.05},{x:0,z:9,h:0,r:9.04,rz:5.2},this.canyonFloors[0],this.frostFloors[0]];
     for(let i=1;i<=4;i++){
       const info=this.stageInfo[i]!;
-      info.expedition=new ExpeditionWorld(this.worldArt,info.world!,i,info.theme||'forest',classicStarts[i-1]);
+      const anchor=classicStarts[i-1],route=i===3?this.canyonFloors:i===4?this.frostFloors:[anchor];
+      const plan=expeditionPlan(i,info.theme||'forest',anchor,route);
+      this.worldArt.skyline(i===1?meadowArt:info.world!,info.theme??'forest',i,plan.cave);
+      info.expedition=new ExpeditionWorld(this.worldArt,info.world!,i,info.theme||'forest',anchor,{plan});
       const [x,h,z]=info.spawn;
       const exit=i===3?this.canyonExit:i===4?this.frostExit:undefined;
       info.solids=new SceneryColliders();
@@ -2628,8 +2631,8 @@ export class ClaytopiaEngine {
     const fight = spec.boss
       ? this.newGuardian(root, spec, arena, top, accent, base)
       : null;
-    this.worldArt.skyline(root,spec.theme,k);
-    const expedition=k+5<=TOTAL_LEVELS?new ExpeditionWorld(this.worldArt,root,k+5,spec.theme,floors[0]):undefined;
+    const expedition=k+5<=TOTAL_LEVELS?new ExpeditionWorld(this.worldArt,root,k+5,spec.theme,floors[0],{plan:expeditionPlan(k+5,spec.theme,floors[0],floors,markers)}):undefined;
+    this.worldArt.skyline(root,spec.theme,k,expedition?.plan.cave);
     const solids=new SceneryColliders();
     solids.addScene(root,[{x:floors[0].x,z:floors[0].z+1.5,h:0},...cc.map(c=>({x:c.g.position.x,z:c.g.position.z,h:c.y-1})),...markers,...(expedition?missionClearance(expedition.plan):[]),{x:exit.g.position.x,z:exit.g.position.z,h:exit.g.position.y},...floors.map(f=>({x:f.x,z:f.z,h:f.h}))]);
     this.batchStatic(
@@ -2782,7 +2785,7 @@ export class ClaytopiaEngine {
     const p=REGION_PLANS.find(r=>r.theme===open.region)??START_REGION;
     this.player.position.set(p.spawn.x,p.spawn.h,p.spawn.z);
     for(const r of this.overworld.regions){
-      r.expedition.reset(open.quests.includes(r.plan.theme));
+      r.expedition.reset(open.quests.includes(r.plan.theme),this.profile.caveCaches.includes(cacheId(r.plan.theme)));
       this.discoveries.get(r.plan.theme)?.update(this.discoverySave(),new T.Vector3(10000,0,10000),this.time,0,false);
       const boss=this.overworldFights.get(r.plan.theme)!;boss.g.visible=!open.bosses.includes(r.plan.theme);
       boss.g.position.set(boss.x,boss.base,boss.z);boss.b.scale.set(1,1,1);
@@ -2917,6 +2920,11 @@ export class ClaytopiaEngine {
       this.debris.spawn(this.scene,at,[this.worldArt.mat(d.color),this.worldArt.mat(d.trim)],kick,this.reducedMotion?5:d.kind==='gate'?22:12);
       if(!this.reducedMotion)this.cameraShake=Math.max(this.cameraShake,.13);
     }else if(event.at)this.burst(new T.Vector3(event.at.x,event.at.h+.5,event.at.z));
+    if(event.dialogue==='offer'||event.dialogue==='progress')this.tracked='cave';
+    if(event.cache){
+      const loot=claimCache(this.profile,this.currentStage().theme??'forest',this.stage===OPEN_WORLD_STAGE?undefined:this.stage);
+      if(loot){event.message=loot;saveProfile(this.profile);}
+    }
     if(event.heal)this.health=Math.min(this.maxHealth(),this.health+1);
     if(event.reward){
       const theme=this.currentStage().theme||'forest',open=this.profile.openWorld;
@@ -2927,9 +2935,9 @@ export class ClaytopiaEngine {
         this.profile.coins+=event.reward;this.profile.xp+=25;saveProfile(this.profile);
       }
     }
-    if(event.message){this.toast(event.message);this.sound(event.debris?'break':event.reward?'reward':'step');this.emitHud(true);}
+    if(event.message){this.toast(event.message);this.sound(event.debris?'break':(event.reward||event.cache)?'reward':'step');this.emitHud(true);}
     if(event.dialogue)this.learnAction('talk');
-    if(event.dialogue){const site=this.activeExpedition();if(site){const p=site.plan;this.showStory(guideScene(this.currentStage().theme??'forest',p.guide,event.message.includes(':')?p.brief:event.message,event.dialogue),new T.Vector3(p.npc.x,p.npc.h,p.npc.z));}}
+    if(event.dialogue){const site=this.activeExpedition();if(site){const p=site.plan;this.showStory(guideScene(this.currentStage().theme??'forest',p.guide,event.message,event.dialogue),new T.Vector3(p.npc.x,p.npc.h,p.npc.z));}}
   }
   public interact(){
     if(!this.playing())return;
@@ -3217,14 +3225,14 @@ export class ClaytopiaEngine {
     if(this.activeExpedition()?.blocked(x,z,y)||this.scenery()?.blocked(x,z,y))return true;
     return (this.currentStage().design?.walls||[]).some(([wx,wz,wy,w,d,h])=>Math.abs(x-wx)<w/2+.20&&Math.abs(z-wz)<d/2+.20&&y<wy+h-.08&&y+1.2>wy);
   }
-  private cameraBlocked(x:number,y:number,z:number,r=.20){
+  private cameraBlocked(x:number,y:number,z:number,r=.20,combat=false){
     if(this.activeVault)return this.activeVault.room.cameraBlocked(x,y,z,r);
     const floor=this.heightAt(x,z);
     if(floor>-4&&y<floor+r)return true;
     if(this.scenery()?.pointBlocked(x,y,z,r))return true;
     if(this.stage===OPEN_WORLD_STAGE){
-      if(this.overworld?.regions.some(q=>Math.hypot(q.plan.x-x,q.plan.z-z)<23&&q.expedition.cameraBlocked(x,y,z,r)))return true;
-    }else if(this.activeExpedition()?.cameraBlocked(x,y,z,r))return true;
+      if(this.overworld?.regions.some(q=>Math.hypot(q.plan.x-x,q.plan.z-z)<23&&q.expedition.cameraBlocked(x,y,z,r,combat)))return true;
+    }else if(this.activeExpedition()?.cameraBlocked(x,y,z,r,combat))return true;
     if(this.stage===1&&this.gateFace.visible&&Math.abs(x)<1.1+r&&Math.abs(z+8.91)<.18+r&&y+r>0&&y-r<2.1)return true;
     return (this.currentStage().design?.walls||[]).some(([wx,wz,wy,w,d,h])=>Math.abs(x-wx)<w/2+r&&Math.abs(z-wz)<d/2+r&&y+r>wy&&y-r<wy+h);
   }
@@ -3236,7 +3244,7 @@ export class ClaytopiaEngine {
   private clearCombatLine(x:number,y:number,z:number,tx:number,ty:number,tz:number,includeEnd=false){
     const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y,tz-z)/.14));
     for(let i=1;i<=(includeEnd?n:n-1);i++){
-      const t=i/n;if(this.cameraBlocked(x+(tx-x)*t,y+(ty-y)*t,z+(tz-z)*t,.09))return false;
+      const t=i/n;if(this.cameraBlocked(x+(tx-x)*t,y+(ty-y)*t,z+(tz-z)*t,.09,true))return false;
     }
     return true;
   }
@@ -4317,7 +4325,9 @@ export class ClaytopiaEngine {
       if(!this.mounted)this.discoveryTick(dt);
       this.adventureTick();
       this.tileTick(dt);
-      this.activeExpedition()?.update(this.time,this.player.position);
+      const site=this.activeExpedition(),wasInside=site?.cutaway;
+      site?.update(this.time,this.player.position,this.orbitYaw);
+      if(site?.cutaway&&!wasInside)this.orbitSnap=true;
       this.activeExpedition()?.physicsTick(dt,this.player.position,(x,z)=>this.heightAt(x,z),(x,z,y)=>this.staticBlocked(x,z,y));
       this.debris.update(dt,(x,z,y)=>Math.max(this.heightAt(x,z),this.scenery()?.support(x,z,y)??-Infinity),(x,y,z)=>this.cameraBlocked(x,y,z,.07));
 
@@ -4527,7 +4537,18 @@ export class ClaytopiaEngine {
       const r=Math.hypot(this.desired.x-SWIM_SITE.x,this.desired.z-SWIM_SITE.z);if(r>2.15){this.desired.x=SWIM_SITE.x+(this.desired.x-SWIM_SITE.x)*2.15/r;this.desired.z=SWIM_SITE.z+(this.desired.z-SWIM_SITE.z)*2.15/r;}
       this.target.copy(this.focus);this.target.y+=.20;
     }
-    const baseFov=this.camera.aspect<1?57:41;
+    const chamber=this.activeExpedition();
+    const indoors=chamber?.cutaway&&!this.storyScene&&!this.activeVault;
+    if(indoors){
+      const distance=this.wideView?10.8:7.45;
+      const elevation=this.wideView?1.15:Math.min(1.17,Math.max(.72,.66+pitch*.44));
+      const horizontal=distance*Math.cos(elevation);
+      this.focus.copy(this.player.position);this.focus.y+=1.03;
+      this.target.copy(this.focus);
+      this.desired.set(this.focus.x+Math.sin(this.orbitYaw)*horizontal,
+        this.focus.y+distance*Math.sin(elevation),this.focus.z+Math.cos(this.orbitYaw)*horizontal);
+    }
+    const baseFov=this.camera.aspect<1?57:indoors?49:41;
     const fov=baseFov+(this.wideView?3:Math.min(3.8,Math.max(0,Math.hypot(this.velX,this.velZ)-4.6)*1.1));
     this.camera.fov=damp(this.camera.fov,fov,dt,5);this.camera.updateProjectionMatrix();
     this.cameraShake = Math.max(0, this.cameraShake - dt);
@@ -4547,6 +4568,11 @@ export class ClaytopiaEngine {
     }
     clipCamera(this.focus,this.camera.position,(x,y,z)=>this.cameraBlocked(x,y,z),this.cameraSafe);
     this.camera.position.copy(this.cameraSafe);
+    // Match the cut to the smoothed camera, including fast 180° touch turns.
+    if(indoors){
+      const angle=Math.atan2(this.camera.position.x-this.focus.x,this.camera.position.z-this.focus.z);
+      chamber.shell.cut(true,angle-chamber.plan.angle);
+    }
     this.camera.lookAt(this.look);
     const theme=this.currentStage().theme||'forest',weather=climateAt(theme,this.time,this.wardrobe.lighting,this.reducedMotion);
     flowClock.value=this.time;
@@ -4732,7 +4758,7 @@ export class ClaytopiaEngine {
       vaultCleared:!!info.theme&&!!this.profile.discovery?.vaults.includes(info.theme),
     });
     if(!this.activeVault)this.tracked=trail?.choice??'auto';
-    const lesson=!this.activeVault&&!this.mounted&&!this.diving&&(!this.bossAwake||this.bossDefeated)&&this.trainingEnabled()
+    const lesson=trail?.choice!=='cave'&&!this.activeVault&&!this.mounted&&!this.diving&&(!this.bossAwake||this.bossDefeated)&&this.trainingEnabled()
       ?nextLesson(this.profile.guide,this.canFight(),!!cave,!!trail?.options.some(t=>t.id==='coin')):undefined;
     return {trail,lesson};
   }
@@ -4939,7 +4965,8 @@ export class ClaytopiaEngine {
     const expedition=this.currentStage().expedition;
     if(expedition&&this.stage!==OPEN_WORLD_STAGE){
       expedition.root.visible=['story','free','endless'].includes(this.challengeMode);
-      expedition.reset(questClaimed(this.profile.secretMissions,this.stage));
+      expedition.reset(questClaimed(this.profile.secretMissions,this.stage),
+        this.profile.caveCaches.includes(cacheId(this.currentStage().theme??'forest',this.stage)));
     }
     this.petModel.position.copy(this.player.position).add(new T.Vector3(.8,.1,.4));
     for (const c of this.currentStage().coins) {

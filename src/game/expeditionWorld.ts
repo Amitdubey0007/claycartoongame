@@ -2,15 +2,21 @@ import * as T from 'three';
 import {PLAYER_RADIUS,PLAYER_HEIGHT} from './collision.ts';
 import {slideMove,dampImpulse,type Impulse} from './physics.ts';
 import {BIOME_ART,type WorldArt,type Biome} from './worldArt.ts';
-import {caveBlocked,expeditionPlan,type Point,type Surface,type ExpeditionPlan} from './exploration.ts';
-export interface ExpeditionEvent {message:string;dialogue?:'offer'|'progress'|'complete'|'thanks';at?:Point;reward?:number;heal?:boolean;debris?:{kind:'gate'|'crate'|'pot';color:number;trim:number}}
-type Item={g:T.Group;point:Point;broken:boolean;kind:'gate'|'pot'|'crate'|'relic'|'lantern';hp:number;origin:Point;motion:Impulse;color:number;trim:number};
+import {CaveShell} from './caveArt.ts';
+import {caveLocal,caveBlocked,expeditionPlan,type Point,type Surface,type ExpeditionPlan} from './exploration.ts';
+export interface ExpeditionEvent {message:string;cache?:boolean;dialogue?:'offer'|'progress'|'complete'|'thanks';at?:Point;reward?:number;heal?:boolean;debris?:{kind:'gate'|'crate'|'pot';color:number;trim:number}}
+type Item={g:T.Group;point:Point;broken:boolean;kind:'gate'|'pot'|'crate'|'relic'|'lantern'|'echo'|'wisps'|'rush';hp:number;origin:Point;motion:Impulse;color:number;trim:number};
 export class ExpeditionWorld {
  readonly plan:ExpeditionPlan;
  readonly root:T.Group;
  private guide:T.Group;
  private beacon:T.Group;
- private roof:T.Group;
+ readonly shell:CaveShell;
+ private found=false;
+ private opened=false;
+ private clock=0;
+ private deadline=0;
+ get cutaway(){return !this.shell.roof.visible;}
  private gate:Item;
  private targets:Item[]=[];
  private props:Item[]=[];
@@ -47,29 +53,13 @@ export class ExpeditionWorld {
   a.ball(npc,accent,0,1.43,-.02,.31,.23,.28);
   a.branch(npc,base,[.42,.06,.15],[.42,1.12,.15],.045);a.gem(npc,trim,.42,1.20,.15,.12,.17,.12);
   this.beacon=a.group(npc,0,1.90,0);a.gem(this.beacon,0xffd25b,0,0,0,.16,.23,.16);
-  const cave=a.group(this.root,p.cave.x,p.cave.h,p.cave.z);cave.rotation.y=p.angle;
-  // A walk-in cave, with cutaway ceiling so third-person play remains readable.
-  const rock=new T.Color(base).multiplyScalar(.65).getHex();
-  for(const s of [-1,1]){
-   for(let j=0;j<4;j++){
-    a.ball(cave,j%2?base:rock,s*(2.03-.04*j),.65+(j%2)*.25,-1.8+j*1.0,.58,.82,.78);
-    a.ball(cave,rock,s*2.05,1.45,-1.75+j*1.0,.48,.66,.65);
-   }
-   a.ball(cave,detail,s*1.64,.24,-2.20,.52,.28,.52);
-   a.gem(cave,trim,s*1.80,1.02,-1.94,.19,.32,.19);
-  }
-  for(let j=0;j<5;j++)a.ball(cave,j%2?rock:base,(j-2)*.77,.85,2.18,.65,1.08,.55);
-  this.roof=a.group(cave);
-  for(let j=0;j<5;j++){
-   const theta=j*Math.PI/4;
-   a.ball(cave,j%2?base:rock,Math.cos(theta)*1.8,1.12+Math.sin(theta)*1.33,-2.08,.78,.68,.68);
-   a.ball(this.roof,rock,Math.cos(theta)*1.65,1.24+Math.sin(theta)*1.13,1.22,.82,.64,1.26);
-  }
+  this.shell=new CaveShell(a,this.root,p,theme);
+  const cave=this.shell.arch,rock=new T.Color(base).multiplyScalar(.65).getHex();
   // Each biome has a recognizable entrance silhouette, not just recolored stones.
   for(const s of [-1,1]){
    switch(theme){
     case 'forest':
-     a.tube(cave,0x805136,[[s*2.05,0,-2.3],[s*1.7,.8,-2.24],[s*1.42,1.65,-2.2],[s*.68,2.4,-2.3]],[.30,.22,.17,.07]);a.ball(cave,0x567b3b,s*1.50,2.18,-2.21,.46,.30,.34);a.mushroom(cave,0xc56749,s*2.26,-2.4,.48);break;
+     a.tube(cave,0x805136,[[s*2.05,0,-2.3],[s*1.7,.8,-2.24],[s*1.42,1.65,-2.2],[s*.68,2.4,-2.3]],[.30,.22,.17,.07]);a.ball(cave,0x567b3b,s*1.50,2.18,-2.21,.46,.30,.34);a.mushroom(cave,0xdb493b,s*2.26,-2.76,.77);break;
     case 'lava':
      a.gem(cave,0x4a3943,s*1.83,.96,-2.35,.31,.95,.28).rotation.z=s*.25;
      a.branch(cave,0xfdb23d,[s*1.91,.15,-2.55],[s*1.71,1.32,-2.53],.06);break;
@@ -106,12 +96,16 @@ export class ExpeditionWorld {
   }
   a.ball(cave,detail,-2.15,.30,-1.4,.38,.30,.42);
   a.ball(cave,detail,2.08,.35,-1.4,.38,.34,.46);
+  this.shell.finishEntrance();
   const create=(point:Point,kind:Item['kind'],i:number)=>{
    const g=a.group(this.root,point.x,point.h,point.z);g.rotation.y=p.angle+(kind==='gate'?0:(i%3-1)*.2);
    a.shadow(g,0,0,kind==='gate'?1.02:.38,.34);
    if(kind==='gate'){
+    g.scale.set(1.23,1.29,1);
     a.sculpt(g,rock,[[0,.68,0,1.15,.73,.45],[-.73,.95,0,.65,.95,.41],[.73,.85,.03,.68,.88,.44],[.05,1.70,.05,.87,.67,.41]],24,.08);
-    for(const s of [-1,1])a.branch(g,trim,[s*.22,.30,-.40],[s*.08,.86,-.44],.035);
+    const crack:[number,number,number][]=[[.13,2.15,-.38],[-.12,1.53,-.5],[.15,1.22,-.54],[-.19,.97,-.53],[.06,.43,-.53],[-.18,.16,-.43]];
+    a.tube(g,0xffc972,crack,[.03,.05,.06,.05,.04,.016]);
+    a.tube(g,0xffc972,[crack[2],[.46,1.36,-.5],[.73,1.11,-.48]],[.05,.037,.011]);
    }else if(kind==='crate'){
     a.cube(g,base,0,.37,0,.40,.37,.40);
     for(const y of [.12,.63])a.cube(g,trim,0,y,0,.43,.045,.43);
@@ -119,6 +113,22 @@ export class ExpeditionWorld {
     a.cube(g,detail,0,.37,-.42,.07,.32,.04).rotation.z=-.72;
    }else if(kind==='pot'){
     a.ball(g,accent,0,.33,0,.31,.34,.31);a.drum(g,trim,0,.63,0,.23,.09,.23);a.drum(g,base,0,.69,0,.14,.016,.14);
+   }else if(kind==='echo'){
+    const enamel=[0xe15b69,0x54b9eb,0x83bc4f][i];
+    a.drum(g,rock,0,.28,0,.41,.28);
+    a.drum(g,enamel,0,.6,0,.45,.09);
+    for(let j=0;j<=i;j++)a.ball(g,0xfff5c6,(j-i*.5)*.22,.71,0,.085,.046,.085);
+    a.hoop(g,trim,0,.65,0,.42).rotation.x=Math.PI/2;
+   }else if(kind==='wisps'){
+    a.ball(g,0xffca36,0,0,0,.22,.19,.26);
+    for(const side of [-1,1]){
+     a.ball(g,0xc3fff4,side*.21,.15,0,.16,.21,.09).rotation.z=-side*.63;
+     a.ball(g,0x432742,side*.077,.03,-.22,.035);
+    }
+   }else if(kind==='rush'){
+    a.drum(g,rock,0,.3,0,.24,.29);
+    a.drum(g,trim,0,.59,0,.32,.075);
+    a.gem(g,0xff9043,0,.9,0,.22,.34,.22);
    }else {
     a.drum(g,rock,0,.12,0,.32,.18,.32);
     a.gem(g,kind==='relic'?0xffcc65:0x8ee9df,0,.54,0,.20,.31,.20);a.hoop(g,trim,0,.56,0,.30).rotation.x=Math.PI/2;
@@ -126,43 +136,85 @@ export class ExpeditionWorld {
    return {g,point:{...point},origin:{...point},kind,broken:false,hp:kind==='gate'?2:1,motion:{vx:0,vz:0},color:kind==='gate'?rock:kind==='crate'?base:accent,trim} satisfies Item;
   };
   this.gate=create(p.gate,'gate',0);
-  this.targets=p.targets.map((point,i)=>create(point,p.kind==='relic'?'relic':p.kind==='lanterns'?'lantern':'crate',i));
+  this.targets=p.targets.map((point,i)=>create(point,p.kind==='relic'?'relic':p.kind==='lanterns'?'lantern':p.kind==='supplies'?'crate':p.kind,i));
   this.props=p.props.map((point,i)=>create(point,i%2?'pot':'crate',i));
  }
  private distance(p:Point,position:T.Vector3){return Math.abs(position.y-p.h)<1.4?Math.hypot(position.x-p.x,position.z-p.z):Infinity;}
- reset(claimed:boolean){
-  this.claimed=claimed;this.accepted=false;
-  for(const i of [this.gate,...this.props,...this.targets]){i.broken=false;i.hp=i.kind==='gate'?2:1;i.g.visible=true;i.g.scale.setScalar(1);Object.assign(i.point,i.origin);i.g.position.set(i.point.x,i.point.h,i.point.z);i.motion.vx=i.motion.vz=0;}
-  if(claimed)for(const i of this.targets){i.broken=true;i.g.visible=false;}
-  this.roof.visible=true;this.beacon.visible=!claimed;
+ reset(claimed:boolean,opened=false){
+  this.claimed=claimed;this.opened=opened;this.accepted=opened||claimed;
+  this.found=false;this.clock=this.deadline=0;
+  for(const i of [this.gate,...this.props,...this.targets]){
+   i.broken=false;i.hp=i.kind==='gate'?2:1;i.g.visible=true;
+   if(i.kind==='gate')i.g.scale.set(1.23,1.29,1);
+   Object.assign(i.point,i.origin);i.g.position.set(i.point.x,i.point.h,i.point.z);i.motion.vx=i.motion.vz=0;
+  }
+  if(claimed||opened)for(const i of this.targets){i.broken=true;i.g.visible=false;}
+  this.shell.cut(false,0);this.shell.treasure(this.done,opened,0);this.beacon.visible=!claimed;
  }
  private get done(){return this.targets.every(i=>i.broken);}
+ private get count(){return this.targets.filter(i=>i.broken).length;}
+ private retry(){
+  this.deadline=0;
+  for(const item of this.targets){item.broken=false;item.g.visible=true;}
+ }
  private nearby(position:T.Vector3,limit=1.55){
   const choices:[string,number,Item?][]=[['guide',this.distance(this.plan.npc,position)]];
+  if(!this.opened)choices.push(['chest',this.distance(this.plan.chest,position)]);
   for(const i of [this.gate,...this.props,...this.targets])if(!i.broken)choices.push([i.kind,this.distance(i.point,position),i]);
   return choices.filter(c=>c[1]<limit).sort((a,b)=>a[1]-b[1])[0];
  }
+ private warmth(position:T.Vector3){
+  const d=Math.hypot(position.x-this.plan.gate.x,position.z-this.plan.gate.z);
+  return d<6?'Hot':d<11?'Warm':'Cold';
+ }
  destination(position:T.Vector3){
-  if(this.claimed)return;
-  if(!this.accepted||this.done)return {point:this.plan.npc,label:this.done?'Return to guide':'Cave guide'};
-  if(!this.gate.broken)return {point:this.gate.point,label:'Cracked gate'};
+  if(this.claimed&&this.opened)return;
+  if(!this.accepted||this.opened)return {point:this.plan.npc,label:this.opened?'Return to guide':'Cave guide'};
+  if(!this.gate.broken){
+   if(!this.found)return {point:{x:position.x,z:position.z},label:'Cave · '+this.warmth(position),searching:true};
+   return {point:this.gate.point,label:'Cracked gate'};
+  }
+  if(this.done)return {point:this.plan.chest,label:'Treasure chest'};
+  if(this.plan.kind==='echo'){
+   const index=this.plan.key[this.count];
+   return {point:this.targets[index].point,label:'Chime '+(index+1)};
+  }
   const targets=this.targets.filter(i=>!i.broken);
   const range=(i:Item)=>Math.hypot(i.point.x-position.x,i.point.z-position.z);
   const item=targets.sort((a,b)=>range(a)-range(b))[0];
-  if(item)return {point:item.point,label:'Cave '+item.kind};
+  if(item)return {point:item.point,label:'Cave '+(item.kind==='wisps'?'firefly':item.kind==='rush'?'beacon':item.kind==='lantern'?'crystal':item.kind)};
+ }
+ private instruction(position:T.Vector3){
+  const p=this.plan;
+  if(this.opened)return this.claimed?'Secret mission complete · Chest looted':'Return to '+p.guide+' for your reward.';
+  if(!this.accepted)return 'Find '+p.guide+' ('+Math.round(Math.hypot(position.x-p.npc.x,position.z-p.npc.z))+'m) for a cave clue.';
+  if(!this.gate.broken)return this.found?'Break the cracked rock · '+this.gate.hp+(this.gate.hp===1?' hit left':' hits left'):this.warmth(position)+' · '+p.clue;
+  if(this.done)return 'Treasure unlocked! Open the gold chest.';
+  if(p.kind==='echo')return 'Chime dots · '+p.key.map(i=>i+1).join(' → ')+' · '+this.count+'/3';
+  if(p.kind==='rush'&&this.deadline)return 'Beacons · '+this.count+'/3 · '+Math.ceil(this.deadline-this.clock)+'s left';
+  return p.brief+' '+this.count+'/'+this.targets.length;
  }
  status(position:T.Vector3){
-  const near=this.nearby(position);
-  const text=this.claimed?'Secret mission complete':!this.accepted?'Find the guide · '+this.plan.guide+' ('+Math.round(Math.hypot(position.x-this.plan.npc.x,position.z-this.plan.npc.z))+'m)':
-   this.done?'Return to '+this.plan.guide+' for your reward.':!this.gate.broken?'Break the cracked cave entrance.':this.plan.brief+' '+this.targets.filter(i=>i.broken).length+'/'+this.targets.length;
-  const action=near?(near[0]==='guide'?'Talk to '+this.plan.guide:near[0]==='relic'?'Take keepsake':near[0]==='lantern'?'Restore crystal':near[0]==='gate'?'Break cracked rock':'Break '+near[0]):'';
-  return {text:near?.[2]&&this.props.includes(near[2])?text+" · Walk into the prop to push it.":text,action,title:this.plan.title};
+  const near=this.nearby(position),text=this.instruction(position);
+  const actions:Record<string,string>={guide:'Talk to '+this.plan.guide,chest:this.done?'Open treasure':'Inspect lock',relic:'Take keepsake',lantern:'Restore crystal',gate:'Break cracked rock',wisps:'Catch firefly',rush:'Light beacon',echo:'Play chime '+(near?.[2]?this.targets.indexOf(near[2])+1:'')};
+  const action=near?(actions[near[0]]??'Break '+near[0]):'';
+  return {text,action,title:this.plan.title,inside:this.cutaway,hint:this.accepted&&!(this.opened&&this.claimed)?text:undefined};
  }
- update(time:number,position:T.Vector3){
+ update(time:number,position:T.Vector3,yaw=0){
+  this.clock=time;
   this.beacon.position.y=1.9+Math.sin(time*3)*.13;
   this.beacon.rotation.y=time*1.8;
-  const distance=this.distance(this.plan.cave,position);
-  this.roof.visible=!this.gate.broken||distance>2.85;
+  const {u,v}=caveLocal(this.plan,position.x,position.z);
+  if(v<=-2&&this.distance(this.plan.gate,position)<4.2)this.found=true;
+  const inside=this.gate.broken&&v>=-4.45&&v<4.1&&Math.abs(u)<(v< -1.96?1.94:3.76);
+  this.shell.cut(inside,yaw-this.plan.angle);
+  this.shell.treasure(this.done,this.opened,time);
+  if(this.deadline&&time>=this.deadline&&!this.done)this.retry();
+  if(this.plan.kind==='wisps')this.targets.forEach(({point,origin,g},i)=>{
+   const t=time*1.7+i*2.1;
+   point.x=origin.x+Math.sin(t)*.43;point.z=origin.z+Math.cos(t*1.4)*.36;
+   g.position.set(point.x,point.h+.88+Math.sin(t*2.2)*.19,point.z);
+  });
  }
  present(player:T.Vector3,time:number,speaking:boolean){
   const p=this.plan.npc;
@@ -175,13 +227,11 @@ export class ExpeditionWorld {
   return caveBlocked(this.plan,!this.gate.broken,x,z);
  }
  /** The camera sees finite cave walls/roof even though the sealed gameplay footprint blocks all jumps. */
- cameraBlocked(x:number,y:number,z:number,r=.20){
-  const p=this.plan,dy=y-p.cave.h,dx=x-p.cave.x,dz=z-p.cave.z;
-  const u=dx*Math.cos(p.angle)-dz*Math.sin(p.angle),v=dx*Math.sin(p.angle)+dz*Math.cos(p.angle);
-  if(dy+r>0&&dy-r<2.65){
-   if(caveBlocked(p,false,x,z))return true;
-   if(!this.gate.broken&&Math.abs(u)<1.35+r&&Math.abs(v+2.75)<.45+r&&dy<2.4+r)return true;
-   if(this.roof.visible&&dy>1.95-r&&Math.abs(u)<2.2+r&&v>-.1-r&&v<2.6+r)return true;
+ cameraBlocked(x:number,y:number,z:number,r=.20,combat=false){
+  const p=this.plan,dy=y-p.cave.h,{u,v}=caveLocal(p,x,z);
+  if((combat||!this.cutaway)&&dy+r>0&&dy-r<4.82){
+   if(caveBlocked(p,!this.gate.broken,x,z))return true;
+   if(dy>2.52-r&&Math.abs(u)<4.88+r&&v> -3.3-r&&v<5.1+r)return true;
   }
   return this.solidItems().some(({point:q,r:radius,h})=>y+r>q.h&&y-r<q.h+h&&Math.hypot(x-q.x,z-q.z)<r+radius);
  }
@@ -193,6 +243,7 @@ export class ExpeditionWorld {
    const xx=x+dx,zz=z+dz;
    if(Math.abs(height(xx,zz)-h)>.24||solid(xx,zz,h)||this.blocked(xx,zz,h))return false;
   }
+  if(Math.hypot(x-this.plan.chest.x,z-this.plan.chest.z)<r+.92)return false;
   if(Math.hypot(x-this.plan.npc.x,z-this.plan.npc.z)<r+.65)return false;
   // Keep the required gate/quest collectibles and guide conversation accessible.
   if(!this.gate.broken&&Math.hypot(x-this.plan.gate.x,z-this.plan.gate.z)<r+1.25)return false;
@@ -226,7 +277,7 @@ export class ExpeditionWorld {
   }
  }
  private solidItems(){
-  return [ {point:this.plan.npc,r:.34,h:1.42},...this.props.concat(this.targets).filter(i=>!i.broken&&(i.kind==='crate'||i.kind==='pot')).map(i=>({point:i.point,r:i.kind==='crate'?.41:.30,h:i.kind==='crate'?.70:.51})) ];
+  return [ {point:this.plan.chest,r:.63,h:1}, {point:this.plan.npc,r:.34,h:1.42},...this.props.concat(this.targets).filter(i=>!i.broken&&(i.kind==='crate'||i.kind==='pot')).map(i=>({point:i.point,r:i.kind==='crate'?.41:.30,h:i.kind==='crate'?.70:.51})) ];
  }
  objectBlocked(x:number,z:number,y:number){
   return this.solidItems().some(({point:p,r,h})=>Math.hypot(x-p.x,z-p.z)<r+PLAYER_RADIUS&&y<p.h+h-.045&&y+PLAYER_HEIGHT>p.h);
@@ -239,24 +290,37 @@ export class ExpeditionWorld {
  private breakItem(i:Item,damage:number):ExpeditionEvent {
   if(i.broken)return {message:''};
   if(this.targets.includes(i)&&(!this.accepted||!this.gate.broken))return {message:!this.accepted?'Speak to the guide first.':'Break the cave entrance first.'};
+  if(i.kind==='gate')this.found=true;
+  if(i.kind==='echo'&&this.plan.key[this.count]!==this.targets.indexOf(i)){
+   this.retry();return {message:'Wrong note! Start with chime '+(this.plan.key[0]+1)+'.'};
+  }
+  if(i.kind==='rush'&&!this.deadline)this.deadline=this.clock+12;
   i.hp-=damage;
-  if(i.hp>0){i.g.scale.setScalar(.94);return {message:'Cracked! Hit again.',at:i.point};}
+  if(i.hp>0){i.g.scale.multiplyScalar(.94);return {message:'Cracked! Hit again.',at:i.point};}
   i.broken=true;i.g.visible=false;
   const target=this.targets.includes(i);
-  return {message:i.kind==='gate'?'Hidden entrance opened!':target?(this.done?'Secret objective complete! Return to the guide.':'Secret objective updated.'):'Smashed! A little clay dust.',at:i.point,heal:!target&&i.kind==='pot',debris:i.kind==='gate'||i.kind==='crate'||i.kind==='pot'?{kind:i.kind,color:i.color,trim:i.trim}:undefined};
+  return {message:i.kind==='gate'?'Hidden entrance opened!':target?(this.done?'Secret objective complete! Open the gold chest.':'Secret objective updated.'):'Smashed! A little clay dust.',at:i.point,heal:!target&&i.kind==='pot',debris:i.kind==='gate'||i.kind==='crate'||i.kind==='pot'?{kind:i.kind,color:i.color,trim:i.trim}:undefined};
  }
  act(position:T.Vector3):ExpeditionEvent{
   const near=this.nearby(position);if(!near)return {message:'Move closer to a guide or an object.'};
   if(near[0]==='guide'){
+   if(this.claimed&&!this.opened)return {dialogue:'progress',message:'Your gold chest awaits. '+this.plan.clue};
    if(this.claimed)return {dialogue:'thanks',message:'Thanks again, explorer! The cave is yours to explore.'};
-   if(!this.accepted){this.accepted=true;return {dialogue:'offer',message:this.plan.guide+': '+this.plan.brief};}
+   if(!this.accepted){this.accepted=true;return {dialogue:'offer',message:this.plan.clue+' '+this.plan.brief};}
    if(this.done){this.claimed=true;this.beacon.visible=false;return {dialogue:'complete',message:'Secret mission complete! +'+this.plan.reward+' coins · +25 XP',reward:this.plan.reward};}
-   return {dialogue:'progress',message:this.plan.brief};
+   return {dialogue:'progress',message:this.instruction(position)};
+  }
+  if(near[0]==='chest'){
+   if(!this.gate.broken||!this.done)return {message:'Locked · '+this.instruction(position)};
+   this.opened=true;
+   return {cache:true,at:this.plan.chest,message:'Treasure found!'};
   }
   return this.breakItem(near[2]!,1);
  }
  strike(position:T.Vector3,range:number,damage:number,canHit?:(p:Point)=>boolean):ExpeditionEvent|undefined{
-  const item=[this.gate,...this.props,...this.targets.filter(t=>t.kind==='crate')].filter(i=>!i.broken&&this.distance(i.point,position)<range&&(!canHit||canHit(i.point))).sort((a,b)=>this.distance(a.point,position)-this.distance(b.point,position))[0];
+  const from=caveLocal(this.plan,position.x,position.z);
+  const interior=this.gate.broken&&Math.abs(from.u)<3.7&&from.v> -3.3&&from.v<4.04;
+  const item=[this.gate,...(interior?this.props:this.props.slice(0,1)),...this.targets.filter(t=>interior&&t.kind==='crate')].filter(i=>!i.broken&&this.distance(i.point,position)<range&&(!canHit||canHit(i.point))).sort((a,b)=>this.distance(a.point,position)-this.distance(b.point,position))[0];
   if(item)return this.breakItem(item,damage);
  }
 }

@@ -36,6 +36,8 @@ for(const region of map.regions){
  const site=new AdventureRegion(art,region.root,p,layout),save=emptyAdventure();
  map.solids.addScene(site.shop);
  const shop=layout.shop;
+ const guide=region.expedition.plan.npc;
+ assert.ok(Math.hypot(guide.x-shop.x,guide.z-shop.z)>1.8+1.55,p.theme+' trader intercepts guide button');
  assert.ok(map.blocked(shop.x,shop.z,shop.h),p.theme+' solid shop');
  assert.ok(map.solids.pointBlocked(shop.x,shop.h+2.04,shop.z,.2),p.theme+' solid roof');
  assert.ok(map.solids.pointBlocked(shop.x,shop.h+.4,shop.z,.2),p.theme+' camera stops at counter');

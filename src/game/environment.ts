@@ -342,11 +342,15 @@ export class EnvironmentArt{
   }
  }
  /** Distant landscape masses, distinct silhouettes instead of repeated tiny islands. */
- skyline(root:T.Object3D,theme:Biome,seed:number){
+ skyline(root:T.Object3D,theme:Biome,seed:number,room?:{x:number;z:number}){
   const a=this.art;
   const n=this.low?6:10;
   for(let i=0;i<n;i++){
-   const q=i*Math.PI*2/n+.11*(seed%5),r=29+(i%3)*6,x=Math.cos(q)*r,z=Math.sin(q)*r;
+   const q=i*Math.PI*2/n+.11*(seed%5),distance=29+(i%3)*6;
+   // Background islands must stay beyond the newly playable side branches.
+   const r=room&&Math.hypot(Math.cos(q)*distance-room.x,Math.sin(q)*distance-room.z)<17
+     ?Math.hypot(room.x,room.z)+17:distance;
+   const x=Math.cos(q)*r,z=Math.sin(q)*r;
    const g=a.group(root,x,-1.25,z);g.rotation.y=-q;
    const s=2.8+(i%3)*.72,h=5+(i%4)*1.5;
    if(theme==='forest'||theme==='prehistoric'){

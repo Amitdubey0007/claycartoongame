@@ -1,3 +1,4 @@
+import {sanitizeCaches} from './caveTreasure.ts';
 import {emptyGuide,sanitizeGuide} from './fieldGuide.ts';
 import {isRecord,readSave,writeSave} from './storage.ts';
 import {emptyAdventure,sanitizeAdventure} from './adventure.ts';
@@ -22,7 +23,7 @@ export const PETS: {id:PetId;name:string;detail:string;cost:number;color:number}
 const KEY='claytopia.explorer.v2';
 export const today=()=>new Date().toISOString().slice(0,10);
 export function defaultProfile():ExplorerProfile{
-  return {guide:emptyGuide(),completedStages:[],rewardClaims:[],coins:0,xp:0,heroes:['pip'],pets:['none'],dailyDate:today(),dailyCoins:0,dailyKills:0,dailyRewardDate:'',missionClaimDate:'',bestTimes:{},bestEndless:0,bestBossRush:0,bestSurvival:0,secretMissions:[],storySeen:[],discovery:emptyDiscovery(),adventure:emptyAdventure(),openWorld:{region:'forest',visited:[],quests:[],bosses:[],coins:[]}};
+  return {guide:emptyGuide(),completedStages:[],rewardClaims:[],coins:0,xp:0,heroes:['pip'],pets:['none'],dailyDate:today(),dailyCoins:0,dailyKills:0,dailyRewardDate:'',missionClaimDate:'',bestTimes:{},bestEndless:0,bestBossRush:0,bestSurvival:0,secretMissions:[],caveCaches:[],storySeen:[],discovery:emptyDiscovery(),adventure:emptyAdventure(),openWorld:{region:'forest',visited:[],quests:[],bosses:[],coins:[]}};
 }
 export function refreshDay(p:ExplorerProfile){
   if(p.dailyDate!==today()){p.dailyDate=today();p.dailyCoins=0;p.dailyKills=0;p.rewardClaims=[];}
@@ -40,6 +41,7 @@ export function loadProfile():ExplorerProfile {
     p.bestTimes=isRecord(raw.bestTimes)?Object.fromEntries(Object.entries(p.bestTimes).filter(([k,v])=>/^(100|[1-9][0-9]?)$/.test(k)&&typeof v==='number'&&Number.isFinite(v)&&v>0)):{};
     p.completedStages=stages(raw.completedStages);
     p.rewardClaims=Array.isArray(raw.rewardClaims)?Array.from(new Set<string>(raw.rewardClaims.filter((v:unknown)=>typeof v==='string'&&/^(coin|emerald|guard|boss|vault|trial|treasure|bossRush):[0-9]{1,3}:[a-z0-9-]{1,30}$/.test(v)).slice(0,10000))):[];
+    p.caveCaches=sanitizeCaches(raw.caveCaches);
     p.secretMissions=Array.isArray(p.secretMissions)?Array.from(new Set(p.secretMissions.filter(n=>Number.isInteger(n)&&n>=1&&n<=100))):[];
     p.storySeen=Array.isArray(raw.storySeen)?Array.from(new Set(raw.storySeen.filter((x:unknown)=>typeof x==='string'&&/^(chapter:(10|[1-9])|guardian:([0-9]{1,3}|forest|lava|candy|crystal|sky|castle|ice|desert|ocean|haunted|prehistoric|space)|ending)$/.test(x)))):[];
     const themes=['forest','lava','candy','crystal','sky','castle','ice','desert','ocean','haunted','prehistoric','space'];

@@ -943,6 +943,8 @@ kbd {
   .hud{--pad:44px}
   .hud .buttons{right:10px;transform:none;bottom:114px}
   .hud .buttons .circle{min-width:31px;height:31px}
+  /* Keep the level switcher clear of the hero in the elevated cave view. */
+  .hud[data-indoor] .buttons .island-button{width:clamp(48px,calc(50vw - 298px),122px)}
   .hud .world-map{max-height:calc(100dvh - 225px)}
 }
 @media(max-width:520px){

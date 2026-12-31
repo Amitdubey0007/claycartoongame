@@ -54,6 +54,7 @@ export interface ExplorerProfile {
   bestBossRush: number;
   bestSurvival: number;
   secretMissions: number[];
+  caveCaches: string[];
   storySeen?:string[];
   discovery?:DiscoverySave;
   adventure?:AdventureSave;
@@ -114,7 +115,7 @@ export interface HudSnapshot {
   adventure?:AdventureHud;
   adventurePanel?:boolean;
   journalVisible?:boolean;
-  expedition?: {title:string;text:string;action:string};
+  expedition?: {title:string;text:string;action:string;inside?:boolean;hint?:string};
   openWorld?: {x:number;z:number;region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][]};
   canFight: boolean;
   hasBoss: boolean;

@@ -91,6 +91,13 @@ try{
     game.emitHud(true);
     assert.ok(hud.trail&&Number.isFinite(hud.trail.distance)&&Number.isFinite(hud.trail.angle),'tracked goal at '+n);
     const stage=game.currentStage();
+    if(n<=100){
+      const site=stage.expedition,{gate,angle,npc}=site.plan;
+      const x=gate.x-Math.sin(angle),z=gate.z-Math.cos(angle);
+      assert.ok(!game.wallBlocked(x,z,gate.h)&&Math.abs(game.heightAt(x,z)-gate.h)<.1,'stage '+n+' unreachable gate');
+      assert.ok(Math.abs(game.heightAt(npc.x,npc.z)-npc.h)<.1,'stage '+n+' guide off ground');
+      for(const c of stage.coins)assert.ok(!site.blocked(c.g.position.x,c.g.position.z,c.y-1),'stage '+n+' coin in sealed cave');
+    }
     const target=stage.design?.objective;
     if(target==='switches'||target==='relics')assert.ok(hud.trail.options.some(o=>o.id==='marker'));
     if(target==='guards')assert.equal(hud.trail.label,'Guard');
@@ -220,11 +227,47 @@ try{
   const npc=site.plan.npc;
   game.player.position.set(npc.x,npc.h,npc.z);game.interact();
   assert.ok(game.storyScene);assert.ok(game.profile.guide.done.includes('talk'));
-  game.advanceStory(true);assert.equal(hud.trail.label,'Cracked gate');
+  game.advanceStory(true);assert.ok(hud.trail.searching&&hud.expedition.hint.includes(site.plan.clue));
   const gate=site.plan.gate;
-  game.player.position.set(gate.x,gate.h,gate.z);game.interact();
+  const a=site.plan.angle;
+  game.player.position.set(gate.x-Math.sin(a),gate.h,gate.z-Math.cos(a));
+  tick();game.emitHud(true);assert.equal(hud.trail.label,'Cracked gate');
+  game.interact();
   assert.equal(hud.trail.label,'Cracked gate');
-  game.interact();assert.match(hud.trail.label,/^Cave /);
+  game.interact();assert.match(hud.trail.label,/^(Cave |Chime )/);
+  const cave=site.plan.cave;
+  game.orbitYaw=game.orbitYawTarget=a+Math.PI;
+  game.setJoystickVector(0,-1);
+  for(let i=0;i<46;i++)tick();
+  game.setJoystickVector(0,0);
+  for(let i=0;i<16;i++)tick();
+  assert.ok(Math.hypot(game.player.position.x-cave.x,game.player.position.z-cave.z)<.8,'walk through the gate');
+  game.emitHud(true);assert.ok(hud.expedition.inside);
+  game.player.position.set(cave.x,cave.h,cave.z);
+  assert.ok(!game.rideSafe(cave.x,cave.z),'no flight in an open chamber');
+  for(let i=0;i<8;i++){
+    game.orbitYaw=game.orbitYawTarget=a+Math.PI*i/4;
+    game.orbitSnap=true;tick();game.camera.updateMatrixWorld();
+    assert.ok(site.cutaway&&game.camera.position.distanceTo(game.player.position)>5);
+    for(const y of [0,2.1]){
+      const ndc=game.player.position.clone().setY(cave.h+y).project(game.camera);
+      assert.ok(Math.abs(ndc.x)<.8&&Math.abs(ndc.y)<.8&&Math.abs(ndc.z)<1,'hero in frame');
+    }
+  }
+  const hit=point=>{
+    const d=Math.hypot(cave.x-point.x,cave.z-point.z);
+    game.player.position.set(point.x+(cave.x-point.x)/d,point.h,point.z+(cave.z-point.z)/d);
+    game.interact();
+  };
+  const plan=site.plan;
+  for(const point of plan.kind==='echo'?plan.key.map(k=>plan.targets[k]):plan.targets)hit(point);
+  assert.equal(hud.trail.label,'Treasure chest');
+  const coinsBefore=game.profile.coins;
+  hit(plan.chest);hit(plan.chest);
+  assert.equal(game.profile.coins,coinsBefore+8);assert.equal(hud.trail.label,'Return to guide');
+  assert.deepEqual(JSON.parse(storage.get('claytopia.explorer.v2')).caveCaches,['region:forest']);
+  hit(npc);assert.equal(game.storyScene?.id,'guide:forest:complete');game.advanceStory(true);
+  assert.equal(game.profile.coins,coinsBefore+8+plan.reward);
   game.trackQuest('auto');game.reset();
   console.log('Training, all campaign bearings, real boss hit, sealed rewards, difficulty and live quest switching passed.');
   assert.equal(requests.length,38);assert.equal(new Set(requests).size,38);

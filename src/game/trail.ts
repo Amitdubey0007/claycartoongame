@@ -4,7 +4,7 @@ import type {StageEntry} from './stageTypes.ts';
 import type {ChallengeMode} from './types.ts';
 
 type Point = {x: number; z: number};
-export type Destination = {label: string; point: Point};
+export type Destination = {searching?:boolean; label: string; point: Point};
 type TrailContext = {
   level: number;
   mode: ChallengeMode;
@@ -23,6 +23,7 @@ type TrailContext = {
   vaultCleared?: boolean;
 };
 export type TrailHud = {
+  searching?: boolean;
   x: number;
   z: number;
   label: string;
@@ -102,6 +103,7 @@ export function track(c: TrailContext): TrailHud | undefined {
   plot(guards, 'guard');
   const {angle, distance} = bearing(player, dest.point, c.yaw);
   return {
+    searching: dest.id==='cave' && c.cave?.searching,
     x: dest.point.x,
     z: dest.point.z,
     label: dest.label,

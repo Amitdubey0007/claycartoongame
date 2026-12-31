@@ -104,7 +104,7 @@ export function GameHud({
   const bossPct = mini?mini.hp/mini.maxHP*100:hud.bossMaxHP > 0 ? (hud.bossHP / hud.bossMaxHP) * 100 : 0;
 
   return (
-    <div className="hud">
+    <div className="hud" data-indoor={hud.expedition?.inside||undefined}>
       {hud.discovery?.diving&&<div className="underwater-veil" aria-hidden="true"/>}
       {!hud.paused&&hud.feedback&&<div key={hud.feedback.serial}
         className={'impact-label '+hud.feedback.kind} aria-live="polite">{hud.feedback.label}</div>}
@@ -202,6 +202,7 @@ export function GameHud({
         </div>}
         </div>
         {!details&&<div className="quick-progress">
+          {hud.expedition?.hint&&hud.trail?.choice==='cave'&&<span>{hud.expedition.hint}</span>}
           {hud.challengeMode!=='overworld'&&hud.challengeText&&<span>{hud.challengeText}</span>}
           {hud.missionProgress&&hud.challengeMode!=='overworld'&&<span>{hud.missionProgress}</span>}
           {hud.discovery?.vault&&<span>{hud.discovery.detail}</span>}
@@ -228,7 +229,7 @@ export function GameHud({
           {hud.discovery?.marker&&<span className="map-discovery" aria-label="Treasure map destination" style={{left:`${(hud.discovery.marker.x-WORLD_MIN_X)/WORLD_WIDTH*100}%`,top:`${(hud.discovery.marker.z-WORLD_MIN_Z)/WORLD_DEPTH*100}%`}}/>}
           {hud.adventure?.trader&&<span className="map-trader" title="Regional trader" style={{left:`${(hud.adventure.trader.x-WORLD_MIN_X)/WORLD_WIDTH*100}%`,top:`${(hud.adventure.trader.z-WORLD_MIN_Z)/WORLD_DEPTH*100}%`}}/>}
           {hud.adventure?.marker&&<span className="map-adventure" title='World event destination' style={{left:`${(hud.adventure.marker.x-WORLD_MIN_X)/WORLD_WIDTH*100}%`,top:`${(hud.adventure.marker.z-WORLD_MIN_Z)/WORLD_DEPTH*100}%`}}/>}
-          {hud.trail&&<span className="map-target" title={hud.trail.label} style={{left:`${(hud.trail.x-WORLD_MIN_X)/WORLD_WIDTH*100}%`,top:`${(hud.trail.z-WORLD_MIN_Z)/WORLD_DEPTH*100}%`}}/>}
+          {hud.trail&&!hud.trail.searching&&<span className="map-target" title={hud.trail.label} style={{left:`${(hud.trail.x-WORLD_MIN_X)/WORLD_WIDTH*100}%`,top:`${(hud.trail.z-WORLD_MIN_Z)/WORLD_DEPTH*100}%`}}/>}
           <span className="map-player" aria-label="Your position" style={{left:`${Math.max(0,Math.min(100,hud.openWorld.x*100))}%`,top:`${Math.max(0,Math.min(100,hud.openWorld.z*100))}%`}}/>
         </div>
         <small className="world-map-legend">Tap to pin · ★ guardian · ◆ cave · ◎ target</small>

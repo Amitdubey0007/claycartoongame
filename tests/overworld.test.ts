@@ -48,13 +48,18 @@ for(const r of map.regions){
  // Every point in the enclosed cave is inaccessible from all sides at all jump heights.
  for(const y of [-2,0,1,2,3.7,5,10,50])for(let u=-1.5;u<=1.5;u+=.5)for(let v=-2;v<=1.5;v+=.5){const q=pos(u,v,y);assert.ok(r.expedition.blocked(q.x,q.z,q.y),'sealed cave jump/side bypass');}
  const approach=pos(0,-3.5);
+ for(const q of [p.cave,p.gate,p.chest,...p.targets,...p.props]){
+  assert.equal(overworldHeight(q.x,q.z),0,r.plan.theme+' buried quest item');
+ }
+ for(const q of r.plan.coins)assert.ok(!map.blocked(q.x,q.z,q.h),r.plan.theme+' inaccessible coin');
+ assert.ok(!map.blocked(approach.x,approach.z,approach.y),r.plan.theme+' blocked approach');
  assert.ok(!r.expedition.blocked(approach.x,approach.z,approach.y),'gate reachable');
  const npc=new T.Vector3(p.npc.x,p.npc.h,p.npc.z);
  r.expedition.act(npc);
  assert.match(r.expedition.act(approach).message,/Cracked/);
  assert.match(r.expedition.act(approach).message,/opened/);
  for(let v=-3.5;v<=1.5;v+=.25){const q=pos(0,v);assert.ok(!r.expedition.blocked(q.x,q.z,q.y),'unsealed front path blocked');}
- for(const q of p.targets){assert.ok(!r.expedition.blocked(q.x,q.z,q.h),'target blocked after open');assert.match(r.expedition.act(new T.Vector3(q.x,q.h,q.z)).message,/objective/);}
+ for(const q of p.kind==='echo'?p.key.map(i=>p.targets[i]):p.targets){assert.ok(!r.expedition.blocked(q.x,q.z,q.h),'target blocked after open');assert.match(r.expedition.act(new T.Vector3(q.x,q.h,q.z)).message,/objective/);}
  assert.equal(r.expedition.act(npc).reward,p.reward);assert.equal(r.expedition.act(npc).reward,undefined);
  r.expedition.reset(false);
 }
@@ -80,6 +85,11 @@ for(let i=0;i<queue.length;i++){
  }
 }
 for(const r of REGION_PLANS)assert.ok(seen.has(Math.round(r.spawn.x)+','+Math.round(r.spawn.z)),r.theme+' isolated');
+for(const r of map.regions){
+ const {gate,angle}=r.expedition.plan;
+ const x=Math.round(gate.x-Math.sin(angle)*1.1),z=Math.round(gate.z-Math.cos(angle)*1.1);
+ assert.ok(seen.has(x+','+z),r.plan.theme+' isolated cave');
+}
 assert.ok(map.blocked(WORLD_MIN_X-1,0,2));
 map.updateVisibility(START_REGION.x,START_REGION.z);assert.ok(map.regions.some(r=>!r.root.visible));assert.equal(root.children.filter(r=>r.name.startsWith('terrain-')&&r.visible).length,12);
 assert.deepEqual(defaultProfile().openWorld.visited,[]);

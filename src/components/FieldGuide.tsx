@@ -1,3 +1,4 @@
+import {CAVE_CHARMS,cacheId} from '../game/caveTreasure';
 import {useState} from 'react';
 import {DIFFICULTIES, difficultyFor, trophyBook} from '../game/fieldGuide';
 import type {HudSnapshot, WorldSpec} from '../game/types';
@@ -24,7 +25,9 @@ export function Compass({hud, onTrack, onSkip}: {hud: HudSnapshot; onTrack: Trac
               ),
             )}
             <circle r="3" fill="#fffce3" stroke="#183732" />
-            {trail.distance > 0.45 ? (
+            {trail.searching ? (
+              <text y="9" textAnchor="middle" fontSize="26" fontWeight="900" fill="#ffdd75" stroke="#123e39">?</text>
+            ) : trail.distance > 0.45 ? (
               <path
                 transform={`rotate(${trail.angle})`}
                 d="M0 -30 7 -17 0 -20 -7 -17Z"
@@ -38,7 +41,7 @@ export function Compass({hud, onTrack, onSkip}: {hud: HudSnapshot; onTrack: Trac
           </svg>
           <div>
             <strong>
-              {trail.label} · {trail.distance < 0.5 ? 'Here' : Math.round(trail.distance) + ' m'}
+              {trail.label}{!trail.searching && (' · ' + (trail.distance < 0.5 ? 'Here' : Math.round(trail.distance) + ' m'))}
             </strong>
             <select
               aria-label="Track objective"
@@ -80,6 +83,8 @@ export function Compass({hud, onTrack, onSkip}: {hud: HudSnapshot; onTrack: Trac
 }
 
 export function TrophyCase({hud, onClaim}: {hud: HudSnapshot; onClaim: (id: string) => void}) {
+  const caches=hud.profile.caveCaches;
+  const charms=REGION_PLANS.filter(r=>caches.includes(cacheId(r.theme))).map(r=>CAVE_CHARMS[r.theme]);
   const {entries, seals, earned, total, ready} = trophyBook(hud.profile);
   const [showSeals, setShowSeals] = useState(seals.some((s) => s.earned && !s.claimed));
   const available = seals.filter((s) => s.earned && !s.claimed).length;
@@ -92,6 +97,8 @@ export function TrophyCase({hud, onClaim}: {hud: HudSnapshot; onClaim: (id: stri
         </span>
         <span aria-live="polite">{ready ? ready + ' to claim' : 'View collection'}</span>
       </summary>
+      <small>Cave chests · {caches.length}/112 · Kingdom charms · {charms.length}/12</small>
+      {charms.length>0&&<small>{charms.join(' · ')}</small>}
       <div className="book-tabs">
         <button aria-pressed={!showSeals} onClick={() => setShowSeals(false)}>
           Badges {ready > available && '· ' + (ready - available)}

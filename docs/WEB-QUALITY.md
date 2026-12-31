@@ -1,6 +1,13 @@
-# Web release acceptance checklist — 3.2.0
+# Web release acceptance checklist — 3.3.0
 
 The React/Three.js version is the preview target. Unity is not required.
+
+## Hidden cave verification
+
+- `npm run test:exploration` checks the generated campaign forks, six challenge types, retry rules for chimes and timed beacons, chest and guide payments, and save migration.
+- `npm run test:overworld` checks that every regional entrance can be reached from the starting region on foot. All regional coins must be outside sealed rooms. `npm run test:adventure` also checks for overlapping shop and guide prompts.
+- `npm run test:stability` checks the approach and guide height in each actual campaign stage. In Open World it verifies search, discovery, the two hits, eight camera angles, projected head and feet, the chest save and payment on returning to the guide.
+- In a WebGL2 browser, walk through the cracked entrance, jump in the corners, rotate the camera, and leave by the same entrance. Check that the hero stays visible, the roof returns, and the minimap hides the exact pin until discovery.
 
 ## Phase 6C verification
 

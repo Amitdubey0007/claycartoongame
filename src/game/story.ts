@@ -34,8 +34,8 @@ export function chapterScene(level:number,levelName:string):StoryScene{
  {speaker:'Narrator',line:setup,focus:'vista'},{speaker:'Pip',line:reply,focus:'hero'},{speaker:'Narrator',line:levelName+' — '+mission,focus:'vista'}]};
 }
 export function guideScene(theme:Theme,guide:string,brief:string,status:'offer'|'progress'|'complete'|'thanks'):StoryScene{
- const [intro,clue,finish]=lore[theme];
- const beats:StoryBeat[]=status==='offer'?[{speaker:guide,line:intro,focus:'guide'},{speaker:'Pip',line:'Tell me what I can do.',focus:'hero'},{speaker:guide,line:clue+' '+brief,focus:'guide'}]:
+ const [intro,,finish]=lore[theme];
+ const beats:StoryBeat[]=status==='offer'?[{speaker:guide,line:intro,focus:'guide'},{speaker:'Pip',line:'Tell me what I can do.',focus:'hero'},{speaker:guide,line:brief,focus:'guide'},{speaker:guide,line:'Crack the entrance twice. Solve the challenge, open the chest, then come back for your reward.',focus:'guide'}]:
  status==='complete'?[{speaker:guide,line:finish+' '+brief,focus:'guide'},{speaker:'Pip',line:'Keep the light safe. I have more kingdoms to help.',focus:'hero'}]:
  [{speaker:guide,line:status==='thanks'?finish:brief,focus:'guide'}];
  return {id:'guide:'+theme+':'+status,title:guide,kind:'dialogue',index:0,beats};
