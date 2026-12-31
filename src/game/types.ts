@@ -1,3 +1,5 @@
+import type {VillageSave,Legendary} from './village.ts';
+import type {VillageHud} from './villageWorld.ts';
 import type {GuideSave, Difficulty, nextLesson} from './fieldGuide.ts';
 import type {TrailHud} from './trail.ts';
 import type {AdventureSave} from './adventure.ts';
@@ -25,7 +27,7 @@ export type HatId =
 
 export type AccessoryId = 'scarf' | 'goggles' | 'none';
 
-export type WeaponId = 'sword' | 'hammer' | 'wand' | 'crystal' | 'sunstaff' | 'thornaxe' | 'moonlance';
+export type WeaponId = 'sword' | 'hammer' | 'wand' | 'crystal' | 'sunstaff' | 'thornaxe' | 'moonlance' | Legendary;
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type LightingMode = 'cycle' | 'day' | 'dusk' | 'night';
@@ -37,6 +39,7 @@ export type HeroId = 'pip' | 'mage' | 'ninja' | 'robot' | 'dragon' | 'titan';
 export type PetId = 'none' | 'fox' | 'dragon' | 'owl' | 'bot';
 export type ChallengeMode = 'story' | 'free' | 'trial' | 'treasure' | 'endless' | 'bossRush' | 'survival' | 'overworld';
 export interface ExplorerProfile {
+  village:VillageSave;
   guide:GuideSave;
   coins: number;
   xp: number;
@@ -93,6 +96,7 @@ export interface StoreState {
 }
 
 export interface HudSnapshot {
+  village?:VillageHud;
   saveWarning?:string;
   trail?:TrailHud;
   lastSeal?:string;

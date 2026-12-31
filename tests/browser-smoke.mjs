@@ -105,6 +105,15 @@ export async function checkBrowser(page, base = 'http://127.0.0.1:3000/') {
   await el('.quest-details').waitFor();
   await el('.compact-quests button').first().tap();
   console.log('Touch input, map pin and tracker passed.');
+  await el('.adventure-quick-buttons button').filter({hasText: 'Village'}).tap();
+  await page.waitForFunction(() => document.querySelector('.trail select')?.value === 'village');
+  await el('.adventure-quick-buttons button').filter({hasText: 'Pack'}).tap();
+  await el('[aria-label="Inventory tabs"] button').filter({hasText: 'village'}).tap();
+  await el('.hearth-banner').waitFor();
+  assert.equal(await el('.hearth-plans strong').count(), 4);
+  await el('.hearth-journal button').filter({hasText: 'Track rescue'}).tap();
+  await page.waitForFunction(() => document.querySelector('.trail select')?.value === 'rescue');
+  console.log('Touch village guide, construction plans and rescue tracking passed.');
   for (const [width, height] of [
     [390, 844],
     [844, 390],

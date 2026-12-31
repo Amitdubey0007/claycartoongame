@@ -20,7 +20,7 @@ export const SKILLS:{id:SkillId;name:string;description:string;cost:number;paren
 export type ForgedWeapon='thornaxe'|'moonlance';
 export const FORGED:Record<ForgedWeapon,{name:string;cost:Record<Resource,number>}>={thornaxe:{name:'Bramble Axe',cost:{clay:4,wood:5,ore:6,crystal:1,herb:0}},moonlance:{name:'Moonstone Lance',cost:{clay:4,wood:3,ore:5,crystal:6,herb:0}}};
 export const isForgeWeapon=(id:string):id is ForgedWeapon=>Object.hasOwn(FORGED,id);
-const WEAPONS=['sword','hammer','wand','crystal','sunstaff','thornaxe','moonlance'] as const;
+const WEAPONS=['sword','hammer','wand','crystal','sunstaff','thornaxe','moonlance','dawnblade','tidebell'] as const;
 export function forgeWeapon(s:AdventureSave,id:string){if(!isForgeWeapon(id)||s.forged.includes(id))return false;const cost=FORGED[id].cost;if(!RESOURCES.every(r=>s.materials[r]>=cost[r]))return false;for(const r of RESOURCES)s.materials[r]-=cost[r];s.forged.push(id);return true;}
 
 export type AdventureSave={materials:Record<Resource,number>;upgrades:Partial<Record<WeaponId,number>>;forged:ForgedWeapon[];mounts:MountId[];selected:MountId;skills:SkillId[];events:number;potions:number;gathered:Record<string,number>};
@@ -45,7 +45,7 @@ export const hasSkill=(s:AdventureSave|undefined,id:SkillId)=>!!s?.skills.includ
 export function recipe(s:AdventureSave,w:WeaponId){const level=s.upgrades[w]??0;return {clay:2+level*2,wood:w==='wand'||w==='sunstaff'?3+level:1,ore:Math.max(1,2+level*2-(hasSkill(s,'artisan')?1:0)),crystal:1+level,herb:0};}
 export function craft(s:AdventureSave,w:WeaponId){if(!WEAPONS.includes(w)||isForgeWeapon(w)&&!s.forged.includes(w)||(s.upgrades[w]??0)>=3)return false;const cost=recipe(s,w);if(!RESOURCES.every(r=>s.materials[r]>=cost[r]))return false;for(const r of RESOURCES)s.materials[r]-=cost[r];s.upgrades[w]=(s.upgrades[w]??0)+1;return true;}
 export function gather(s:AdventureSave,key:string,resource:Resource,now=Date.now()){if(s.gathered[key]!==undefined&&now-s.gathered[key]<90000)return false;s.gathered[key]=now;s.materials[resource]=Math.min(9999,s.materials[resource]+2+(hasSkill(s,'gatherer')?1:0));return true;}
-export function trade(s:AdventureSave,coins:number,kind:'buy'|'sell',r:Resource){if(!RESOURCES.includes(r))return undefined;if(kind==='buy'&&coins>=6&&s.materials[r]<9999){s.materials[r]++;return coins-6;}if(kind==='sell'&&s.materials[r]>0){s.materials[r]--;return coins+3;}}
+export function trade(s:AdventureSave,coins:number,kind:'buy'|'sell',r:Resource,price=6){if(!RESOURCES.includes(r))return undefined;if(kind==='buy'&&[4,5,6].includes(price)&&coins>=price&&s.materials[r]<9999){s.materials[r]++;return coins-price;}if(kind==='sell'&&s.materials[r]>0){s.materials[r]--;return coins+3;}}
 export function buyMount(s:AdventureSave,id:MountId,coins:number){const m=MOUNTS.find(m=>m.id===id);if(!m||s.mounts.includes(id)||coins<m.cost)return undefined;s.mounts.push(id);return coins-m.cost;}
 export const EVENT_TYPES=[{name:'Lost caravan',detail:'Recover three cargo bundles',reward:18,seconds:48},{name:'Crystal shower',detail:'Gather three fallen star fragments',reward:24,seconds:36},{name:'Wandering spirits',detail:'Follow the three glowing wisps in order',reward:20,seconds:42}] as const;
 export type EventRun={kind:number;until:number;done:number[]};

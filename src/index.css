@@ -1074,3 +1074,52 @@ kbd {
   .wardrobe-top {align-items:start}
   .wardrobe-top .circle {flex:none}
 }
+
+.hearth-banner {
+  margin-top:14px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+  padding:16px;border-radius:18px;background:#375e50;color:#fff8dd;
+  box-shadow:inset 0 -4px #2c4d42;
+}
+.hearth-banner div {flex:1;min-width:54%}
+.hearth-banner small {font-size:10px;letter-spacing:.12em;color:#d9e6b5;font-weight:900}
+.hearth-banner h3 {font-size:25px;margin:0}
+.hearth-banner span {font-weight:800;font-size:12px;background:#274b42;padding:6px 10px;border-radius:9px}
+.hearth-journal progress {accent-color:#388061;max-width:100%}
+.hearth-plans {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:8px}
+.hearth-plans div {padding:11px;background:#f0e4c7;border-radius:14px;display:grid;gap:5px}
+.hearth-plans .built {background:#dce9c2}
+.hearth-plans small {color:#4e5e49;font-size:12px}
+.hearth-note {display:grid;padding:9px;gap:5px;background:#f7e6b8;color:#4e4231;border-radius:12px;font-size:12px;line-height:1.35;margin:5px 0}
+.hearth-note strong {color:#754222}
+.hearth-note button {pointer-events:auto}
+.adventure-quick-buttons button[aria-pressed=true] {background:#39684e;color:#fff9dc}
+.hud .world-map .adventure-quick-buttons {flex-wrap:wrap}
+@media(pointer:coarse),(max-width:700px){
+  .hearth-note {font-size:10px;padding:5px}
+  .objective:has(.quick-act) .hearth-note button {display:none}
+}
+.hearth-map {
+  position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:2px;min-height:86px;background:#88aa79;border-radius:10px;padding:3px;
+}
+.hearth-map button {
+  pointer-events:auto;touch-action:manipulation;border-radius:6px;background:#e4edbe;
+  padding:2px;font-size:10px;font-weight:900;color:#384735;line-height:1;
+}
+.hearth-map .station-3{grid-area:3/1}
+.hearth-map .station-5{grid-area:3/2;background:#b9e8e6}
+.hearth-map .station-6{grid-area:3/3}
+.hearth-map .station-7{grid-area:2/3;background:#f8ddae}
+.hearth-map button[aria-pressed=true]{color:#fff;background:#386048}
+.hearth-map .map-player {pointer-events:none;position:absolute;z-index:1}
+.hearth-map.islands {background:#7cbac3}
+.hearth-map.islands span {position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;width:20%;aspect-ratio:1;background:#f7e5ae;border-radius:50%;color:#583823;font-size:12px;font-weight:900}
+@media(pointer:coarse),(max-width:700px){
+  .hearth-map {min-height:74px}
+  .hearth-map button {font-size:9px}
+  .hud .world-map .adventure-quick-buttons button {padding-inline:4px}
+}
+@media(max-height:400px){
+  .hearth-map {min-height:57px}
+  .hearth-map button {font-size:8px}
+}

@@ -1,6 +1,14 @@
-# Web release acceptance checklist — 3.3.0
+# Web release acceptance checklist — 3.4.0
 
 The React/Three.js version is the preview target. Unity is not required.
+
+## Hearthvale verification
+
+- `npm run test:village` checks old saves, rejected actions, build costs, timed harvests, fishing, dragon stages, island height limits, per-kingdom rewards, trading and legendary unlocks.
+- `npm run test:stability` runs `tests/village-runtime.mjs` against the loaded engine. It walks across the bridge with the joystick, checks the twelve cage sites, exercises interaction prompts, tests landing restrictions and runs two waves in Whisperwood. The test moves the player directly between individual sites and advances timers. It checks that stealth prevents pet attacks and that releasing a villager cannot pay twice.
+- The Chromium smoke test also selects Village, opens the building plans and tracks a rescue by touch. See the browser instructions below.
+- On a phone, check that each map label is easy to tap, that the fishing prompt stays visible in landscape and that the dragon can ascend, land, and depart each island. Check performance in a built village and during a two-wave invasion.
+- Restart with an existing save. Verify that earned mounts, equipment and cave caches survive. Confirm the village persists after returning across the bridge, and reload from the mainland without spawning inside a cage.
 
 ## Hidden cave verification
 

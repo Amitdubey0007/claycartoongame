@@ -50,6 +50,8 @@ export const WEAPON_INFO: Record<
   crystal: { name: 'Crystal Saber', range: 2.7, cool: 0.4, damage: 2 },
   sunstaff: { name: 'Sun Staff', range: 4.15, cool: 0.7, damage: 2 },
   thornaxe:{name:'Bramble Axe',range:2.65,cool:.57,damage:2},
+  dawnblade:{name:'Dawnblade',range:2.8,cool:.34,damage:3},
+  tidebell:{name:'Tidebell Maul',range:2.6,cool:.72,damage:4},
   moonlance:{name:'Moonstone Lance',range:3.45,cool:.48,damage:2},
 };
 
@@ -92,6 +94,8 @@ export const WEAPON_OPTIONS: Array<{
   { value: 'crystal', label: 'Crystal Saber · premium', pack: 'premium_weapons' },
   { value: 'sunstaff', label: 'Sun Staff · premium', pack: 'premium_weapons' },
   {value:'thornaxe',label:'Bramble Axe · forge'},
+  {value:'dawnblade',label:'Dawnblade · legendary'},
+  {value:'tidebell',label:'Tidebell Maul · legendary'},
   {value:'moonlance',label:'Moonstone Lance · forge'},
 ];
 

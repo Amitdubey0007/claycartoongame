@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v3.3.0
+# Claytopia Adventure — Web edition v3.4.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -16,6 +16,21 @@ npm test
 ```
 
 Use Node 24 for the full suite. Run `npm run test:stability` for the focused regressions. The AI Studio preview needs WebGL2. Append `?compat=1` for low graphics and procedural fallback models.
+
+## Phase 6 — Hearthvale and kingdom rescues
+
+Choose **Explore open world**, then **Village**. Follow the compass across Whisperwood’s west bridge. Tap a place on the local map to change your target. Walk up to an object and press **R** or tap the action shown. Dismount before interacting.
+
+- **Settle in.** Take the orange parcel for three wood and three clay. Go to the middle flag on the north side and build the cottage. Rest at the door to heal. Gather or buy materials to build the berry mill, star forge and dragon roost at the other marked lots. Open **Pack → Village** for recipes, progress and tracking.
+- **Grow and fish.** Plant in the three southeast beds and harvest after 35 real seconds. Each harvest yields one herb and two sunberries, or four with the mill. At the north edge of the pond, cast once. Reel during the two seconds the float is gold. Walking away cancels the cast.
+- **Raise Sunwing.** Bring one berry and one honeyfin to the dragon beside the southwest roost. Taming unlocks the dragon companion and selects your dragon mount. Feed at the nest to evolve at bond 3 and 6. The last feeding needs the roost. Your starter mount is still available before taming.
+- **Find the western islands.** Choose the dragon in **Pack → Mounts**. Press **M** to ride, hold **Space** to climb and **Z** to descend. The new flight ceilings in Hearthvale are 6.8, 9.2 and 11.6 metres. Land on clear ground with **M** and take a fragment on each of Honeycloud, Glass Orchard and Polar Crown. Fly east to return.
+- **Rescue a villager.** Track a rescue from the Village tab in each kingdom. Approaching the cage or spending time exploring triggers the invasion. Leave the warning rings, defeat both waves and return to the cage. Freeing the villager pays 18 coins and 30 XP once. Rescued villagers appear in Hearthvale.
+- **Earn standing.** Each kingdom counts its own rescue, cave quest and guardian win. Visitor, Friend, Ally and Champion prices are 6, 5, 4 and 4 coins per material. Selling always pays 3.
+- **Shape a legend.** Use the northwest star forge to make Dawnblade after collecting all three fragments. For the Tidebell Maul, rescue two villagers and collect two sentinel opals. Open World mini-bosses drop one opal per kingdom. These finds stay in your collection.
+- **Bring a companion.** In Wardrobe, equip the fox for pounces, the dragon for ember attacks, the owl for stuns or the bot for interrupts. They help against guards and raiders on foot in Open World and hold fire during stealth.
+
+Village progress, plant times, rescues and rare finds use your existing local save. Reloading resumes from a safe mainland checkpoint or regional spawn. Fishing casts and unfinished invasions reset. These additions target the web game. The models are generated in Three.js and share the game’s clay materials.
 
 ## Hidden cave hunts
 
@@ -56,8 +71,8 @@ Run `npm run test:feel` for timing, effects, audio and graphics scaling checks. 
 - Startup requests 11 of 38 GLBs with up to four concurrent loads. Generated levels load the selected region, and entering Open World loads all remaining packs. After a graphics interruption the game pauses and waits up to five seconds for WebGL restoration. If needed it retries once in compatibility mode.
 
 ## Phase 5 — Mounts, crafting and world economy
-- Explore Open World: press **M** on clear dry ground to summon your selected mount. Emberwing dragon is unlocked initially; Cloudfeather griffin (60 coins) and Copperback beetle (35 coins) unlock at regional traders. Move with WASD/joystick. Hold **Space** to ascend and **Z** to descend on flying mounts; M lands safely and dismounts. Mobile flight buttons are available. Flight is a low-altitude travel mode (up to 3.4 m above riding height) restricted to unobstructed dry routes to protect cave seals and scenery collisions. Dismount before combat and interaction. Mounts use original procedural clay geometry, animated wings, legs and tails.
-- **I** opens the paused inventory, forge, mounts and skills panel. Every region has a physical trader and three resource locations (36 overall). Gather materials with R; nodes regenerate after 90 real-world seconds. Buy/sell at the trader for 6/3 coins each. Brew a healing tonic with two herbs, then use it from your pack.
+- Explore Open World: press **M** on clear dry ground to summon your selected mount. Emberwing dragon is unlocked initially; Cloudfeather griffin (60 coins) and Copperback beetle (35 coins) unlock at regional traders. Move with WASD/joystick. Hold **Space** to ascend and **Z** to descend on flying mounts; M lands safely and dismounts. Mobile flight buttons are available. On the mainland, flight is a low-altitude travel mode (up to 3.4 m above riding height) restricted to unobstructed dry routes to protect cave seals and scenery collisions. Dismount before combat and interaction. Mounts use original procedural clay geometry, animated wings, legs and tails.
+- **I** opens the paused inventory, forge, mounts and skills panel. Every region has a physical trader and three resource locations (36 overall). Gather materials with R; nodes regenerate after 90 real-world seconds. Buy materials for 4–6 coins depending on reputation and sell for 3. Brew a healing tonic with two herbs, then use it from your pack.
 - Forge two original material-exclusive weapons, Bramble Axe and Moonstone Lance, or upgrade your equipped, legitimately unlocked weapon up to rank 3 at the trader. Each rank adds damage against regular enemies and bosses and consumes clay, wood, ore and crystals. Premium weapon entitlements are unchanged.
 - Six skill nodes in three branches (damage/reach, health/speed, gathering/crafting) use one point per 80 lifetime XP; advanced nodes require their parent. Inventory, purchases, learned skills, upgrade ranks and event completion counts save locally.
 - Random timed regional events: lost caravan crates, crystal showers and ordered wandering spirits. Recover three physical event items before the countdown expires; earn coins and XP. The world map marks the trader (gold dot) and next event target (coral diamond). Events start only as the active region is explored; cooldowns and active timers are session state.

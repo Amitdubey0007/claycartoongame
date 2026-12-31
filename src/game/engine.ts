@@ -1,3 +1,7 @@
+import {VillageWorld,inVillage,villageFloor,villageName,stations,skyFlight,type VillageHud} from './villageWorld';
+import {crownDragon} from './villageArt';
+import {RescueCamp,raidLayout} from './rescue';
+import {legendary,dragonStage,dragonNames,dragonHeight,findOpal,shape,petMove,reputation} from './village';
 import {claimTrophy,DIFFICULTIES,difficultyFor,nextLesson,pulse,SEALS,unlockSeal,type Lesson} from './fieldGuide';
 import {track} from './trail';
 import {GameAudio,type Cue} from './gameAudio';
@@ -217,6 +221,36 @@ export class ClaytopiaEngine {
   private worldSpecs: WorldSpec[] = [];
   private stageInfo: Array<StageEntry | null> = [null];
   private adventures=new Map<Biome,AdventureRegion>();
+  private village?:VillageWorld;
+  private camps=new Map<Biome,RescueCamp>();
+  private crown?:(stage:number)=>void;
+  private petReady=0;
+  private camp(){return this.stage===OPEN_WORLD_STAGE&&!this.activeVault?this.camps?.get(this.openRegion??'forest'):undefined;}
+  private villageAction(){
+    if(this.stage===OPEN_WORLD_STAGE&&!this.activeVault&&!this.mounted&&!this.diving)
+      return this.village?.prompt(this.profile,this.player.position,this.time,Date.now());
+  }
+  private villageHud():VillageHud|undefined{
+    if(this.stage!==OPEN_WORLD_STAGE||this.activeVault||!this.village)return;
+    const s=this.profile.village,p=this.player.position,camp=this.camp(),home=inVillage(p.x,p.z);
+    const action=this.villageAction(),rep=reputation(this.profile,this.openRegion??'forest');
+    const free=!this.mounted&&camp?.canFree(p),move=petMove(this.wardrobe.pet,s.bond);
+    const step=dragonStage(s.bond);
+    let hint='Cross the west bridge in Whisperwood.';
+    if(home){
+      if(this.mounted){
+        if(!step)hint='Tame Sunwing to reach the western islands.';
+        else if(this.mounted!=='dragon')hint='Select your dragon in Pack to reach the western islands.';
+        else hint=dragonNames[step]+' · Ascend to '+dragonHeight[step]+' m. Land on an island to collect.';
+      }else if(p.x<-98.5)hint='Ride your dragon back east.';
+      else if(!s.parcel)hint='Look for the orange parcel by the bridge.';
+      else if(!s.buildings.includes('cottage'))hint='Build your cottage at the middle north flag.';
+      else hint='Tap the local map to track a building, garden or pond.';
+    }
+    return {home,area:villageName(p),atForge:!!action?.forge,action:action?.title??(free?'Free '+camp!.layout.name:''),
+      hint:action?.hint??hint,raid:!home?camp?.status:undefined,price:rep.price,standing:rep.title,
+      pet:move?move.name+' · '+(this.time>=this.petReady?'Ready':Math.ceil(this.petReady-this.time)+'s'):undefined};
+  }
   private mountModels=new Map<MountId,MountModel>();
   private mounted?:MountId;
   private rideHeight=1;
@@ -225,6 +259,13 @@ export class ClaytopiaEngine {
   private skill(id:SkillId){return hasSkill(this.profile?.adventure,id);}
   private adventureSite(){return this.stage===OPEN_WORLD_STAGE&&!this.activeVault?this.adventures?.get(this.openRegion??this.currentStage().theme??'forest'):undefined;}
   private rideSafe(x:number,z:number){
+    if(inVillage(x,z)){
+      const h=villageFloor(x,z);
+      const flying=this.mounted==='dragon'&&this.profile.village.bond>0;
+      if(this.village?.blocked(this.profile.village,x,z,flying?this.rideHeight-1:h,.52))return false;
+      if(x< -98.5)return this.mounted?flying&&skyFlight(x,z,this.profile.village.bond,this.rideHeight):h>=5;
+      return h===0;
+    }
     const site=this.activeExpedition();
     if(site&&caveBlocked(site.plan,true,x,z))return false;
     const h=this.heightAt(x,z);return h>=-.12&&inOverworld(x,z,.65)&&[[0,0],[-.35,0],[.35,0],[0,-.35],[0,.35]].every(([dx,dz])=>!this.wallBlocked(x+dx,z+dz,this.heightAt(x+dx,z+dz)));}
@@ -236,12 +277,23 @@ export class ClaytopiaEngine {
   }
   public toggleMount(){
     if(this.paused||this.stage!==OPEN_WORLD_STAGE||this.activeVault||this.diving)return;
-    if(this.mounted){this.stopMount();this.toast('Safely dismounted.');this.emitHud(true);return;}
+    if(this.mounted){
+      const {x,z}=this.player.position;
+      if(inVillage(x,z)&&(villageFloor(x,z)<0||this.village?.blocked(this.profile.village,x,z,villageFloor(x,z),.52))){
+        this.toast('Fly over clear ground on an island or in Hearthvale to land.');return;
+      }
+      this.stopMount();this.toast('Safely dismounted.');this.emitHud(true);return;
+    }
     const p=this.player.position;if(!this.grounded||!this.rideSafe(p.x,p.z)||this.bossAwake&&!this.bossDefeated){this.toast('Mount on clear dry ground away from an active guardian.');return;}
     const s=this.adventureSave(),id=s.selected;if(!s.mounts.includes(id))return;
-    let model=this.mountModels.get(id);if(!model){model=new MountModel(this.worldArt,this.player,id);this.mountModels.set(id,model);}
-    this.bufferedAttack=null;this.mounted=id;this.rideHeight=1;model.root.visible=true;p.y=this.heightAt(p.x,p.z)+1;
-    this.sneaking=false;this.dodgeTime=0;this.pendingImpact=undefined;this.strike=0;this.jumpQueued=false;this.vy=0;this.toast(MOUNTS.find(m=>m.id===id)!.name+' mounted. Space ascend · Z descend · M dismount.');this.emitHud(true);
+    if(p.x<-98.5&&id!=='dragon'){this.toast('Select your dragon to leave the islands.');return;}
+    let model=this.mountModels.get(id);if(!model){model=new MountModel(this.worldArt,this.player,id);this.mountModels.set(id,model);
+      if(id==='dragon')this.crown=crownDragon(this.worldArt,model.root);
+    }
+    if(id==='dragon')this.crown?.(dragonStage(this.profile.village.bond));
+    this.bufferedAttack=null;this.mounted=id;model.root.visible=true;p.y=this.heightAt(p.x,p.z)+1;
+    this.rideHeight=p.x< -98.5?p.y:1;
+    this.sneaking=false;this.dodgeTime=0;this.pendingImpact=undefined;this.strike=0;this.jumpQueued=false;this.vy=0;this.toast((id==='dragon'&&this.profile.village.bond?dragonNames[dragonStage(this.profile.village.bond)]:MOUNTS.find(m=>m.id===id)!.name)+' mounted. Space ascend · Z descend · M dismount.');this.emitHud(true);
   }
   public toggleAdventure(){
     if(this.loadingStage||this.graphicsLost)return;
@@ -253,11 +305,20 @@ export class ClaytopiaEngine {
     if(!this.adventurePanel)return;
     const s=this.adventureSave(),near=!!this.adventureSite()?.hud(this.player.position,this.time).shopNear;
     let ok=false;const before=this.maxHealth();
+    if(kind==='track'&&this.adventureSite()&&['village','sky','rescue'].includes(id)){
+      this.toggleAdventure();this.trackQuest(id);return;
+    }
+    if(kind==='shape'&&this.villageAction()?.forge){
+      const result=shape(this.profile,id);
+      if(result.equip){this.updateWardrobe('weapon',result.equip);saveProfile(this.profile);this.sound('reward');}
+      this.toast(result.message);this.emitHud(true);return;
+    }
+    if(kind==='equip'&&legendary(id)&&this.profile.village.legends.includes(id)){this.updateWardrobe('weapon',id);ok=true;}
     if(kind==='learn')ok=learn(s,id as SkillId,this.profile.xp);
     if(kind==='forge'&&near)ok=forgeWeapon(s,id);
     if(kind==='equip'&&isForgeWeapon(id)&&s.forged.includes(id)){this.updateWardrobe('weapon',id);ok=true;}
     if(kind==='craft'&&near)ok=this.allowedOption('weapon',this.wardrobe.weapon)&&craft(s,this.wardrobe.weapon);
-    if((kind==='buy'||kind==='sell')&&near){const n=trade(s,this.profile.coins,kind,id as Resource);if(n!==undefined){this.profile.coins=n;ok=true;}}
+    if((kind==='buy'||kind==='sell')&&near){const n=trade(s,this.profile.coins,kind,id as Resource,reputation(this.profile,this.openRegion??'forest').price);if(n!==undefined){this.profile.coins=n;ok=true;}}
     if(kind==='mount'&&near){const n=buyMount(s,id as MountId,this.profile.coins);if(n!==undefined){this.profile.coins=n;ok=true;}}
     if(kind==='select'&&s.mounts.includes(id as MountId)){s.selected=id as MountId;ok=true;}
     if(kind==='brew'&&near&&s.materials.herb>=2&&s.potions<99){s.materials.herb-=2;s.potions++;ok=true;}
@@ -276,12 +337,21 @@ export class ClaytopiaEngine {
     site.update(s,this.player.position,this.time);this.emitHud(true);return true;
   }
   private adventureTick(){
+    if(this.stage===OPEN_WORLD_STAGE&&!this.activeVault){
+      const p=this.player.position;
+      this.village?.tick(p,this.profile.village,this.time,Date.now(),!!this.mounted);
+      if(inVillage(p.x,p.z)&&this.tracked==='auto'&&!this.profile.village.parcel)this.tracked='village';
+      const quiet=!!this.mounted||this.diving||this.bossAwake&&!this.bossDefeated||inVillage(p.x,p.z)||!!this.activeExpedition()?.cutaway;
+      const msg=this.camp()?.tick(p,this.time,quiet,e=>{this.nav.delete(e.g);this.impulses.delete(e.g);});
+      if(msg){this.toast(msg);if(this.tracked==='auto')this.tracked='rescue';}
+    }
     const site=this.adventureSite();if(site)site.update(this.adventureSave(),this.player.position,this.time);
     if(this.mounted)this.mountModels.get(this.mounted)?.tick(this.time,Math.hypot(this.velX,this.velZ),this.rideHeight>1.15);
   }
   private adventureHud(){
     const site=this.adventureSite();if(!site)return undefined;
-    const h=site.hud(this.player.position,this.time);return {...h,mount:this.mounted,altitude:Math.max(0,this.rideHeight-1),action:this.mounted?'':h.action};
+    const p=this.player.position,h=site.hud(p,this.time);
+    return {...h,mount:this.mounted,altitude:inVillage(p.x,p.z)?this.rideHeight:Math.max(0,this.rideHeight-1),action:this.mounted?'':h.action};
   }
   private discoveries=new Map<Biome,RegionDiscovery>();
   private vaultCache=new Map<Biome,{room:VaultRoom;boss:BossFight}>();
@@ -712,7 +782,7 @@ export class ClaytopiaEngine {
     if(['scarf','goggles','none'].includes(saved.accessory))w.accessory=saved.accessory;
     if(['cycle','day','dusk','night'].includes(saved.lighting))w.lighting=saved.lighting;
     if(['low','medium','high'].includes(saved.graphics))w.graphics=saved.graphics;
-    if(isForgeWeapon(saved.weapon)?this.profile.adventure?.forged.includes(saved.weapon):
+    if(legendary(saved.weapon)?this.profile.village.legends.includes(saved.weapon):isForgeWeapon(saved.weapon)?this.profile.adventure?.forged.includes(saved.weapon):
       WEAPON_OPTIONS.some(o=>o.value===saved.weapon))w.weapon=saved.weapon;
     const legacy=readSave('claytopia.completed',Array.isArray)??[];
     for(const v of [...legacy,...this.profile.completedStages??[]]){
@@ -1626,7 +1696,20 @@ export class ClaytopiaEngine {
     this.blob(this.yellow,0,-.76,0,.19,.065,.08,moonlance);
     this.blob(this.blue,0,-1.0,0,.12,.28,.075,moonlance);
     this.blob(this.cream,0,-1.14,.04,.053,.15,.035,moonlance);
-    this.equipMeshes = { sword, hammer, wand, crystal, sunstaff, thornaxe, moonlance };
+    const dawnblade=this.group(0,0,0,hand),tidebell=this.group(0,0,0,hand);
+    this.blob(this.violet,0,-.2,0,.077,.32,.077,dawnblade);
+    this.blob(this.yellow,0,-.65,0,.15,.55,.084,dawnblade);
+    this.blob(this.cream,0,-.8,.055,.075,.40,.043,dawnblade);
+    this.blob(this.blue,0,-.28,0,.29,.08,.12,dawnblade);
+    this.blob(this.yellow,0,-.29,.12,.094,.094,.065,dawnblade);
+    this.blob(this.bark,0,-.32,0,.078,.47,.078,tidebell);
+    this.blob(this.blue,0,-.76,0,.44,.25,.24,tidebell);
+    for(const side of [-1,1]){
+      this.blob(this.yellow,side*.31,-.76,0,.087,.26,.25,tidebell);
+      this.blob(this.violet,side*.41,-.76,0,.105,.22,.21,tidebell);
+    }
+    this.blob(this.cream,0,-.76,.2,.1,.13,.07,tidebell);
+    this.equipMeshes = { sword, hammer, wand, crystal, sunstaff, thornaxe, moonlance, dawnblade, tidebell };
     this.weaponGrip=hand;
     this.studioHero=this.studio?.makeHero(this.body);
     if(this.studioHero){
@@ -1700,7 +1783,7 @@ export class ClaytopiaEngine {
 
     const meadow = this.group(0, 0, 0);
     for (const o of [...this.scene.children]) {
-      if (o !== meadow && o !== this.player && o !== this.sea && !(o instanceof T.Light)) {
+      if (o !== meadow && o !== this.player && o !== this.petModel && o !== this.sea && !(o instanceof T.Light)) {
         meadow.add(o);
       }
     }
@@ -2670,6 +2753,7 @@ export class ClaytopiaEngine {
     const root=this.group(0,0,0);
     root.name='continuous-overworld';
     const map=this.overworld=new OverworldMap(this.worldArt,root);
+    this.village=new VillageWorld(this.worldArt,root);
     const coins:CoinItem[]=[],enemies:WorldEnemy[]=[],powerups:PowerupItem[]=[],hazards:WorldHazard[]=[];
     for(const region of map.regions){
       const p=region.plan,theme=p.theme,palette=ENVIRONMENT[theme];
@@ -2733,6 +2817,10 @@ export class ClaytopiaEngine {
       discovery.update(this.discoverySave(),new T.Vector3(10000,0,10000),this.time,0,false);
       const adventure=new AdventureRegion(this.worldArt,region.root,p,adventureLayout(p,(x,z,y)=>map.blocked(x,z,y),[...reserved,...placements,...layout.tasks,layout.map,layout.entrance]));
       map.solids.addScene(adventure.shop);
+      const raid=raidLayout(p,(x,z,y)=>map.blocked(x,z,y),[...reserved,...placements,...layout.tasks,layout.map,layout.entrance,
+        adventure.layout.shop,...adventure.layout.resources,...adventure.layout.routes.flat()]);
+      const camp=new RescueCamp(this.worldArt,region.root,p,raid);
+      this.camps.set(theme,camp);dynamic.add(camp.root);
       adventure.nextEvent=this.time+15;this.adventures.set(theme,adventure);dynamic.add(adventure.root);
       this.batchStatic(region.root,dynamic);
       court.name='guardian-court-'+theme;
@@ -2774,6 +2862,7 @@ export class ClaytopiaEngine {
     this.nextCheckpoint=this.time+4;
     const {x,y,z}=this.player.position,open=this.profile.openWorld,info=this.currentStage();
     if(open.checkpoint&&Math.hypot(open.checkpoint.x-x,open.checkpoint.z-z)<.3)return;
+    if(this.camp()?.unsafeCheckpoint(x,z))return;
     const h=safeGround(this.overworld,open.region,{x,z},info.enemies,info.hazards);
     if(h===undefined||Math.abs(y-h)>.12)return;
     open.checkpoint={x,z};saveProfile(this.profile);
@@ -2781,6 +2870,9 @@ export class ClaytopiaEngine {
 
   private resetOverworld(){
     if(!this.overworld)return;
+    for(const camp of this.camps.values())camp.reset(this.profile);
+    if(this.village)this.village.fishing.bite=0;
+    this.petReady=0;
     const open=this.profile.openWorld;
     const p=REGION_PLANS.find(r=>r.theme===open.region)??START_REGION;
     this.player.position.set(p.spawn.x,p.spawn.h,p.spawn.z);
@@ -2794,11 +2886,12 @@ export class ClaytopiaEngine {
     if(open.checkpoint){
       const info=this.currentStage();
       const y=safeGround(this.overworld,open.region,open.checkpoint,info.enemies,info.hazards);
-      if(y!==undefined)this.player.position.set(open.checkpoint.x,y,open.checkpoint.z);
+      if(y!==undefined&&!this.camps.get(open.region)?.unsafeCheckpoint(open.checkpoint.x,open.checkpoint.z))this.player.position.set(open.checkpoint.x,y,open.checkpoint.z);
       else delete open.checkpoint;
     }
     this.nextCheckpoint=this.time+4;
     this.openRegion=undefined;this.syncOverworld(true);
+    this.village?.tick(this.player.position,this.profile.village,this.time,Date.now(),false);
   }
 
   private sound(cue:Cue,pitch=1){
@@ -2942,6 +3035,17 @@ export class ClaytopiaEngine {
   public interact(){
     if(!this.playing())return;
     if(this.mounted){this.toast('Dismount before exploring or interacting.');return;}
+    const action=this.villageAction();
+    if(action?.forge){this.toggleAdventure();return;}
+    const result=action?.run()??this.camp()?.release(this.profile,this.player.position);
+    if(result){
+      if(result.heal)this.health=this.maxHealth();
+      if(result.ok){
+        saveProfile(this.profile);this.sound('reward');
+        this.village?.tick(this.player.position,this.profile.village,this.time,Date.now(),false);
+      }
+      this.toast(result.message);this.emitHud(true);return;
+    }
     if(this.adventureInteract())return;
     if(this.discoveryInteract())return;
     const site=this.activeExpedition();if(site)this.expeditionEvent(site.act(this.player.position));
@@ -3036,6 +3140,7 @@ export class ClaytopiaEngine {
       const opt = HAT_OPTIONS.find((o) => o.value === val);
       return !opt?.pack || this.hasPack(opt.pack);
     }
+    if(legendary(val))return this.profile.village.legends.includes(val);
     if(isForgeWeapon(val))return !!this.profile.adventure?.forged.includes(val);
     const opt = WEAPON_OPTIONS.find((o) => o.value === val);
     return !!opt&&(!opt.pack || this.hasPack(opt.pack));
@@ -3218,7 +3323,8 @@ export class ClaytopiaEngine {
   private staticBlocked(x:number,z:number,y:number){
     if(this.activeVault)return this.activeVault.room.blocked(x,z);
     if(this.stage===OPEN_WORLD_STAGE){
-      if(!inOverworld(x,z,.35))return true;
+      if(inVillage(x,z))return villageFloor(x,z)<0||!!this.village?.blocked(this.profile.village,x,z,y);
+      if(!inOverworld(x,z,.35)||this.camp()?.blocks(x,z,y))return true;
       return !!this.overworld?.solids.blocked(x,z,y)||!!this.overworld?.regions.some(r=>Math.hypot(r.plan.x-x,r.plan.z-z)<23&&r.expedition.blocked(x,z,y));
     }
     if(this.stage===1&&this.gateFace.visible&&Math.abs(x)<1.26&&Math.abs(z+8.91)<.39&&y<2.1)return true;
@@ -3231,6 +3337,7 @@ export class ClaytopiaEngine {
     if(floor>-4&&y<floor+r)return true;
     if(this.scenery()?.pointBlocked(x,y,z,r))return true;
     if(this.stage===OPEN_WORLD_STAGE){
+      if(this.camp()?.blocks(x,z,y,r)||inVillage(x,z)&&this.village?.blocked(this.profile.village,x,z,y,r))return true;
       if(this.overworld?.regions.some(q=>Math.hypot(q.plan.x-x,q.plan.z-z)<23&&q.expedition.cameraBlocked(x,y,z,r,combat)))return true;
     }else if(this.activeExpedition()?.cameraBlocked(x,y,z,r,combat))return true;
     if(this.stage===1&&this.gateFace.visible&&Math.abs(x)<1.1+r&&Math.abs(z+8.91)<.18+r&&y+r>0&&y-r<2.1)return true;
@@ -3238,7 +3345,10 @@ export class ClaytopiaEngine {
   }
   private wallBlocked(x:number,z:number,y:number){
     if(this.activeVault)return this.activeVault.room.blocked(x,z);
-    if(this.stage===OPEN_WORLD_STAGE)return !!this.overworld?.blocked(x,z,y);
+    if(this.stage===OPEN_WORLD_STAGE){
+      if(inVillage(x,z))return this.staticBlocked(x,z,y);
+      return !!this.camp()?.blocks(x,z,y)||!!this.overworld?.blocked(x,z,y);
+    }
     return this.staticBlocked(x,z,y)||!!this.activeExpedition()?.objectBlocked(x,z,y);
   }
   private clearCombatLine(x:number,y:number,z:number,tx:number,ty:number,tz:number,includeEnd=false){
@@ -3339,7 +3449,7 @@ export class ClaytopiaEngine {
   }
   private heightAt(x: number, z: number): number {
     if(this.activeVault)return this.activeVault.room.height(x,z);
-    if(this.stage===OPEN_WORLD_STAGE)return overworldHeight(x,z);
+    if(this.stage===OPEN_WORLD_STAGE)return inVillage(x,z)?villageFloor(x,z):overworldHeight(x,z);
     const side=this.activeExpedition()?.plan.floors.find(p=>this.floorContains(p,x,z));
     if(side)return side.h;
     if (this.stage >= 5) {
@@ -3395,7 +3505,7 @@ export class ClaytopiaEngine {
     const spot=this.profile.openWorld?.checkpoint;
     const ground=this.stage===OPEN_WORLD_STAGE&&!this.activeVault&&spot&&this.overworld
       ?safeGround(this.overworld,this.profile.openWorld.region,spot,this.currentStage().enemies,this.currentStage().hazards):undefined;
-    if(spot&&ground!==undefined&&!this.currentStage().enemies?.some(e=>e.alive&&Math.hypot(e.g.position.x-spot.x,e.g.position.z-spot.z)<4)){
+    if(spot&&ground!==undefined&&!this.camp()?.unsafeCheckpoint(spot.x,spot.z)&&!this.currentStage().enemies?.some(e=>e.alive&&Math.hypot(e.g.position.x-spot.x,e.g.position.z-spot.z)<4)){
       this.player.position.set(spot.x,ground,spot.z);
     } else if (this.stage === 2 && this.checkpoint && !this.wallBlocked(0,-6.2,0)) {
       this.player.position.set(0, 0, -6.2);
@@ -3648,11 +3758,13 @@ export class ClaytopiaEngine {
         }
       }
     }
-    for(const e of info.enemies||[]){if(e.alive||!e.deathAnimation)continue;
+    const camp=this.camp();
+    const roster=camp?[...(info.enemies??[]),...camp.enemies]:info.enemies??[];
+    for(const e of roster){if(e.alive||!e.deathAnimation)continue;
       e.deathAnimation=Math.max(0,e.deathAnimation-dt);poseCreature(e.rig?.body??e.b,dt,'defeat');
       e.b.scale.y=damp(e.b.scale.y,.22,dt,9);if(!e.deathAnimation)e.g.visible=false;
     }
-    const squad=(info.enemies||[]).filter(e=>e.alive&&(this.stage!==OPEN_WORLD_STAGE||e.region===info.theme));
+    const squad=roster.filter(e=>e.alive&&(this.stage!==OPEN_WORLD_STAGE||e.region===info.theme));
     const senses=squad.map((e,id)=>{
       const dx=this.player.position.x-e.g.position.x,dz=this.player.position.z-e.g.position.z,d=Math.hypot(dx,dz);
       const eligible=Math.abs(this.player.position.y-e.h)<1;
@@ -3772,12 +3884,7 @@ export class ClaytopiaEngine {
         }
         if(e.hp>0&&e.attackPhase!=='recovery'){e.attackPhase='recovery';e.t=.75;}
 
-        if(!e.hp){
-          const paid=this.awardKill(info.enemies!.indexOf(e),elite);
-          e.alive=false;this.nav.delete(e.g);this.impulses.delete(e.g);e.deathAnimation=.48;
-          const name=elite?(e.eliteName??'Mini-boss'):'Guard';
-          this.toast(name+' defeated!'+(paid?(elite?' +20 XP':' +8 XP'):''));
-        }
+        if(!e.hp)this.finishGuard(e);
       }
     }
     if (info.fight) this.bossBattle(dt, attacking);
@@ -4072,10 +4179,46 @@ export class ClaytopiaEngine {
     }
   }
 
+  private finishGuard(e:WorldEnemy){
+    const index=this.currentStage().enemies?.indexOf(e)??-1,elite=e.role==='elite';
+    const paid=index>=0&&this.awardKill(index,elite);
+    e.alive=false;this.nav.delete(e.g);this.impulses.delete(e.g);e.deathAnimation=.48;
+    if(e.warning)e.warning.visible=false;
+    const opal=elite&&this.stage===OPEN_WORLD_STAGE&&e.region&&findOpal(this.profile,e.region);
+    if(opal)saveProfile(this.profile);
+    const name=elite?(e.eliteName??'Mini-boss'):index<0?'Raider':'Guard';
+    this.toast(name+' defeated!'+(paid?(elite?' +20 XP':' +8 XP'):'')+(opal?' · Sentinel opal!':''));
+  }
+  private petAttack(){
+    if(this.stage!==OPEN_WORLD_STAGE||this.activeVault||this.mounted||this.diving||this.sneaking||this.time<this.petReady)return;
+    const move=petMove(this.wardrobe.pet,this.profile.village.bond);
+    if(!move)return;
+    const p=this.player.position,info=this.currentStage();
+    let range=move.reach,foe:WorldEnemy|undefined;
+    for(const group of [info.enemies,this.camp()?.enemies]){
+      for(const e of group??[]){
+        if(!e.alive||e.region!==info.theme||Math.abs(p.y-e.h)>1)continue;
+        const d=Math.hypot(e.g.position.x-p.x,e.g.position.z-p.z);
+        if(d<=range&&this.enemyLine(e.g,e.h)){foe=e;range=d;}
+      }
+    }
+    if(!foe)return;
+    this.petReady=this.time+move.cool;
+    this.petModel.position.lerp(foe.g.position,.7);
+    const hit=Math.min(move.power,foe.hp);foe.hp-=hit;
+    this.burst(foe.g.position.clone().add(new T.Vector3(0,.78,0)),'magic');
+    this.signal(move.name+'  −'+hit,'hit');this.sound('hit');
+    if(!foe.hp)this.finishGuard(foe);
+    else if(this.wardrobe.pet==='owl'||this.wardrobe.pet==='bot'){
+      foe.attackPhase='recovery';foe.t=this.wardrobe.pet==='owl'?1.35:.8;
+      if(foe.warning)foe.warning.visible=false;
+    }
+  }
   private petTick(dt:number){
     if(this.wardrobe.pet==='none')return;
     this.petModel.position.lerp(this.player.position.clone().add(new T.Vector3(.75,.12+Math.sin(this.time*4)*.08,.42)),1-Math.exp(-dt*9));
     this.petModel.rotation.y=this.player.rotation.y;
+    this.petAttack();
     this.petTimer+=dt;
     if(this.petTimer<12)return;
     this.petTimer=0;
@@ -4203,7 +4346,7 @@ export class ClaytopiaEngine {
         (this.keys.shift ? 7 : 4.8) * (this.speedTime > 0 ? 1.26 : 1)*(this.wardrobe.hero==='ninja'?1.16:1)*(this.keys.control ? .58:1)*(this.sneaking?.48:1);
       if(this.ability('swift'))speed*=1.08;
       if(this.skill('endurance'))speed*=1.10;
-      if(this.mounted)speed=MOUNTS.find(m=>m.id===this.mounted)!.speed;
+      if(this.mounted)speed=MOUNTS.find(m=>m.id===this.mounted)!.speed+(this.mounted==='dragon'?dragonStage(this.profile.village.bond)*.6:0);
       if(swimming)speed=Math.min(speed,this.diving?2.25:2.65);else if(climbing)speed=Math.min(speed,1.9);
       if (moving) {
         const len = Math.max(1, Math.hypot(dx, dz));
@@ -4286,8 +4429,18 @@ export class ClaytopiaEngine {
       const wetFloor=this.stage===OPEN_WORLD_STAGE&&!this.activeVault&&traversalAt(footX,footZ)==='swim'&&py<=SWIM_SITE.water+.2;
       const floor=Math.max(wetFloor?(this.diving?Math.max(this.heightAt(footX,footZ)+.20,-2.23):SWIM_SITE.water-.19):this.heightAt(footX,footZ),solids?.support(footX,footZ,py)??-Infinity,objectFloor??-Infinity);
       if(this.mounted){
-        this.rideHeight=rideAltitude(this.mounted,this.rideHeight,dt,!!this.keys[' '],!!this.keys.z);
-        this.player.position.y=this.heightAt(footX,footZ)+this.rideHeight;this.vy=0;this.grounded=true;this.jumps=0;
+        const bond=this.profile.village.bond;
+        if(this.mounted==='dragon'&&bond&&inVillage(footX,footZ)){
+          const floor=footX< -98.5?Math.max(4.8,villageFloor(footX,footZ)+1):1;
+          const delta=(Number(!!this.keys[' '])-Number(!!this.keys.z))*dt*3.6;
+          const next=Math.max(floor,Math.min(dragonHeight[dragonStage(bond)],this.rideHeight+delta));
+          if(next>=this.rideHeight||!this.village?.blocked(this.profile.village,footX,footZ,next-1,.52))this.rideHeight=next;
+          this.player.position.y=this.rideHeight;
+        }else{
+          this.rideHeight=rideAltitude(this.mounted,this.rideHeight,dt,!!this.keys[' '],!!this.keys.z);
+          this.player.position.y=this.heightAt(footX,footZ)+this.rideHeight;
+        }
+        this.vy=0;this.grounded=true;this.jumps=0;
       }else{
       if(wetFloor){this.grounded=true;this.vy=0;this.jumps=0;this.locomotion='swim';}
       if (this.grounded && floor < this.player.position.y - 0.2) {
@@ -4754,11 +4907,14 @@ export class ClaytopiaEngine {
       level:this.stage,mode:this.challengeMode,info,player,yaw:this.orbitYaw,choice:this.tracked,
       boss:boss&&!this.bossDefeated?boss.g.position:undefined,awake:this.bossAwake,gate,
       emeralds:this.treasureItems.filter(g=>g.visible).map(g=>g.position),cave,discovery,adventure,
+      stations:this.adventureSite()&&inVillage(player.x,player.z)?stations:undefined,
+      village:this.adventureSite()?this.village?.destination(this.profile.village,player):undefined,
+      sky:this.adventureSite()?this.village?.sky(this.profile.village,player):undefined,rescue:this.camp()?.target,
       pin:this.pin&&region?{label:region.name,point:region.spawn}:undefined,
       vaultCleared:!!info.theme&&!!this.profile.discovery?.vaults.includes(info.theme),
     });
     if(!this.activeVault)this.tracked=trail?.choice??'auto';
-    const lesson=trail?.choice!=='cave'&&!this.activeVault&&!this.mounted&&!this.diving&&(!this.bossAwake||this.bossDefeated)&&this.trainingEnabled()
+    const lesson=!(this.stage===OPEN_WORLD_STAGE&&(inVillage(player.x,player.z)||['village','sky','rescue'].includes(this.tracked)))&&trail?.choice!=='cave'&&!this.activeVault&&!this.mounted&&!this.diving&&(!this.bossAwake||this.bossDefeated)&&this.trainingEnabled()
       ?nextLesson(this.profile.guide,this.canFight(),!!cave,!!trail?.options.some(t=>t.id==='coin')):undefined;
     return {trail,lesson};
   }
@@ -4802,7 +4958,7 @@ export class ClaytopiaEngine {
       missionProgress:this.missionProgress(),
       storyScene:this.storyScene,
       expedition:this.activeExpedition()?.status(this.player.position),
-      discovery,adventure,adventurePanel:this.adventurePanel,journalVisible:this.journalVisible,
+      discovery,adventure,village:this.villageHud(),adventurePanel:this.adventurePanel,journalVisible:this.journalVisible,
       openWorld:this.stage===OPEN_WORLD_STAGE&&!this.activeVault?{x:(this.player.position.x-WORLD_MIN_X)/WORLD_WIDTH,z:(this.player.position.z-WORLD_MIN_Z)/WORLD_DEPTH,region:info.theme||'forest',visited:[...this.profile.openWorld.visited],quests:[...this.profile.openWorld.quests],bosses:[...this.profile.openWorld.bosses]}:undefined,
       score: this.currentScore(),
       totalCoins: info.coins.length,

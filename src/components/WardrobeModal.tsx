@@ -1,3 +1,4 @@
+import {legendary} from '../game/village';
 import {DIFFICULTIES,type Difficulty} from '../game/fieldGuide';
 import {isForgeWeapon} from '../game/adventure';
 import {
@@ -138,7 +139,7 @@ export function WardrobeModal({
                 <option
                   key={opt.value}
                   value={opt.value}
-                  disabled={!hasPack(opt.pack)||isForgeWeapon(opt.value)&&!profile.adventure?.forged.includes(opt.value)}
+                  disabled={!hasPack(opt.pack)||legendary(opt.value)&&!profile.village.legends.includes(opt.value)||isForgeWeapon(opt.value)&&!profile.adventure?.forged.includes(opt.value)}
                 >
                   {opt.label}
                 </option>

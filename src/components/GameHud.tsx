@@ -1,3 +1,4 @@
+import {HearthMap} from './HearthMap';
 import {Compass,type TrackQuest} from './FieldGuide';
 import { useEffect,useMemo,useRef,useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
@@ -39,7 +40,7 @@ export function GameHud({
 }: GameHudProps) {
   const [details,setDetails]=useState(false);
   useEffect(()=>setDetails(false),[hud.stage,hud.discovery?.vault]);
-  const nearby=hud.adventure?.mount?'':hud.adventure?.action||hud.discovery?.action||hud.expedition?.action;
+  const nearby=hud.adventure?.mount?'':hud.village?.action||hud.adventure?.action||hud.discovery?.action||hud.expedition?.action;
   const journal=!!hud.journalVisible;
   const joystickRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLDivElement | null>(null);
@@ -114,7 +115,7 @@ export function GameHud({
           <div>
             <h1>Claytopia</h1>
             <div className="subtitle" id="stageName">
-              {hud.stageName}
+              {hud.village?.home?hud.village.area:hud.stageName}
             </div>
             {hud.climateLabel&&<div className="climate-label">{hud.climateLabel}{hud.scaled?' · Auto '+hud.renderTier:''}</div>}
           </div>
@@ -162,13 +163,20 @@ export function GameHud({
       <div className={'objective'+(details?' expanded':'')}>
         <div className="compact-quests">
           <button aria-expanded={details} onClick={()=>setDetails(!details)}>
-            {details?'Hide details ▴':'Quest details ▾'}
+            {details?'Hide details ▴':hud.village?.home?'Village details ▾':'Quest details ▾'}
           </button>
           {!hud.paused&&!details&&nearby&&<button className="quick-act" onClick={onInteract}>{nearby}</button>}
           {!details&&hud.discovery?.canDive&&<button className="quick-act" onClick={()=>onTouchKey('x',true,true)}>{hud.discovery.diving?'Surface · '+Math.ceil(hud.discovery.air??0)+'s':'Dive'}</button>}
         </div>
         <Compass hud={hud} onTrack={onTrack} onSkip={onSkipTutorial}/>
-        <div className="quest-details">
+        {hud.village&&(hud.village.home||hud.village.raid||hud.trail?.choice==='village')&&
+          <div className="hearth-note">
+            <strong>{hud.village.home?hud.village.area:hud.village.raid?'Kingdom rescue':'Find Hearthvale'}</strong>
+            {hud.village.home&&details&&<span>{hud.profile.village.berries} berries · {hud.profile.village.fish} fish · Bond {hud.profile.village.bond}/6 · {hud.profile.village.stars.length}/3 fragments</span>}
+            <span>{hud.village.home?hud.village.hint:hud.village.raid||hud.village.hint}</span>
+            {!hud.paused&&hud.village.action&&<button className="expedition-action" onClick={onInteract}><kbd>R</kbd> {hud.village.action}</button>}
+          </div>}
+        {!hud.village?.home&&<div className="quest-details">
         <small>{hud.challengeText||hud.biomeName}</small>
         <div
           id="progress"
@@ -200,7 +208,7 @@ export function GameHud({
           {hud.discovery.canDive&&<button className="expedition-action dive-command" onClick={()=>onTouchKey('x',true,true)}><kbd>X</kbd> {hud.discovery.diving?'Surface':'Dive'}</button>}
           {hud.discovery.diving&&<div className="air-meter" role="meter" aria-label="Air remaining" aria-valuemin={0} aria-valuemax={hud.discovery.airMax??16} aria-valuenow={hud.discovery.air??0}><span>Air {Math.ceil(hud.discovery.air??0)}s</span><i style={{width:`${100*(hud.discovery.air??0)/(hud.discovery.airMax??16)}%`}}/></div>}
         </div>}
-        </div>
+        </div>}
         {!details&&<div className="quick-progress">
           {hud.expedition?.hint&&hud.trail?.choice==='cave'&&<span>{hud.expedition.hint}</span>}
           {hud.challengeMode!=='overworld'&&hud.challengeText&&<span>{hud.challengeText}</span>}
@@ -218,6 +226,7 @@ export function GameHud({
         {ABILITIES.map(a=><div key={a.id} className="ability-row"><div><strong>{a.name}</strong><small>{a.description}</small></div><span className={abilityUnlocked(hud.profile.discovery,a.id)?'ability-on':''}>{abilityUnlocked(hud.profile.discovery,a.id)?'Unlocked':a.requirement+' vaults'}</span></div>)}
       </aside></div>}
       {hud.openWorld&&<div className="world-map" aria-label="Open world region map">
+        {hud.village?.home?<HearthMap hud={hud} onTrack={onTrack}/>:<>
         <div className="world-map-title"><strong>World map</strong><small>{hud.openWorld.visited.length}/12 discovered</small></div>
         <div className="world-map-grid">
           {REGION_PLANS.map(r=>{
@@ -229,13 +238,13 @@ export function GameHud({
           {hud.discovery?.marker&&<span className="map-discovery" aria-label="Treasure map destination" style={{left:`${(hud.discovery.marker.x-WORLD_MIN_X)/WORLD_WIDTH*100}%`,top:`${(hud.discovery.marker.z-WORLD_MIN_Z)/WORLD_DEPTH*100}%`}}/>}
           {hud.adventure?.trader&&<span className="map-trader" title="Regional trader" style={{left:`${(hud.adventure.trader.x-WORLD_MIN_X)/WORLD_WIDTH*100}%`,top:`${(hud.adventure.trader.z-WORLD_MIN_Z)/WORLD_DEPTH*100}%`}}/>}
           {hud.adventure?.marker&&<span className="map-adventure" title='World event destination' style={{left:`${(hud.adventure.marker.x-WORLD_MIN_X)/WORLD_WIDTH*100}%`,top:`${(hud.adventure.marker.z-WORLD_MIN_Z)/WORLD_DEPTH*100}%`}}/>}
-          {hud.trail&&!hud.trail.searching&&<span className="map-target" title={hud.trail.label} style={{left:`${(hud.trail.x-WORLD_MIN_X)/WORLD_WIDTH*100}%`,top:`${(hud.trail.z-WORLD_MIN_Z)/WORLD_DEPTH*100}%`}}/>}
+          {hud.trail&&!hud.trail.searching&&hud.trail.x>=WORLD_MIN_X&&<span className="map-target" title={hud.trail.label} style={{left:`${(hud.trail.x-WORLD_MIN_X)/WORLD_WIDTH*100}%`,top:`${(hud.trail.z-WORLD_MIN_Z)/WORLD_DEPTH*100}%`}}/>}
           <span className="map-player" aria-label="Your position" style={{left:`${Math.max(0,Math.min(100,hud.openWorld.x*100))}%`,top:`${Math.max(0,Math.min(100,hud.openWorld.z*100))}%`}}/>
         </div>
-        <small className="world-map-legend">Tap to pin · ★ guardian · ◆ cave · ◎ target</small>
+        <small className="world-map-legend">Tap to pin · ★ guardian · ◆ cave · ◎ target</small></>}
       {hud.adventure&&!hud.overlayVisible&&!hud.adventurePanel&&<div className="adventure-quick">
-        <div className="adventure-quick-buttons"><button onClick={()=>onTouchKey('i',true,true)} disabled={!!hud.adventure.mount}><kbd>I</kbd> Pack</button><button onClick={()=>onTouchKey('m',true,true)}><kbd>M</kbd> {hud.adventure.mount?'Dismount':'Ride'}</button></div>
-        {hud.adventure.mount?<div className="mount-status"><strong>{hud.adventure.mount} · {hud.adventure.altitude.toFixed(1)}m altitude</strong><div>{hud.adventure.mount!=='beetle'&&<><button {...bindTouchButton(' ')}>↑ Fly</button><button {...bindTouchButton('z')}>↓ Land</button></>}</div></div>:<>{hud.adventure.action&&<button className="adventure-near" onClick={onInteract}><kbd>R</kbd> {hud.adventure.action}</button>}{hud.adventure.event&&<div className="world-event"><strong>{hud.adventure.event.title} · {hud.adventure.event.remaining}s</strong><small>{hud.adventure.event.detail} ({hud.adventure.event.count}/3) · {hud.adventure.marker&&Math.round(Math.hypot(hud.adventure.marker.x-(WORLD_MIN_X+hud.openWorld!.x*WORLD_WIDTH),hud.adventure.marker.z-(WORLD_MIN_Z+hud.openWorld!.z*WORLD_DEPTH)))}m</small></div>}</>}
+        <div className="adventure-quick-buttons">{hud.village&&<button aria-pressed={hud.trail?.choice==='village'} onClick={()=>onTrack(hud.trail?.choice==='village'?'auto':'village')}>Village</button>}<button onClick={()=>onTouchKey('i',true,true)} disabled={!!hud.adventure.mount}><kbd>I</kbd> Pack</button><button onClick={()=>onTouchKey('m',true,true)}><kbd>M</kbd> {hud.adventure.mount?'Dismount':'Ride'}</button></div>
+        {hud.adventure.mount?<div className="mount-status"><strong>{hud.adventure.mount} · {hud.adventure.altitude.toFixed(1)}m altitude</strong><div>{hud.adventure.mount!=='beetle'&&<><button {...bindTouchButton(' ')}>↑ Fly</button><button {...bindTouchButton('z')}>↓ Land</button></>}</div></div>:<>{hud.adventure.action&&<button className="adventure-near" onClick={onInteract}><kbd>R</kbd> {hud.adventure.action}</button>}{hud.adventure.event&&!hud.village?.home&&<div className="world-event"><strong>{hud.adventure.event.title} · {hud.adventure.event.remaining}s</strong><small>{hud.adventure.event.detail} ({hud.adventure.event.count}/3) · {hud.adventure.marker&&Math.round(Math.hypot(hud.adventure.marker.x-(WORLD_MIN_X+hud.openWorld!.x*WORLD_WIDTH),hud.adventure.marker.z-(WORLD_MIN_Z+hud.openWorld!.z*WORLD_DEPTH)))}m</small></div>}</>}
       </div>}
       </div>}
       <div

@@ -44,7 +44,7 @@ try {
  expedition.profile.discovery.vaults=['forest','lava','ice','castle','ocean','candy'];expedition.toggleDive();assert.equal(expedition.air,32);expedition.surfaceDive();assert.equal(expedition.diving,false);
  // Runtime mount/dismount, shop proximity and persistent skill/crafting commands.
  const travel=makeEngine(),model={root:new T.Group(),tick(){}};
- Object.assign(travel,{stage:102,stageInfo:[],bossAwake:false,paused:false,keys:{},wardrobe:{hero:'pip',weapon:'sword'},mountModels:new Map([['dragon',model]]),adventures:new Map(),profile:{coins:100,xp:240},grounded:true,health:3,wallBlocked:(x,z)=>x>3,allowedOption:()=>true});
+ Object.assign(travel,{stage:102,stageInfo:[],bossAwake:false,paused:false,keys:{},wardrobe:{hero:'pip',weapon:'sword'},mountModels:new Map([['dragon',model]]),adventures:new Map(),profile:{coins:100,xp:240,openWorld:{quests:[],bosses:[]},village:{rescued:[],bond:0}},grounded:true,health:3,wallBlocked:(x,z)=>x>3,allowedOption:()=>true});
  travel.stageInfo[102]={theme:'forest'};travel.player.position.set(0,0,0);
  assert.equal(travel.rideSafe(0,0),true);assert.equal(travel.rideSafe(3,0),false);assert.equal(travel.rideSafe(80,0),false);
  travel.toggleMount();assert.equal(travel.mounted,'dragon');assert.equal(travel.player.position.y,1);assert.equal(model.root.visible,true);

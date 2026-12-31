@@ -20,6 +20,10 @@ type TrailContext = {
   discovery?: Pick<DiscoveryHud, 'targetName' | 'vault' | 'marker'>;
   adventure?: Pick<AdventureHud, 'trader' | 'marker'>;
   pin?: Destination;
+  stations?: (Destination & {id: string})[];
+  village?: Destination;
+  sky?: Destination;
+  rescue?: Destination;
   vaultCleared?: boolean;
 };
 export type TrailHud = {
@@ -84,6 +88,11 @@ export function track(c: TrailContext): TrailHud | undefined {
       if (c.vaultCleared) add('map', 'Replay vault', discovery?.marker);
       add('shop', 'Trader', adventure?.trader);
       if (c.pin) add('pin', c.pin.label, c.pin.point);
+      for (const site of c.stations ?? []) add(site.id, site.label, site.point);
+      for (const id of ['village', 'sky', 'rescue'] as const) {
+        const site = c[id];
+        if (site) add(id, site.label, site.point);
+      }
     }
     if (!options.some((o) => o.id === 'coin')) add('coin', 'Gold coin', nearest(coins));
   }

@@ -1,3 +1,4 @@
+import {checkVillage} from "./village-runtime.mjs";
 // Run the real game loop and GLB parser with a no-op display. No GPU or DOM is
 // required here. Browser visuals and phone performance need separate testing.
 import assert from 'node:assert/strict';
@@ -292,6 +293,7 @@ try{
   assert.notEqual(p.distanceTo(game.adventureSite().shop.position),0);
   assert.equal(open.checkpoint,undefined);
   assert.deepEqual(errors,[]);
+  checkVillage(game,tick,()=>hud,storage);assert.deepEqual(errors,[]);
   game.dispose();assert.equal(window.clayPause,undefined);
   assert.ok(JSON.parse(storage.get('claytopia.explorer.v2')).completedStages.includes(1));
   console.log('38 GLBs loaded once with peak concurrency '+peak+'. Survival, Open World, journal, checkpoint validation, merchant collisions and disposal passed.');
