@@ -246,8 +246,8 @@ export class ExpeditionWorld {
   }
   return this.breakItem(near[2]!,1);
  }
- strike(position:T.Vector3,range:number,damage:number):ExpeditionEvent|undefined{
-  const item=[this.gate,...this.props,...this.targets.filter(t=>t.kind==='crate')].filter(i=>!i.broken&&this.distance(i.point,position)<range).sort((a,b)=>this.distance(a.point,position)-this.distance(b.point,position))[0];
+ strike(position:T.Vector3,range:number,damage:number,canHit?:(p:Point)=>boolean):ExpeditionEvent|undefined{
+  const item=[this.gate,...this.props,...this.targets.filter(t=>t.kind==='crate')].filter(i=>!i.broken&&this.distance(i.point,position)<range&&(!canHit||canHit(i.point))).sort((a,b)=>this.distance(a.point,position)-this.distance(b.point,position))[0];
   if(item)return this.breakItem(item,damage);
  }
 }

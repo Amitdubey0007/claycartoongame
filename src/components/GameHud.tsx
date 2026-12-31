@@ -1,4 +1,4 @@
-import { useEffect,useRef } from 'react';
+import { useEffect,useMemo,useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {LEVELS_PER_CHAPTER,STORY_TITLES,TOTAL_LEVELS} from '../game/constants';
 import type { HudSnapshot } from '../game/types';
@@ -83,6 +83,15 @@ export function GameHud({
     onLostPointerCapture: () => onTouchKey(key, false),
   });
 
+  const levelOptions=useMemo(()=>Array.from({length:Math.ceil(hud.stageNames.length/LEVELS_PER_CHAPTER)},(_,chapter)=>
+              <optgroup key={chapter} label={`Chapter ${chapter+1} · ${STORY_TITLES[chapter]||''}`}>
+                {hud.stageNames.slice(chapter*LEVELS_PER_CHAPTER,(chapter+1)*LEVELS_PER_CHAPTER).map((name,idx)=>{
+                  const num=chapter*LEVELS_PER_CHAPTER+idx+1;
+                  return <option key={num} value={String(num)}>{hud.completedStages.includes(num)?'✓ ':''}{num} · {name}</option>;
+                })}
+              </optgroup>),[hud.stageNames,hud.completedStages]);
+  const cds=hud.cooldowns;
+  const status=(label:string,t=0)=>t>0?t.toFixed(1)+'s':label;
   const coinPct = hud.totalCoins > 0 ? (hud.score / hud.totalCoins) * 100 : 0;
   const mainBoss=hud.hasBoss&&hud.bossAwake&&!hud.bossDefeated;
   const mini=mainBoss?undefined:hud.miniBoss;
@@ -91,6 +100,8 @@ export function GameHud({
   return (
     <div className="hud">
       {hud.discovery?.diving&&<div className="underwater-veil" aria-hidden="true"/>}
+      {!hud.paused&&hud.feedback&&<div key={hud.feedback.serial}
+        className={'impact-label '+hud.feedback.kind} aria-live="polite">{hud.feedback.label}</div>}
       <div className="top">
         <div className="brand">
           <div className="brand-icon">🌱</div>
@@ -99,7 +110,7 @@ export function GameHud({
             <div className="subtitle" id="stageName">
               {hud.stageName}
             </div>
-            {hud.climateLabel&&<div className="climate-label">{hud.climateLabel}</div>}
+            {hud.climateLabel&&<div className="climate-label">{hud.climateLabel}{hud.scaled?' · Auto '+hud.renderTier:''}</div>}
           </div>
         </div>
         <div className="coinpanel">
@@ -209,6 +220,9 @@ export function GameHud({
         {hud.toastMessage}
       </div>
 
+      {!!cds&&cds.counter>0&&!hud.paused&&<div className="counter-ready">
+        COUNTER +2 <span style={{transform:'scaleX('+Math.min(1,cds.counter/1.6)+')'}}/>
+      </div>}
       <div className="bottom">
         <div className="controls">
           <span className="mouseHint">
@@ -231,7 +245,7 @@ export function GameHud({
           <span id="attackHint" hidden={!hud.canFight}>
             <kbd>F</kbd> Hit <kbd>G</kbd> Heavy
           </span>
-          <span hidden={!hud.canFight}><kbd>E</kbd> Skill <kbd>CTRL</kbd> Block</span>
+          <span hidden={!hud.canFight}><kbd>E</kbd> {status('Skill',cds?.skill)} <kbd>CTRL</kbd> {status('Block · tap before hit to parry',cds?.guard)}</span>
           <span id="dodgeHint" hidden={!hud.canFight}>
             <kbd>Q</kbd> <span id="dodgeReady">{hud.dodgeReadyText}</span>
           </span>
@@ -271,13 +285,7 @@ export function GameHud({
           >
             <option value={String(OPEN_WORLD_STAGE)}>Open world · 12 regions</option>
             {hud.stage===TOTAL_LEVELS+1&&<option value={String(hud.stage)}>Survival arena</option>}
-            {Array.from({length:Math.ceil(hud.stageNames.length/LEVELS_PER_CHAPTER)},(_,chapter)=>
-              <optgroup key={chapter} label={`Chapter ${chapter+1} · ${STORY_TITLES[chapter]||''}`}>
-                {hud.stageNames.slice(chapter*LEVELS_PER_CHAPTER,(chapter+1)*LEVELS_PER_CHAPTER).map((name,idx)=>{
-                  const num=chapter*LEVELS_PER_CHAPTER+idx+1;
-                  return <option key={num} value={String(num)}>{hud.completedStages.includes(num)?'✓ ':''}{num} · {name}</option>;
-                })}
-              </optgroup>)}
+            {levelOptions}
 
           </select>
           <button
@@ -337,7 +345,7 @@ export function GameHud({
           </button>
         </div>
 
-        <div className="touchJump touch">
+        <div className={'touchJump touch'+(hud.canFight?' fighting':'')}>
           <button
             className="attack sprint-touch"
             aria-label="Sprint"
@@ -346,16 +354,16 @@ export function GameHud({
             RUN
           </button>
           <button
-            className="attack dodge-touch"
+            className={'attack dodge-touch'+(cds?.dodge?' cooling':'')}
             id="touchDodge"
             hidden={!hud.canFight}
             aria-label="Dodge"
             {...bindTouchButton('q')}
           >
-            DODGE
+            {status('DODGE',cds?.dodge)}
           </button>
           <button
-            className="attack"
+            className={'attack'+(cds?.counter?' primed':'')}
             id="touchAttack"
             hidden={!hud.canFight}
             aria-label="Attack"
@@ -365,8 +373,8 @@ export function GameHud({
           </button>
           <div className="extra-touch">
             <button className="attack" hidden={!hud.canFight} aria-label="Heavy attack" {...bindTouchButton('g')}>HEAVY</button>
-            <button className="attack" hidden={!hud.canFight} aria-label="Special power" {...bindTouchButton('e')}>SKILL</button>
-            <button className="attack" hidden={!hud.canFight} aria-label="Block" {...bindTouchButton('control')}>BLOCK</button>
+            <button className={'attack skill-touch'+(cds?.skill?' cooling':'')} hidden={!hud.canFight} aria-label="Special power"  {...bindTouchButton('e')}>{status('SKILL',cds?.skill)}</button>
+            <button className={'attack guard-touch'+(cds?.guard?' cooling':'')} hidden={!hud.canFight} aria-label="Block"  {...bindTouchButton('control')}>{status('BLOCK',cds?.guard)}</button>
             <button className={"attack sneak-touch"+(hud.sneaking?" active":"")} hidden={!hud.canFight} aria-label="Toggle sneak" aria-pressed={hud.sneaking} {...bindTouchButton('c')}>SNEAK</button>
           </div>
           <button className="jump" aria-label="Jump" {...bindTouchButton(' ')}>

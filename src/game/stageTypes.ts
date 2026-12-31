@@ -165,12 +165,6 @@ export interface StageEntry {
   markers?: {g:T.Group;mesh:T.Mesh;done:boolean;x:number;z:number;h:number}[];
 }
 
-export interface Particle {
-  m: T.Mesh;
-  v: T.Vector3;
-  life: number;
-}
-
 export interface Projectile {
   m: T.Mesh;
   vx: number;

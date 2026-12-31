@@ -13,6 +13,8 @@ for(const mode of ['clay','water'] as const){
  assert.ok(!shader.fragmentShader.includes('float ridge='));
  assert.ok(!shader.fragmentShader.includes('dFdx(relief)'));
  assert.equal(shader.fragmentShader.split('#include <normal_fragment_maps>').length,standard.fragmentShader.split('#include <normal_fragment_maps>').length);
- assert.equal(mat.customProgramCacheKey(),'smooth-clay-260-'+mode);
+ assert.equal(mat.customProgramCacheKey(),'soft-clay-310-'+mode);
+ assert.equal(shader.fragmentShader.includes('float velvet='),mode==='clay');
+ if(mode==='clay')assert.ok(shader.fragmentShader.includes('if(clayDetail>.8)pores='));
 }
 console.log('Clay and water use smooth 3D pigment without periodic raised ridges.');

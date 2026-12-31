@@ -140,7 +140,7 @@ export class WorldClimate{
   this.tmp.set(Math.sin(angle+.61)*.72,Math.max(.36,Math.abs(c.elevation)*.80+.24),Math.cos(angle+.61)*.72).normalize();
   this.key.target.position.set(center.x,Math.max(0,center.y*.3),center.z);
   this.key.position.copy(this.key.target.position).addScaledVector(this.tmp,28);this.key.target.updateMatrixWorld();
-  this.rim.position.copy(this.key.target.position).add(new T.Vector3(-11,12,-12));this.rim.target.position.copy(this.key.target.position);this.rim.target.updateMatrixWorld();
+  this.rim.position.set(-11,12,-12).add(this.key.target.position);this.rim.target.position.copy(this.key.target.position);this.rim.target.updateMatrixWorld();
   const fog=this.scene.fog;if(fog instanceof T.FogExp2){fog.color.lerp(this.horizon,blend);fog.density=T.MathUtils.lerp(fog.density,c.fog,blend);}
   this.renderer.toneMappingExposure=T.MathUtils.lerp(this.renderer.toneMappingExposure,c.exposure,blend);
   this.scene.background=this.scene.background instanceof T.Color?this.scene.background:new T.Color();(this.scene.background as T.Color).lerp(this.horizon,blend);
@@ -158,7 +158,7 @@ export class WorldClimate{
    const spread=snow?15:20,high=snow?11:15;
    for(let i=0;i<count;i++){
     const [sx,sy,sz]=this.seeds[i],x=wrap(sx*spread+speed*wind,spread)-spread/2+center.x,z=wrap(sz*spread+speed*wind*.37,spread)-spread/2+center.z,y=wrap(sy*high-speed*w.fall*(snow?.45+sz*.45:1),high)+center.y-1;
-    if(wet){const j=i*6,len=.48+.30*sy;this.drops.set([x,y,z,x-wind*.035,y+len,z-wind*.013],j);}
+    if(wet){const j=i*6,len=.48+.30*sy;this.drops[j]=x;this.drops[j+1]=y;this.drops[j+2]=z;this.drops[j+3]=x-wind*.035;this.drops[j+4]=y+len;this.drops[j+5]=z-wind*.013;}
     else{const j=i*3;this.particles[j]=x+Math.sin(speed*(snow?.8+sx*.45:.8)+i)*(snow?.65:.14);this.particles[j+1]=y;this.particles[j+2]=z+(snow?Math.cos(speed*.77+i)*.46:0);}
    }
    if(wet){this.rainGeo.setDrawRange(0,count*2);this.rainGeo.attributes.position.needsUpdate=true;this.lineMaterial.color.setHex(w.color);this.lineMaterial.opacity=.25+c.intensity*.36;}

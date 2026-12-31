@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v3.0.1
+# Claytopia Adventure — Web edition v3.1.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -16,6 +16,15 @@ npm test
 ```
 
 Use Node 24 for the full suite. Run `npm run test:stability` for the focused regressions. The AI Studio preview needs WebGL2. Append `?compat=1` for low graphics and procedural fallback models.
+
+## Phase 6B — Combat, clay shading, sound and mobile settings
+
+- **Aim your strikes.** Face a guard or breakable object using the movement controls. F sweeps forward, G covers a wider arc and E uses a radial skill. A tapered trail shows the swing. Damage is applied at the impact frame. Line of sight and boss vulnerability windows still matter.
+- **Time your guard.** Press Ctrl or Block within 180 ms before contact to parry. Strike within 1.6 seconds for a counter worth two extra damage before boss caps. A held guard blocks when ready. Check the touch buttons for remaining cooldowns.
+- **See and hear contact.** Clay surfaces catch warm edge light and reflected ground color. Landing, collecting, shielding and combat emit different chips from one bounded instance buffer. Reduced motion disables impact slowdown and camera shake. Footsteps, swings, hits and shield sounds share a short mono WAV and use Web Audio for pitch and impact weight.
+- **Tune performance.** Open Wardrobe & settings to choose a quality ceiling and effects volume. Adaptive mode monitors active play, reduces resolution before lowering the graphics tier and gradually restores detail. Fixed mode keeps the chosen tier. Device pixel limits still apply. The sound toggle, volume and performance settings persist locally.
+
+Run `npm run test:feel` for timing, effects, audio and graphics scaling checks. The engine regression test in `npm run test:stability` also checks a timed counter with one guard in front and another behind the hero.
 
 ## Phase 6A — Stability and progression
 

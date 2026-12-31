@@ -38,13 +38,15 @@ export function applyClayFinish(material: MeshStandardMaterial, style:'clay'|'wa
       float broad=clayNoise(vClaySurface*5.0);
       vec3 fineP=vClaySurface*21.0+vec3(17.2,9.1,3.7);
       float aa=1.0-smoothstep(.25,1.0,length(fwidth(fineP)));
-      float fine=clayNoise(fineP);
+      float fine=.5;
+      if(clayDetail>.01)fine=clayNoise(fineP);
       diffuseColor.rgb*=1.0+.086*(broad-.5)+.025*aa*(fine-.5);
       // Small, isolated thumb-smoothed patches. No concentric bump ridges or hard lines.
       float pressed=0.;
       if(clayDetail>.01){
         pressed=smoothstep(.69,.92,clayNoise(vClaySurface*2.7+vec3(7.,2.,14.)));
-        float pores=clayNoise(vClaySurface*35.0+vec3(3.,17.,5.));
+        float pores=.5;
+        if(clayDetail>.8)pores=clayNoise(vClaySurface*35.0+vec3(3.,17.,5.));
         float feather=1.-smoothstep(.2,.9,length(fwidth(vClaySurface*35.)));
         diffuseColor.rgb*=1.0+clayDetail*feather*(.022*(pores-.5)-.038*pressed);
       }
@@ -52,7 +54,19 @@ export function applyClayFinish(material: MeshStandardMaterial, style:'clay'|'wa
    `;
    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float clayDetail,clayWetness;\n'+noiseGLSL)
       .replace('#include <color_fragment>','#include <color_fragment>\n'+pigment);
-   if(style==='clay')shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+clayDetail*(.035*(fine-.5)-.06*pressed)-clayWetness*.17,.44,1.);');
+   if(style==='clay')shader.fragmentShader=shader.fragmentShader
+      .replace('#include <opaque_fragment>',`
+        // Soft waxy edge response in view space. Preserve dark pigments and
+        // avoid outlining small triangles in the distance.
+        vec3 clayView=normalize(vViewPosition);
+        float grazing=1.0-clamp(dot(normal,clayView),0.,1.);
+        float upper=clamp(.42+.53*normal.y-.21*normal.x,0.,1.);
+        float velvet=grazing*grazing*upper*(.055+.085*clayDetail);
+        vec3 waxColor=sqrt(max(diffuseColor.rgb,vec3(0.)));
+        outgoingLight+=vec3(1.,.89,.73)*waxColor*velvet;
+        outgoingLight+=diffuseColor.rgb*vec3(.028,.014,.009)*max(0.,-normal.y);
+        #include <opaque_fragment>`)
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+clayDetail*(.035*(fine-.5)-.06*pressed)-clayWetness*.17,.44,1.);');
  };
- material.customProgramCacheKey=()=> 'smooth-clay-260-'+style;
+ material.customProgramCacheKey=()=> 'soft-clay-310-'+style;
 }

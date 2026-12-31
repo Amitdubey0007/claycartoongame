@@ -123,7 +123,35 @@ try{
   console.log('All 100 campaign levels built and advanced the game loop. Input, restart and graphics lifecycle assertions passed.');
   game.startChallenge('survival');while(loading)await new Promise(r=>setTimeout(r,2));
   tick();assert.equal(game.stage,101);assert.equal(game.currentStage().enemies.length,4);
+  // Use two live guards, one in front and one behind. Freeze their patrol
+  // during the swing, but leave visibility, recovery and damage checks active.
+  const [front,rear,...others]=game.currentStage().enemies;
+  for(const e of others)e.alive=false;
+  game.player.position.set(0,0,0);game.player.rotation.y=0;
+  for(const e of [front,rear]){
+    e.g.position.set(0,0,e===front?1.25:-1.25);
+    e.role='scout';e.hp=10;e.attackPhase='recovery';e.t=2;e.cool=0;
+  }
+  const health=game.health;
+  game.setTouchKey('control',true,true);game.hurt();game.setTouchKey('control',false);
+  assert.equal(game.health,health);assert.ok(game.counterUntil>game.time);
+  game.setTouchKey('f',true,true);
+  for(let i=0;i<8;i++)tick();
+  assert.equal(front.hp,10,'windup has no hit');
+  for(let i=0;i<5;i++)tick();
+  assert.equal(front.hp,7,'counter adds two damage');assert.equal(rear.hp,10,'rear guard is outside swing');
+  assert.equal(game.counterUntil,0);assert.equal(hud.feedback.kind,'counter');
+  assert.ok(game.chips.count>0&&game.swipe.visible);
+  for(let i=0;i<13;i++)tick();
+  assert.equal(front.hp,7,'single impact per swing');
+  game.immunity=0;game.setTouchKey('control',true,true);game.hurt();
+  assert.equal(game.health,health-1,'guard needs cooldown');game.setTouchKey('control',false);
+  game.updateWardrobe('volume',40);game.toggleSound();game.updateWardrobe('adaptive',false);
+  const prefs=JSON.parse(storage.get('claytopia.wardrobe'));
+  assert.ok(prefs.muted&&prefs.volume===40&&!prefs.adaptive);
+  game.updateWardrobe('adaptive',true);
   await enter(102);
+  assert.equal(game.chips.count,0);assert.equal(game.counterUntil,0);
   assert.equal(game.overworld.regions.length,12);
   assert.equal(requests.length,38);assert.equal(new Set(requests).size,38);
   assert.ok(peak<=4);assert.equal(assets.landmarks.size+assets.biomes.size+assets.bossForms.size,36);

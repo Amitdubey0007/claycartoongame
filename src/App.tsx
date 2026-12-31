@@ -142,7 +142,7 @@ export function App() {
         onInteract={() => engineRef.current?.interact()}
         onJournal={()=>engineRef.current?.toggleJournal()}
       />}
-      {!hud.storyScene&&<ModalOverlay
+      {hud.overlayVisible&&!hud.storyScene&&<ModalOverlay
         hud={hud}
         onResume={() => engineRef.current?.handleResumeAction()}
         onOpenWardrobe={() => engineRef.current?.showWardrobe()}
@@ -154,7 +154,7 @@ export function App() {
       />}
       {hud.storyScene&&<StoryOverlay scene={hud.storyScene} onNext={()=>engineRef.current?.advanceStory()} onSkip={()=>engineRef.current?.advanceStory(true)}/>}
       {hud.adventurePanel&&<AdventurePanel hud={hud} onClose={()=>engineRef.current?.toggleAdventure()} onCommand={(kind,id)=>engineRef.current?.adventureCommand(kind,id)}/>}
-      <WardrobeModal
+      {hud.wardrobeVisible&&<WardrobeModal
         visible={hud.wardrobeVisible}
         wardrobe={hud.wardrobe}
         profile={hud.profile}
@@ -162,14 +162,14 @@ export function App() {
         storeState={storeState}
         onClose={() => engineRef.current?.hideWardrobe()}
         onChange={handleWardrobeChange}
-      />
-      <ShopModal
+      />}
+      {hud.shopVisible&&<ShopModal
         visible={hud.shopVisible}
         storeState={storeState}
         won={hud.won}
         menuMode={hud.menuMode}
         onClose={() => engineRef.current?.closeShop()}
-      />
+      />}
       <div id="error" className="error">
         {errorText ? (
           <div>

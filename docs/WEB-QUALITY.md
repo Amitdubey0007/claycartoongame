@@ -1,6 +1,19 @@
-# Web release acceptance checklist — 3.0.1
+# Web release acceptance checklist — 3.1.0
 
 The React/Three.js version is the preview target. Unity is not required.
+
+## Phase 6B verification
+
+- `npm run test:feel` checks directional strikes, the timed guard window, reduced motion, pooled particle limits, adaptive and fixed frame budgets, quality changes, all four WAV segments, voice limits and mute behavior. The audio API and frame intervals are simulated.
+- `npm run test:stability` loads each campaign stage and checks a two-enemy counterattack in Survival. The front guard takes one hit, the rear guard keeps its HP and a second block during cooldown does not prevent damage. It checks the persisted volume, mute and adaptive setting.
+- For this release, eight pairs of expanded Three.js shaders compiled and linked on Mesa software OpenGL ES. The pairs covered clay and water with and without instancing, a skinned actor, sky, snow and color grading.
+
+### Device checks still required
+
+1. Test AI Studio with a cold cache. Verify the first interaction enables audio. Compare footfalls on snow, grass and shallow water. Set the effects volume, mute, reload and unmute.
+2. On a Motorola Edge 40 in both orientations, hold the joystick while pressing Jump, Block, Hit and Dodge. Check both rows of action buttons, the level picker, map, inventory, boss HP and quest text for overlap. Open and close the wardrobe and rotate during play.
+3. Compare sustained frame times and heat on the same route with Adaptive and Fixed. In Adaptive, two slow one-second intervals below 32 FPS reduce cost. Six consecutive intervals above 51 FPS restore one step. There is a three-second cooldown after a change. High enables depth effects. Low bypasses post-processing.
+4. Confirm stable colors, shadows and trails in forest, ice, lava and a vault. Repeat the encounter with reduced motion enabled before launch. Check a heavy attack, a held block, a timed parry and a missed counter window.
 
 ## Phase 6A verification
 

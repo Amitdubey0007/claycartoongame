@@ -158,6 +158,20 @@ export function WardrobeModal({
             </select>
           </label>
           <label>
+            Performance
+            <select aria-label="Adaptive graphics" value={wardrobe.adaptive?'auto':'fixed'}
+              onChange={e=>onChange('adaptive',e.target.value==='auto')}>
+              <option value="auto">Adaptive · smoother play</option>
+              <option value="fixed">Fixed · keep chosen quality</option>
+            </select>
+            <small>Adaptive lowers detail during slow frames and restores it when play is smooth.</small>
+          </label>
+          <label className="effects-volume">
+            Sound effects · {wardrobe.muted?'Off':wardrobe.volume+'%'}
+            <input type="range" aria-label="Sound effects volume" value={wardrobe.muted?0:wardrobe.volume}
+              min={0} max={100} step={5} onChange={e=>onChange('volume',Number(e.target.value))}/>
+          </label>
+          <label>
             World lighting
             <select value={wardrobe.lighting} onChange={e=>onChange('lighting',e.target.value as LightingMode)}>
               <option value="cycle">Automatic day &amp; night</option>

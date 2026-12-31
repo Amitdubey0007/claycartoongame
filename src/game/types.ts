@@ -65,6 +65,9 @@ export interface WardrobeState {
   accessory: AccessoryId;
   weapon: WeaponId;
   graphics: GraphicsQuality;
+  adaptive:boolean;
+  volume:number;
+  muted:boolean;
   lighting: LightingMode;
 }
 
@@ -112,6 +115,10 @@ export interface HudSnapshot {
   bossName: string;
   bossPhase: string;
   sneaking:boolean; detected:boolean; comboCount:number; comboReady:boolean;
+  feedback?:{label:string;kind:'hit'|'guard'|'hurt'|'counter';serial:number};
+  cooldowns?:{guard:number;skill:number;dodge:number;counter:number};
+  renderTier?:GraphicsQuality;
+  scaled?:boolean;
   miniBoss?:{name:string;hp:number;maxHP:number;phase:string};
   bossHP: number;
   bossMaxHP: number;

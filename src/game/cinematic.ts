@@ -10,22 +10,19 @@ import type {GraphicsQuality} from './types';
 /** Quality-tiered cinema pipeline. Low/compat bypasses all offscreen passes. */
 export class CinemaRenderer{
  private composer:EffectComposer;
- private ao:SSAOPass;
+ private ao?:SSAOPass;
  private grade:ShaderPass;
  private output=new OutputPass();
  private fxaa=new ShaderPass(FXAAShader);
  private renderPass:RenderPass;
  private active=false;
  private high=false;
- constructor(private renderer:T.WebGLRenderer,scene:T.Scene,private camera:T.PerspectiveCamera){
+ constructor(private renderer:T.WebGLRenderer,private scene:T.Scene,private camera:T.PerspectiveCamera){
    // Avoid excessive offscreen resolution on high-DPI/mobile screens.
    this.composer=new EffectComposer(renderer);
    this.renderPass=new RenderPass(scene,camera);this.composer.addPass(this.renderPass);
-   this.ao=new SSAOPass(scene,camera,320,200,12);
-   this.ao.kernelRadius=5;this.ao.minDistance=.003;this.ao.maxDistance=.055;
-   this.composer.addPass(this.ao);
    this.grade=new ShaderPass({
-     uniforms:{tDiffuse:{value:null},tDepth:{value:this.ao.normalRenderTarget.depthTexture},texel:{value:new T.Vector2(1/800,1/500)},focus:{value:8.5},depthOn:{value:0},bloomOn:{value:0},time:{value:0},camNear:{value:camera.near},camFar:{value:camera.far}},
+     uniforms:{tDiffuse:{value:null},tDepth:{value:null},texel:{value:new T.Vector2(1/800,1/500)},focus:{value:8.5},depthOn:{value:0},bloomOn:{value:0},time:{value:0},camNear:{value:camera.near},camFar:{value:camera.far}},
      vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
      fragmentShader:`uniform sampler2D tDiffuse,tDepth;uniform vec2 texel;uniform float focus,depthOn,bloomOn,time,camNear,camFar;varying vec2 vUv;
      float viewDepth(float z){return camNear*camFar/(camFar-z*(camFar-camNear));}
@@ -47,29 +44,46 @@ export class CinemaRenderer{
                     max(texture2D(tDiffuse,vUv-vec2(0.,r.y)).rgb-vec3(1.05),vec3(0.)))*.25;
          c+=glow*.14;
        }
-       float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.045);
+       // Gently separate blue-green shade from sunlit honey highlights.
+       float l=dot(c,vec3(.2126,.7152,.0722));
+       vec3 grade=mix(vec3(.956,1.004,1.046),vec3(1.035,1.007,.965),smoothstep(.045,.74,l));
+       c=mix(vec3(l),c,1.035)*grade;
+       c+=vec3(.003,.005,.007)*(1.-smoothstep(.025,.26,l));
        vec2 q=(vUv-.5)*vec2(1.,.84);float edge=smoothstep(.16,.72,length(q));
        c*=1.-edge*.09;
        float grain=fract(sin(dot(gl_FragCoord.xy+floor(time*12.),vec2(12.9898,78.233)))*43758.5453)-.5;
-       c+=grain*.004*(.5+min(l,1.));
+       c+=grain*.002*(.5+min(l,1.));
        gl_FragColor=vec4(max(c,vec3(0.)),1.);
      }`
    });
-   this.grade.uniforms.tDepth.value=this.ao.normalRenderTarget.depthTexture;
    this.composer.addPass(this.grade);this.composer.addPass(this.output);this.composer.addPass(this.fxaa);
+ }
+ private releaseDepth(){
+   if(!this.ao)return;
+   this.composer.removePass(this.ao);
+   this.grade.uniforms.tDepth.value=null;
+   this.ao.dispose();this.ao.ssaoMaterial.dispose();this.ao.noiseTexture?.dispose();
+   this.ao=undefined;
  }
  configure(q:GraphicsQuality,w:number,h:number){
    this.active=q!=='low'&&this.renderer.extensions.has('EXT_color_buffer_float');
    this.high=this.active&&q==='high';
-   this.ao.enabled=this.high;this.grade.uniforms.depthOn.value=this.high?1:0;this.grade.uniforms.bloomOn.value=this.high?1:0;
+   // Allocate the three depth/occlusion targets only for High.
+   if(this.high&&!this.ao){
+     this.ao=new SSAOPass(this.scene,this.camera,320,200,12);
+     this.ao.kernelRadius=5;this.ao.minDistance=.003;this.ao.maxDistance=.055;
+     this.composer.insertPass(this.ao,1);
+     this.grade.uniforms.tDepth.value=this.ao.normalRenderTarget.depthTexture;
+   }else if(!this.high)this.releaseDepth();
+   this.grade.uniforms.depthOn.value=this.high?1:0;this.grade.uniforms.bloomOn.value=this.high?1:0;
    const ratio=Math.min(1.15,this.renderer.getPixelRatio(),Math.sqrt(1500000/(w*h)));
-   this.composer.setPixelRatio(Math.max(.5,ratio));this.composer.setSize(w,h);
+   this.composer.setPixelRatio(ratio);this.composer.setSize(w,h);
    this.grade.uniforms.texel.value.set(1/(w*ratio),1/(h*ratio));
    this.fxaa.uniforms.resolution.value.set(1/(w*ratio),1/(h*ratio));
  }
  draw(scene:T.Scene,dt:number,time:number,focus:number){
    if(!this.active){this.renderer.render(scene,this.camera);return;}
-   if(this.high){
+   if(this.high&&this.ao){
      this.ao.ssaoMaterial.uniforms.cameraProjectionMatrix.value.copy(this.camera.projectionMatrix);
      this.ao.ssaoMaterial.uniforms.cameraInverseProjectionMatrix.value.copy(this.camera.projectionMatrixInverse);
    }
@@ -77,7 +91,7 @@ export class CinemaRenderer{
    this.composer.render(dt);
  }
  dispose(){
-   this.ao.dispose();this.ao.ssaoMaterial.dispose();this.ao.noiseTexture?.dispose();
+   this.releaseDepth();
    this.grade.dispose();this.fxaa.dispose();this.output.dispose();this.composer.dispose();
  }
 }

@@ -164,9 +164,9 @@ export class OverworldMap {
   }
  }
  region(x:number,z:number){const plan=regionAt(x,z);return this.regions.find(r=>r.plan===plan)!;}
- updateVisibility(x:number,z:number){
+ updateVisibility(x:number,z:number,distance=58){
   // Geometry remains connected; distant decoration is culled, never a separate level.
-  for(const r of this.regions)r.root.visible=Math.abs(r.plan.x-x)<58&&Math.abs(r.plan.z-z)<58;
+  for(const r of this.regions)r.root.visible=Math.abs(r.plan.x-x)<distance&&Math.abs(r.plan.z-z)<distance;
  }
  objectSupport(x:number,z:number,y:number){
   let top=-Infinity;for(const r of this.regions)if(Math.hypot(r.plan.x-x,r.plan.z-z)<23)top=Math.max(top,r.expedition.objectSupport(x,z,y));return top;
