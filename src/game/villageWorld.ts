@@ -1,3 +1,4 @@
+import {townActor,type TownActor} from './acting.ts';
 import * as T from 'three';
 import type {WorldArt} from './worldArt.ts';
 import type {ExplorerProfile} from './types.ts';
@@ -90,6 +91,7 @@ export class VillageWorld {
   private parcel: T.Group;
   private friend: MountModel;
   private crown: (n: number) => void;
+  private townsfolk:(TownActor|undefined)[]=[];
   private villagers: T.Group[] = [];
   private gems: T.Group[] = [];
   constructor(a: WorldArt, parent: T.Group) {
@@ -150,8 +152,9 @@ export class VillageWorld {
     for (let i = 0; i < 12; i++) {
       const g = a.group(root, -96 + (i % 6) * 3.27, 0, i < 6 ? -9.14 : 9.32);
       if (i >= 6) g.rotation.y = Math.PI;
-      if(a.studio?.cast(i%2?'Keeper':'Ranger',g)){
-        a.studio.cast('Hat_'+['forest','lava','candy','crystal','sky','castle','ice','desert','ocean','haunted','prehistoric','space'][i],g);
+      const resident=a.studio?.cast(i%2?'Keeper':'Ranger',g);
+      if(resident){
+        this.townsfolk[i]=townActor(resident,a.studio?.cast('Hat_'+['forest','lava','candy','crystal','sky','castle','ice','desert','ocean','haunted','prehistoric','space'][i],g));
       }else villager(a, g, [0xc46448, 0x368788, 0xd2a23b, 0x966493][i % 4]);
       this.villagers.push(g);
     }
@@ -211,7 +214,7 @@ export class VillageWorld {
     this.friend.tick(t, 0.2, false);
     this.villagers.forEach((v, i) => {
       v.visible = i < s.rescued.length;
-      v.position.y = 0.04 * Math.sin(t * 3 + i);
+      if(v.visible)this.townsfolk[i]?.pose(t+i*1.31,v.position.distanceToSquared(p)<12);
     });
     this.gems.forEach((g, i) => {
       g.visible = !s.stars.includes(i);

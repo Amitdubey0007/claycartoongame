@@ -46,7 +46,7 @@ assert.equal(motionClip({...motion,attackType:1}), 'Heavy');
 assert.equal(motionClip({...motion,attackType:2}), 'Skill');
 for(const b of biomes)assert.ok(art.landmark(b));
 rig.dispose();art.dispose();
-console.log('13 Blender GLBs parsed; 16-bone hero, 17 clips, landmark bounds, skinned poses and hand attachment verified.');
+console.log('13 Blender GLBs parsed; hero rig, 17 clips, landmark bounds, skinned poses and hand attachment verified.');
 
 const cast=await read('cast');
 const workshop=new StudioArt({cast,landmarks:new Map()});
@@ -73,3 +73,31 @@ for(const id of ['dragon','beetle','griffin'] as const){
 }
 workshop.dispose();
 console.log('Vertex-painted NPCs, raiders, pets and independently animated Blender mounts passed.');
+
+const shoulders=new Set<string>();
+for(const [actor,feature] of Object.entries({pip:'Tuft',mage:'Braid',ninja:'Knot',robot:'Receiver',dragon:'Tail',titan:'StoneCrest'})){
+  const data=actor==='pip'?hero:await read(actor+'-rig');
+  const studio=new StudioArt({hero:data,landmarks:new Map()});
+  const model=studio.makeHero(new T.Group())!;
+  const joint=(name:string)=>model.root.getObjectByName(name)!;
+  assert.deepEqual(data.animations.map(a=>a.name).sort(),names);
+  assert.ok(joint(feature) instanceof T.Bone);
+  assert.ok(joint('Lip') instanceof T.Bone);
+  const at=(name:string)=>joint(name).getWorldPosition(new T.Vector3());
+  shoulders.add(at('ArmL').distanceTo(at('ArmR')).toFixed(4));
+  const start=at('HandR');
+  for(let i=0;i<15;i++)model.update({...motion,grounded:true,strike:0,speed:6},weapon);
+  assert.ok(at('HandR').distanceTo(start)>.01);
+  assert.ok(weapon.position.toArray().every(Number.isFinite));
+  let weighted=false;
+  model.root.traverse(o=>{
+    if(!(o instanceof T.SkinnedMesh))return;
+    const index=o.skeleton.bones.indexOf(joint('Lip') as T.Bone);
+    const attr=o.geometry.getAttribute('skinIndex');
+    for(let i=0;i<attr.count;i++)if(attr.getX(i)===index)weighted=true;
+  });
+  assert.ok(weighted,actor+' lip has bound geometry');
+  model.dispose();studio.dispose();
+}
+assert.equal(shoulders.size,6);
+console.log('Six unique bind poses, facial skin weights, feature bones and hand animation passed.');

@@ -15,7 +15,9 @@ export function adventureLayout(p:RegionPlan,blocked:(x:number,z:number,h:number
 
 }
 const near=(p:Point,v:T.Vector3,r=1.45)=>Math.hypot(p.x-v.x,p.z-v.z)<r&&Math.abs(p.h-v.y)<.9;
+import {townActor,type TownActor} from './acting.ts';
 export class AdventureRegion{
+ private seller?:TownActor;
  readonly shop:T.Group;readonly root:T.Group;readonly resources:T.Group[];readonly pickups:T.Group[];readonly layout;readonly types:Resource[];
  private routeIndex=-1;
  run?:EventRun;nextEvent=0;
@@ -24,7 +26,7 @@ export class AdventureRegion{
   this.shop=markSolid(g) as T.Group;
   a.shadow(g,0,0,.8,.65);a.cube(g,0x81563c,0,.32,.18,1.24,.64,.58);
   const trader=a.studio?.cast('Trader',g);
-  if(trader)trader.position.set(0,.31,-.26);
+  if(trader){trader.position.set(0,.31,-.26);this.seller=townActor(trader);}
   else{
   a.ball(g,c,0,.87,-.28,.32,.45,.28);a.ball(g,0xe8b88b,0,1.37,-.22,.30,.31,.27);
   a.drum(g,0x805b43,0,1.65,-.22,.39,.12);a.ball(g,c,0,1.74,-.22,.26,.16,.27);
@@ -37,6 +39,7 @@ export class AdventureRegion{
   this.pickups=layout.events.map(p=>{const g=a.group(this.root,p.x,p.h,p.z);const cargo=a.group(g);a.cube(cargo,0xb98b56,0,.28,0,.42,.30,.34);a.cube(cargo,0xf2d1a1,0,.28,0,.10,.31,.35);const star=a.group(g);a.gem(star,0x85dbf2,0,.55,0,.31,.47,.31);a.hoop(star,0xffedaa,0,.24,0,.35).rotation.x=Math.PI/2;const wisp=a.group(g);a.ball(wisp,0xdcc9ff,0,.65,0,.28,.32,.28);a.ball(wisp,0xfff0c5,0,.94,0,.11,.14,.11);a.gem(wisp,0xa6c4ff,0,.26,0,.11,.22,.11);g.visible=false;return g;});
  }
  update(s:AdventureSave,pos:T.Vector3,time:number,now=Date.now()){
+  this.seller?.pose(time+.7,near(this.layout.shop,pos,3.5));
   this.resources.forEach((g,i)=>g.visible=s.gathered[this.plan.theme+':'+i]===undefined||now-s.gathered[this.plan.theme+':'+i]>=90000);
   if(this.run&&time>=this.run.until){this.run=undefined;this.nextEvent=time+30;}
   if(!this.run&&time>=this.nextEvent){

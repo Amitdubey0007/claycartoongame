@@ -7,6 +7,8 @@ from math import sin,cos,pi
 ROOT=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'public','models')
 os.makedirs(ROOT,exist_ok=True)
 random.seed(22)
+actor=sys.argv[sys.argv.index('--actor')+1] if '--actor' in sys.argv else 'pip'
+exec(open(os.path.join(os.path.dirname(__file__),'hero_shapes.py')).read())
 def v(p): return (p[0],-p[2],p[1])
 def clear():
  bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
@@ -69,12 +71,23 @@ clear()
 bones={'Root':((0,.05,0),(0,.43,0),None),'Spine':((0,.43,0),(0,1.01,0),'Root'),'Head':((0,1.01,0),(0,1.65,0),'Spine'),'Eyes':((0,1.415,.44),(0,1.55,.44),'Head')}
 for side,tag in [(-1,'L'),(1,'R')]:
  bones.update({f'Arm{tag}':((side*.35,.91,0),(side*.43,.69,0),'Spine'),f'Forearm{tag}':((side*.43,.69,0),(side*.46,.46,.045),f'Arm{tag}'),f'Hand{tag}':((side*.46,.46,.045),(side*.46,.35,.045),f'Forearm{tag}'),f'Thigh{tag}':((side*.185,.44,0),(side*.185,.26,0),'Root'),f'Shin{tag}':((side*.185,.26,0),(side*.185,.08,.035),f'Thigh{tag}'),f'Foot{tag}':((side*.185,.08,.035),(side*.185,.06,.24),f'Shin{tag}')})
-arm=bpy.data.armatures.new('Pip skeleton');rig=bpy.data.objects.new('PipRig',arm);bpy.context.collection.objects.link(rig);active(rig);bpy.ops.object.mode_set(mode='EDIT')
+bones={n:(reshape(h,n),reshape(t,n),pa) for n,(h,t,pa) in bones.items()}
+bones['Lip']=((0,1.168,.418),(0,1.235,.418),'Head')
+for side,tag in [(-1,'L'),(1,'R')]:
+ bones['Brow'+tag]=((side*.175,1.566,.41),(side*.175,1.62,.41),'Head')
+bones[feature]=((0,.48,-.24),(0,.45,-.65),'Spine') if actor=='dragon' else ((0,1.52,-.38),(0,1.72,-.38),'Head')
+arm=bpy.data.armatures.new(actor+' skeleton');rig=bpy.data.objects.new(actor.title()+'Rig',arm);bpy.context.collection.objects.link(rig);active(rig);bpy.ops.object.mode_set(mode='EDIT')
 for n,(h,t,pa) in bones.items():
  b=arm.edit_bones.new(n);b.head=v(h);b.tail=v(t)
  if pa:b.parent=arm.edit_bones[pa]
 bpy.ops.object.mode_set(mode='OBJECT')
 def bind(o,bone):
+ if actor!='pip':
+  bpy.context.view_layer.update()
+  world=o.matrix_world.copy();inv=world.inverted()
+  for vert in o.data.vertices:
+   x,z,y=world@vert.co
+   vert.co=inv@Vector(v(reshape((x,y,-z),bone)))
  vg=o.vertex_groups.new(name=bone);vg.add(list(range(len(o.data.vertices))),1,'REPLACE');o.parent=rig
  mod=o.modifiers.new('Skeleton','ARMATURE');mod.object=rig
  return o
@@ -90,7 +103,7 @@ for side,tag in [(-1,'L'),(1,'R')]:
  e('Eyes','Pupil',(side*.166,1.413,.481),(.052,.073,.017),dark)
  e('Eyes','Eye catchlight',(side*.166-.025,1.445,.496),(.023,.027,.009),white)
  e('Head','Rosy cheek',(side*.313,1.265,.38),(.096,.046,.024),blush)
- r('Head','Sculpted eyebrow',[(side*.28,1.55,.385),(side*.17,1.573,.410),(side*.075,1.55,.388)],.029,hair)
+ r('Brow'+tag,'Sculpted eyebrow',[(side*.28,1.55,.385),(side*.17,1.573,.410),(side*.075,1.55,.388)],.029,hair)
  for j in range(3):e('Head','Freckle',(side*(.24+j*.032),1.295+(j%2)*.025,.418-j*.011),(.012,.012,.007),hair,10)
  f('Arm'+tag,'Rounded sleeve',[((side*.376,.82,0),(.149,.16,.138)),((side*.417,.725,0),(.125,.115,.115))],coat,.022,.45)
  f('Forearm'+tag,'Sleeve cuff',[((side*.43,.625,0),(.124,.112,.116)),((side*.45,.56,.01),(.121,.06,.117))],coat,.021,.43)
@@ -104,7 +117,26 @@ for side,tag in [(-1,'L'),(1,'R')]:
  e('Spine','Brass button',(side*.13,.88,.265),(.049,.05,.026),gold)
  r('Spine','Overall strap',[(side*.16,1.0,.20),(side*.13,.89,.28),(side*.16,.70,.282)],.038,leather)
  for j in range(5):e('Spine','Stitch',(side*.23,.50+j*.047,.247),(.013,.019,.013),ivory,10)
-r('Head','Smile',[(-.065,1.18,.405),(0,1.165,.416),(.065,1.18,.405)],.016,dark)
+e('Lip','Mouth',(0,1.166,.415),(.079,.018,.022),dark)
+if actor=='pip':
+ e(feature,'Cowlick',(.13,1.548,-.371),(.135,.135,.124),hair)
+elif actor=='mage':
+ for j in range(6):e(feature,'Plait',(.277+.034*(-1)**j,1.53-j*.105,-.365),(.108,.102,.1),hair if j<5 else gold)
+elif actor=='ninja':
+ for side in [-1,1]:e(feature,'Head tie',(side*.192,1.42,-.46),(.253,.063,.08),blush).rotation_euler.y=.4*side
+elif actor=='robot':
+ for side,tag in [(-1,'L'),(1,'R')]:
+  e('Forearm'+tag,'Servo ring',(side*.449,.594,.012),(.147,.073,.146),gold)
+  e('Shin'+tag,'Knee plate',(side*.185,.25,.097),(.133,.119,.072),ivory)
+ e(feature,'Signal dial',(0,1.515,-.477),(.125,.115,.06),gold)
+elif actor=='dragon':
+ for j in range(6):
+  e(feature,'Tail segment',(0,.457+j*j*.009,-.294-j*.104),(.132-j*.012,.123-j*.012,.155-j*.009),skin)
+  e(feature,'Tail fin',(0,.564+j*j*.009,-.294-j*.104),(.034,.073,.066),gold)
+elif actor=='titan':
+ for side,tag in [(-1,'L'),(1,'R')]:
+  for j in range(3):e('Forearm'+tag,'Rock bracer',(side*.532,.671-.055*j,.038),(.093,.063,.136),leather)
+ for i in [-1,0,1]:e(feature,'Crag',(i*.161,1.57,-.432),(.112,.141,.124),skin)
 e('Spine','Front pocket',(0,.59,.273),(.188,.12,.043),coat)
 r('Spine','Pocket hem',[(-.16,.64,.305),(0,.632,.325),(.16,.64,.305)],.013,ivory)
 for i in range(8):e('Head','Hair curl',(cos(i*pi/4)*.39,1.58,sin(i*pi/4)*.34),(.13,.10,.13),hair)
@@ -115,6 +147,8 @@ def action(name,frames,pose):
   for pb in rig.pose.bones:
    pb.rotation_mode='XYZ';pb.rotation_euler=(0,0,0);pb.location=(0,0,0);pb.scale=(1,1,1)
   pose(phase)
+  strength={'pip':.07,'mage':.15,'ninja':.19,'robot':.035,'dragon':.32,'titan':.055}[actor]
+  rot(feature,.3*strength*sin(2*pi*phase),0,strength*sin(2*pi*phase))
   for pb in rig.pose.bones:
    pb.keyframe_insert('rotation_euler',frame=frame,group=pb.name);pb.keyframe_insert('location',frame=frame,group=pb.name);pb.keyframe_insert('scale',frame=frame,group=pb.name)
  a.use_fake_user=True
@@ -185,7 +219,7 @@ action('Block',[(1,0),(24,1)],block)
 action('Attack',[(1,0),(5,.25),(10,.62),(18,1)],attack)
 action('Dodge',[(1,0),(6,.5),(12,1)],dodge)
 bpy.context.scene.render.fps=30
-export('pip-rig')
+export(actor+'-rig')
 if '--hero-only' in sys.argv: raise SystemExit(0)
 # World landmark assets. All shapes have modelled surfaces, palette and independent silhouettes.
 def M(n,c):return mat(n,c)

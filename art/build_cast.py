@@ -74,26 +74,39 @@ def eyes(b,y,z,dx,s=1):
 for name,c,skin in [('Ranger',teal,'edaa70'),('Keeper','a74856','945137'),('Trader','4f6481','d58b56')]:
     body=Clay(root(name)); b=body.press
     b(c,0,.52,0,.355,.43,.28,taper=.24,n=16)
-    b(skin,0,1.03,0,.39,.36,.33,n=16)
-    b(oak,0,1.18,-.11,.41,.285,.31,n=14)
+    def joint(tag,pivot):
+        piece=Clay(body.parent,tag,pivot)
+        def stroke(c,x,y,z,*args,**kwargs):
+            piece.press(c,x-pivot[0],y-pivot[1],z-pivot[2],*args,**kwargs)
+        return piece,stroke
+    face,h=joint('Head',(0,.82,0))
+    eyelids,eye=joint('Eyes',(0,1.061,.30))
+    lips,mouth=joint('Mouth',(0,.899,.312))
+    h(skin,0,1.03,0,.39,.36,.33,n=16)
+    h(oak,0,1.18,-.11,.41,.285,.31,n=14)
     b(sun,0,.79,0,.37,.088,.31)
     b(milk,0,.737,.29,.077,.071,.027)
     for i in (-1,1):
         b('563443',i*.175,.117,.06,.166,.12,.22)
-        b(c,i*.34,.56,.015,.13,.208,.135,i*.35)
-        b(skin,i*.408,.405,.07,.106,.123,.113)
-        b(skin,i*.372,1.019,0,.082,.11,.086)
-        b(oak,i*.18,1.26,.224,.174,.116,.115,i*.31)
-        b(oak,i*.14,1.192,.29,.079,.022,.032,i*-.12)
-    eyes(b,1.061,.3,.139)
-    b('c06c46',0,.972,.336,.063,.046,.052)
-    b(ink,0,.899,.312,.061,.016,.018)
+        arm,move=joint('Left' if i<0 else 'Right',(i*.295,.708,0))
+        move(c,i*.34,.56,.015,.13,.208,.135,i*.35)
+        move(skin,i*.408,.405,.07,.106,.123,.113)
+        arm.bake()
+        h(skin,i*.372,1.019,0,.082,.11,.086)
+        h(oak,i*.18,1.26,.224,.174,.116,.115,i*.31)
+        h(oak,i*.14,1.192,.29,.079,.022,.032,i*-.12)
+    eyes(eye,1.061,.3,.139)
+    h('c06c46',0,.972,.336,.063,.046,.052)
+    mouth(ink,0,.899,.312,.061,.016,.018)
     for j in range(3): b(sun,0,.33+j*.121,.29,.025,.025,.018,n=8)
     if name=='Trader':
         for i in (-1,1):
-            b(milk,i*.082,.938,.345,.11,.045,.05,i*.22)
-        b(red,0,1.356,0,.418,.123,.379)
-        b(sun,0,1.46,0,.21,.065,.216)
+            h(milk,i*.082,.938,.345,.11,.045,.05,i*.22)
+        h(red,0,1.356,0,.418,.123,.379)
+        h(sun,0,1.46,0,.21,.065,.216)
+    face.bake()
+    eyelids.bake()
+    lips.bake()
     body.bake()
 
 themes='forest lava candy crystal sky castle ice desert ocean haunted prehistoric space'.split()
@@ -211,7 +224,7 @@ for name,c in [('mage','75429e'),('ninja','30324b'),('robot','528a94'),('dragon'
         b(c,0,2,-.082,.344,.435,.32,-.28,bend=.115,taper=.53,n=16)
         b(sun,.225,2.376,-.044,.115,.109,.118)
     elif name=='ninja':
-        b(c,0,1.252,.339,.424,.139,.176)
+        b(c,0,1.035,.237,.356,.069,.126)
         for i in (-1,1): b(red,i*.116,1.587,-.606,.12,.081,.345,i*.3,pitch=i*.4)
     elif name=='robot':
         b(ink,0,2.027,0,.048,.17,.048)

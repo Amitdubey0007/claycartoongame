@@ -1,5 +1,6 @@
 import {caveLocal} from './exploration';
 import {entrances,opening,slowWindow,finishScale,type Finale} from './direction';
+import {expression,rest} from './acting.ts';
 import {VillageWorld,inVillage,villageFloor,villageName,stations,skyFlight,type VillageHud} from './villageWorld';
 import {crownDragon} from './villageArt';
 import {RescueCamp,raidLayout} from './rescue';
@@ -147,6 +148,34 @@ export class ClaytopiaEngine {
   private worldArt!:WorldArt;
   private studio?:StudioArt;
   private studioHero?:StudioHero;
+  private heroRigs=new Map<string,StudioHero>();
+  private async selectRig(id:string){
+    const studio=this.studio;
+    if(!studio||!this.studioHero)return;
+    let hero=this.heroRigs.get(id);
+    if(!hero){
+      // Keep a visible headpiece while a different body streams in.
+      const hat=this.heroVariants[id],suit=this.suits.get(id);
+      if(hat?.children[0]?.name.startsWith('Hero_'))this.studioHero.root.getObjectByName('Head')?.add(hat);
+      if(suit)this.studioHero.root.getObjectByName('Spine')?.add(suit);
+      await studio.prepareHero(id);
+      if(this.disposed||this.wardrobe.hero!==id)return;
+      hero=this.heroRigs.get(id)??studio.makeHero(this.body,id);
+      if(hero)this.heroRigs.set(id,hero);
+    }
+    // Offline fallback keeps the selected costume on the default skeleton.
+    hero??=this.heroRigs.get('pip');
+    if(!hero)return;
+    const hat=this.heroVariants[id],suit=this.suits.get(id);
+    if(hat?.children[0]?.name.startsWith('Hero_'))hero.root.getObjectByName('Head')?.add(hat);
+    if(suit)hero.root.getObjectByName('Spine')?.add(suit);
+    if(hero!==this.studioHero){
+      this.studioHero.root.removeFromParent();
+      this.body.add(hero.root);
+      this.studioHero=hero;hero.reset();this.idleDrawn=false;
+    }
+    hero.colors(this.heroSkin.color,this.teal.color);
+  }
   private legacyHeroParts:T.Object3D[]=[];
   private weaponGrip?:T.Group;
   private biomeOutfits=new Map<Biome,{g:T.Group;head:T.Group}>();
@@ -549,6 +578,8 @@ export class ClaytopiaEngine {
     this.profile.storySeen??=[];
     if(once&&this.profile.storySeen.includes(scene.id))return;
     if(this.storyScene)return;
+    const speaker=HEROES.find(h=>h.id===this.wardrobe?.hero)?.name.split(' ')[0]??'Pip';
+    if(speaker!=='Pip')scene={...scene,beats:scene.beats.map(b=>b.focus==='hero'?{...b,speaker}:b)};
     this.storyWasPaused=this.paused;this.storyScene=scene;this.storyClock=0;this.storyGuide=guide;
     this.paused=true;this.shot=null;this.mobileX=this.mobileZ=0;this.velX=this.velZ=0;this.pendingImpact=undefined;this.strike=0;
     this.jumpQueued=this.dodgeQueued=this.attackQueued=this.heavyQueued=this.specialQueued=false;
@@ -561,6 +592,7 @@ export class ClaytopiaEngine {
     const next=skip?null:nextStory(this.storyScene);
     if(next){this.storyScene=next;this.storyClock=0;}
     else{const id=this.storyScene.id;if(!id.startsWith('guide:')){this.profile.storySeen??=[];if(!this.profile.storySeen.includes(id)){this.profile.storySeen.push(id);saveProfile(this.profile);}}
+      this.studioHero?.face();
       if(this.storyGuide)this.activeExpedition()?.endPresentation();this.storyScene=undefined;this.storyGuide=undefined;this.paused=this.storyWasPaused;this.orbitSnap=true;}
     this.audio?.speak(this.storyScene,this.wardrobe?.speech??90);
     this.emitHud(true);
@@ -1799,6 +1831,7 @@ export class ClaytopiaEngine {
     this.weaponGrip=hand;
     this.studioHero=this.studio?.makeHero(this.body);
     if(this.studioHero){
+      this.heroRigs.set('pip',this.studioHero);
       this.legacyHeroParts.forEach(o=>o.visible=false);
       this.body.attach(hand);
       const spine=this.studioHero.root.getObjectByName('Spine');
@@ -3273,7 +3306,7 @@ export class ClaytopiaEngine {
     }
     const hero=HEROES.find(h=>h.id===this.wardrobe.hero)||HEROES[0];
     this.heroSkin.color.setHex(hero.color);
-    this.studioHero?.colors(this.heroSkin.color,this.teal.color);
+    void this.selectRig(hero.id);
     this.applyBiomeLook(this.currentStage().theme||'forest');
     this.suits.forEach((suit,id)=>suit.visible=id===hero.id);
     for(const id of Object.keys(this.heroVariants))this.heroVariants[id].visible=id===hero.id;
@@ -4817,19 +4850,24 @@ export class ClaytopiaEngine {
       this.chips.update(dt);
     }
     if(this.storyScene&&!this.reducedMotion){
-      this.storyClock+=dt;
+      this.storyClock+=wall;
       const motion={dt,time:this.time+this.storyClock,speed:0,vy:0,grounded:true,land:0,dodge:0,block:false,strike:0,attackLength:.4,attackType:0};
       this.heroMotion.update(motion);if(this.studioHero&&this.weaponGrip)this.studioHero.update(motion,this.weaponGrip);
       const beat=this.storyScene.beats[this.storyScene.index];
-      if(this.storyGuide)this.activeExpedition()?.present(this.player.position,this.storyClock,beat.focus==='guide');
+      const lips=this.audio?.lips?.(beat,this.storyClock)??rest;
+      const speaking=beat.focus==='hero';
+      this.studioHero?.face(speaking?lips:rest,speaking?expression(beat):.08);
+      if(this.storyGuide)this.activeExpedition()?.present(this.player.position,this.storyClock,beat.focus==='guide',beat.focus==='guide'?lips:rest);
       if(beat.focus==='boss'&&this.hasBoss())poseCreature(this.activeBoss().b,dt,'windup',0,Math.min(.8,this.storyClock*.52),'slam');
       const focus=this.storyScene.beats[this.storyScene.index].focus;
       const p=focus==='guide'&&this.storyGuide?this.storyGuide:focus==='boss'&&this.hasBoss()?this.activeBoss().g.position:this.player.position;
-      const wide=focus==='vista',angle=this.orbitYaw+.65+Math.min(2,this.storyClock)*.12;
+      const wide=focus==='vista',portrait=speaking||focus==='guide';
+      const facing=focus==='guide'?Math.atan2(this.player.position.x-p.x,this.player.position.z-p.z):this.player.rotation.y;
+      const angle=portrait?facing+(focus==='guide'?.59:-.59)+.065*Math.min(1,this.storyClock/3):this.orbitYaw+.65+Math.min(2,this.storyClock)*.12;
       const route=opening(this.currentStage().theme??'forest',Math.min(.86,this.storyClock*.19),this.orbitYaw);
-      const radius=wide?11:focus==='boss'?7:4.2;
-      this.focus.copy(p).add(new T.Vector3(0,focus==='boss'?1.65:1.05,0));
-      this.desired.copy(this.focus).add(new T.Vector3(Math.sin(angle)*radius,wide?5.6:focus==='boss'?2.2:1.1,Math.cos(angle)*radius));
+      const radius=wide?11:focus==='boss'?7:speaking?2.85:2.55;
+      this.focus.copy(p).add(new T.Vector3(0,focus==='boss'?1.65:speaking?1.15:focus==='guide'?.86:1.05,0));
+      this.desired.copy(this.focus).add(new T.Vector3(Math.sin(angle)*radius,wide?5.6:focus==='boss'?2.2:.49,Math.cos(angle)*radius));
       if(wide)this.desired.set(this.focus.x+route.x,this.focus.y+route.y,this.focus.z+route.z);
       this.target.copy(this.focus).add(new T.Vector3(0,wide?.3:0,0));
     }
@@ -4898,7 +4936,8 @@ export class ClaytopiaEngine {
     else foeView.value.set(0,0,0);
     const theme=this.currentStage().theme||'forest',weather=climateAt(theme,this.time,this.wardrobe.lighting,this.reducedMotion);
     flowClock.value=this.time;
-    this.climate?.update(theme,this.time,this.wardrobe.lighting,this.player.position,this.camera,this.reducedMotion,dt,!!chamber?.cutaway&&!this.activeVault);
+    this.climate?.update(theme,this.time,this.wardrobe.lighting,this.player.position,this.camera,this.reducedMotion,dt,!!chamber?.cutaway&&!this.activeVault,
+      this.storyScene?.beats[this.storyScene.index].focus??(this.finale?'hero':undefined));
     this.sea.visible=!this.diving;
     if(this.diving&&this.scene.fog instanceof T.FogExp2){this.scene.fog.color.setHex(0x317b8e);this.scene.fog.density=.14;}
 
@@ -5780,7 +5819,11 @@ export class ClaytopiaEngine {
     for (const fn of this.cleanupFns) fn();
     this.cleanupFns.length = 0;
     this.debris.dispose();this.impulses.clear();this.nav.clear();
-    this.bossReveal?.dispose();const skeletons=new Set<T.Skeleton>();this.scene.traverse(o=>{if(o instanceof T.SkinnedMesh)skeletons.add(o.skeleton);});skeletons.forEach(s=>s.dispose());this.studioHero?.dispose();this.studio?.dispose();this.cinema?.dispose();this.heroSculpts.forEach(g=>g.dispose());
+    this.bossReveal?.dispose();const skeletons=new Set<T.Skeleton>();this.scene.traverse(o=>{if(o instanceof T.SkinnedMesh)skeletons.add(o.skeleton);});skeletons.forEach(s=>s.dispose());for(const hero of this.heroRigs.values()){
+      hero.root.traverse(o=>{if(o instanceof T.SkinnedMesh&&!skeletons.has(o.skeleton)){skeletons.add(o.skeleton);o.skeleton.dispose();}});
+      hero.dispose();
+    }
+    this.heroRigs.clear();this.studio?.dispose();this.cinema?.dispose();this.heroSculpts.forEach(g=>g.dispose());
     this.worldArt.environment.dispose();this.worldArt.geometries.forEach(g=>g.dispose());this.worldArt.materials.forEach(m=>m.dispose());this.worldArt.shadowMaterial.map?.dispose();this.worldArt.shadowMaterial.dispose();
     this.climate?.dispose();this.sea.geometry.dispose();this.sea.material.dispose();
     this.atmosphere.geometry.dispose();this.atmosphere.material.map?.dispose();this.atmosphere.material.dispose();

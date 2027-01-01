@@ -217,11 +217,22 @@ export class Soundscape {
 }
 
 // Speak the live subtitle (including generated quest clues) on the device.
+import {articulate,rest} from './acting.ts';
 export class DialogueVoice {
+  private anchor?:number;
+  private offset=0;
+  lips(line:StoryScene['beats'][number],elapsed:number){
+    if(this.beat===line&&!this.current&&this.anchor!==undefined)return rest;
+    if(this.current&&this.beat===line&&this.anchor!==undefined){
+      return articulate(line.line,(performance.now()-this.anchor)/1000,this.current.rate,this.offset);
+    }
+    return articulate(line.line,elapsed);
+  }
   private current?: SpeechSynthesisUtterance;
   private beat?: StoryScene['beats'][number];
   stop() {
     this.beat = undefined;
+    this.anchor=undefined;this.offset=0;
     if (!this.current) return;
     this.current = undefined;
     try {
@@ -245,7 +256,7 @@ export class DialogueVoice {
         return;
       }
       const n = Array.from(line.speaker).reduce((h, c) => (31 * h + c.charCodeAt(0)) >>> 0, 0);
-      const pip = line.speaker === 'Pip',
+      const pip = line.focus === 'hero',
         narrator = line.speaker === 'Narrator';
       const take = new window.SpeechSynthesisUtterance(line.line);
       const voice = voices[(pip ? 0 : narrator ? 1 : 2 + n) % voices.length];
@@ -256,8 +267,14 @@ export class DialogueVoice {
       take.rate = pip ? 1.04 : narrator ? 0.89 : 0.88 + (n % 14) / 100;
       this.current = take;
       this.beat = line;
-      take.onend = take.onerror = () => {
-        if (this.current === take) this.current = undefined;
+      take.onstart=()=>{if(this.current===take){this.offset=0;this.anchor=performance.now();}};
+      take.onboundary=(event)=>{
+        if(this.current!==take||event.name==='sentence')return;
+        this.offset=event.charIndex;this.anchor=performance.now();
+      };
+      take.onerror=()=>{if(this.current===take){this.current=undefined;this.anchor=undefined;}};
+      take.onend = () => {
+        if(this.current===take){this.current=undefined;this.anchor=performance.now();}
       };
       synth.speak(take);
     } catch {

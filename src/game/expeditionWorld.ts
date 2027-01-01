@@ -6,7 +6,9 @@ import {CaveShell} from './caveArt.ts';
 import {cavePoint,caveLocal,caveBlocked,expeditionPlan,type Point,type Surface,type ExpeditionPlan} from './exploration.ts';
 export interface ExpeditionEvent {message:string;cache?:boolean;dialogue?:'offer'|'progress'|'complete'|'thanks';at?:Point;reward?:number;heal?:boolean;debris?:{kind:'gate'|'crate'|'pot';color:number;trim:number}}
 type Item={g:T.Group;point:Point;broken:boolean;kind:'gate'|'pot'|'crate'|'relic'|'lantern'|'echo'|'wisps'|'rush';hp:number;origin:Point;motion:Impulse;color:number;trim:number};
+import {townActor,rest,type TownActor,type Lips} from './acting.ts';
 export class ExpeditionWorld {
+ private actor?:TownActor;
  readonly plan:ExpeditionPlan;
  readonly root:T.Group;
  private guide:T.Group;
@@ -38,8 +40,9 @@ export class ExpeditionWorld {
   }
   const npc=a.group(this.root,p.npc.x,p.npc.h,p.npc.z);npc.rotation.y=p.angle+Math.PI;this.guide=npc;
   a.shadow(npc,0,0,.58,.48);
-  if(a.studio?.cast('Ranger',npc)){
-   a.studio.cast('Hat_'+theme,npc);
+  const ranger=a.studio?.cast('Ranger',npc);
+  if(ranger){
+   this.actor=townActor(ranger,a.studio?.cast('Hat_'+theme,npc));
   }else{
   a.sculpt(npc,detail,[[0,.47,0,.35,.40,.27],[0,.80,0,.30,.26,.26]],22,.08);
   a.ball(npc,0xf4c994,0,1.0,0,.36,.34,.32);
@@ -216,6 +219,9 @@ export class ExpeditionWorld {
  }
  update(time:number,position:T.Vector3,yaw=0){
   this.clock=time;
+  const distance=this.distance(this.plan.npc,position);
+  this.actor?.pose(time,distance<3.5);
+  if(distance<4)this.guide.rotation.y=Math.atan2(position.x-this.plan.npc.x,position.z-this.plan.npc.z);
   this.beacon.position.y=1.9+Math.sin(time*3)*.13;
   this.beacon.rotation.y=time*1.8;
   const {u,v}=caveLocal(this.plan,position.x,position.z);
@@ -230,13 +236,14 @@ export class ExpeditionWorld {
    g.position.set(point.x,point.h+.88+Math.sin(t*2.2)*.19,point.z);
   });
  }
- present(player:T.Vector3,time:number,speaking:boolean){
+ present(player:T.Vector3,time:number,speaking:boolean,lips:Lips=rest){
+  this.actor?.pose(time,false,speaking,lips);
   const p=this.plan.npc;
   this.guide.rotation.y=Math.atan2(player.x-p.x,player.z-p.z);
   this.guide.rotation.z=speaking?Math.sin(time*4.8)*.027:0;
   this.guide.position.y=p.h+(speaking?Math.abs(Math.sin(time*4.8))*.035:0);
  }
- endPresentation(){this.guide.position.y=this.plan.npc.h;this.guide.rotation.z=0;}
+ endPresentation(){this.actor?.pose(this.clock);this.guide.position.y=this.plan.npc.h;this.guide.rotation.z=0;}
  blocked(x:number,z:number,_y:number){
   return caveBlocked(this.plan,!this.gate.broken,x,z);
  }

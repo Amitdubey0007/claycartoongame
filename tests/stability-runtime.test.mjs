@@ -65,8 +65,18 @@ try{
   assert.equal(game.petCast.size,4);
   const initial={...game.wardrobe};
   for(const [id,suit] of game.suits){
+
     game.wardrobe.hero=id;
+    await game.selectRig(id);
     game.applyWardrobe();
+    assert.equal(game.studioHero.root.getObjectByName('Spine'),suit.parent);
+    assert.ok(game.studioHero.root.getObjectByName(id[0].toUpperCase()+id.slice(1)+'Rig'));
+    assert.equal(game.body.children.filter(o=>[...game.heroRigs.values()].some(r=>o===r.root)).length,1);
+    const active=game.studioHero;
+    const lip=active.root.getObjectByName('Lip'),brow=active.root.getObjectByName('BrowR');
+    active.face({open:1,wide:.7},-1);
+    assert.ok(lip.scale.y>3&&brow.rotation.z>0);
+    active.face();assert.equal(lip.scale.y,1);
     assert.equal(suit.parent.name,'Spine');
     assert.equal(game.heroVariants[id].parent.name,'Head');
     assert.ok(game.heroVariants[id].visible&&suit.visible);
@@ -312,6 +322,12 @@ try{
   const npc=site.plan.npc;
   game.player.position.set(npc.x,npc.h,npc.z);game.interact();
   assert.ok(game.storyScene);assert.ok(game.profile.guide.done.includes('talk'));
+  for(let i=0;i<12;i++)tick();
+  assert.ok(site.actor.mouth.scale.y>1);
+  game.advanceStory();
+  for(let i=0;i<7;i++)tick();
+  assert.equal(site.actor.mouth.scale.y,1);
+  assert.ok(game.studioHero.root.getObjectByName('Lip').scale.y>1);
   game.advanceStory(true);assert.ok(hud.trail.searching&&hud.expedition.hint.includes(site.plan.clue));
   const gate=site.plan.gate;
   const a=site.plan.angle;
@@ -367,7 +383,7 @@ try{
   assert.equal(game.profile.coins,coinsBefore+8+plan.reward);
   game.trackQuest('auto');game.reset();
   console.log('Training, all campaign bearings, real boss hit, sealed rewards, difficulty and live quest switching passed.');
-  assert.equal(requests.length,39);assert.equal(new Set(requests).size,39);
+  assert.equal(requests.length,44);assert.equal(new Set(requests).size,44);
   assert.ok(peak<=4);assert.equal(assets.landmarks.size+assets.biomes.size+assets.bossForms.size,36);
   game.toggleJournal();key('f');assert.ok(game.paused&&game.journalVisible&&!game.attackQueued);
   window.clayBack();assert.ok(game.playing());
@@ -435,5 +451,5 @@ try{
   assert.ok(!hud.finale&&hud.won);game.startFinish(game.player.position);assert.equal(game.finisher,0);
   game.dispose();assert.equal(window.clayPause,undefined);
   assert.ok(JSON.parse(storage.get('claytopia.explorer.v2')).completedStages.includes(1));
-  console.log('39 GLBs loaded once with peak concurrency '+peak+'. Survival, Open World, journal, checkpoint validation, merchant collisions and disposal passed.');
+  console.log('44 GLBs loaded once with peak concurrency '+peak+'. Survival, Open World, journal, checkpoint validation, merchant collisions and disposal passed.');
 }finally{await rm(dir,{recursive:true,force:true});}

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {rest,type Lips} from './acting.ts';
 import {AssetQueue} from './assetQueue.ts';
 import {rigCreature,attachCreatureMotion} from './creatureRig.ts';
 import {applyClayFinish} from "./clayFinish.ts";
@@ -9,7 +10,7 @@ import type { Biome } from './worldArt';
 import type { MotionState } from './cinematic';
 
 const biomes:Biome[]=['forest','lava','candy','crystal','sky','castle','ice','desert','ocean','haunted','prehistoric','space'];
-export interface StudioAssets { hero?:GLTF; cast?:GLTF; landmarks:Map<Biome,GLTF>; biomes?:Map<Biome,GLTF>; bossForms?:Map<Biome,GLTF>; forestDetail?:GLTF;prepare?:(theme:Biome|'all')=>Promise<void>|undefined }
+export interface StudioAssets { hero?:GLTF; fetchHero?:(id:string)=>Promise<GLTF|undefined>; cast?:GLTF; landmarks:Map<Biome,GLTF>; biomes?:Map<Biome,GLTF>; bossForms?:Map<Biome,GLTF>; forestDetail?:GLTF;prepare?:(theme:Biome|'all')=>Promise<void>|undefined }
 export interface CreatureRig {body:T.Group;arms:T.Object3D[];eyes:T.Object3D[];brows:T.Object3D[]}
 
 // The four classic stages are built together on boot. Generated levels need
@@ -30,7 +31,7 @@ export async function prepareStudioAssets(fetchAsset:(name:string)=>Promise<GLTF
    })).then(()=>{});
  };
  const [hero,forestDetail,cast]=await Promise.all([queue.load('pip-rig'),queue.load('forest-detail'),queue.load('cast'),prepare('forest'),prepare('ice'),prepare('desert')]);
- return {hero,cast,landmarks,biomes:biomeModels,bossForms,forestDetail,prepare};
+ return {hero,cast,fetchHero:id=>queue.load(id+'-rig'),landmarks,biomes:biomeModels,bossForms,forestDetail,prepare};
 }
 
 // Keep the queue slot and the original ten-second budget across both attempts.
@@ -74,13 +75,21 @@ export class StudioArt {
    this.assets=assets;
    this.registerAssets();
  }
+ private heroes=new Map<string,GLTF>();
+ async prepareHero(id:string){
+   if(id==='pip'||this.heroes.has(id)||!this.assets.fetchHero)return;
+   const gltf=await this.assets.fetchHero(id);
+   if(gltf&&gltf.animations.length&&gltf.scene.getObjectByName('HandR')){
+     this.heroes.set(id,gltf);this.registerAssets();
+   }
+ }
  private registered=new Set<GLTF>();
  prepare(theme:Biome|'all'){
    return this.assets.prepare?.(theme)?.then(()=>this.registerAssets());
  }
  private registerAssets(){
    const assets=this.assets;
-   for(const gltf of [assets.cast,assets.hero,assets.forestDetail,...assets.landmarks.values(),...(assets.biomes?.values()??[]),...(assets.bossForms?.values()??[])]){
+   for(const gltf of [...this.heroes.values(),assets.cast,assets.hero,assets.forestDetail,...assets.landmarks.values(),...(assets.biomes?.values()??[]),...(assets.bossForms?.values()??[])]){
      if(!gltf||this.registered.has(gltf))continue;
      this.registered.add(gltf);
      gltf.scene.traverse(o=>{
@@ -117,8 +126,8 @@ export class StudioArt {
    const joint=(part:string)=>['L','R'].map(side=>bones.get(part+side)!).filter(Boolean);
    return {body,arms:joint('Arm'),eyes:joint('Eye'),brows:joint('Brow')};
  }
- makeHero(parent:T.Group):StudioHero|undefined{
-   const a=this.assets.hero;if(!a?.animations.length)return undefined;
+ makeHero(parent:T.Group,id="pip"):StudioHero|undefined{
+   const a=id==='pip'?this.assets.hero:this.heroes.get(id);if(!a?.animations.length)return undefined;
    const root=clone(a.scene);parent.add(root);
    return new StudioHero(root,a.animations,parent);
  }
@@ -143,6 +152,12 @@ export class StudioHero {
  readonly grip:T.Object3D|undefined;
  private current?:T.AnimationAction;
  private name='';
+ private lips?:T.Object3D;
+ private brows:(T.Object3D|undefined)[]=[];
+ face(lips:Lips=rest,mood=0){
+   if(this.lips)this.lips.scale.set(lips.wide*(1+.09*mood),1+3*lips.open,1);
+   this.brows.forEach((b,i)=>{if(b){b.rotation.z=(i?1:-1)*(-.22*mood);}});
+ }
  private gripRest=new T.Quaternion();
  private gripRotation=new T.Quaternion();
  private gripPosition=new T.Vector3();
@@ -151,6 +166,8 @@ export class StudioHero {
  private parent:T.Group;
  constructor(root:T.Object3D,clips:T.AnimationClip[],parent:T.Group){
    this.root=root;this.parent=parent;
+   this.lips=root.getObjectByName('Lip');
+   this.brows=['BrowL','BrowR'].map(n=>root.getObjectByName(n));
    this.mixer=new T.AnimationMixer(root);
    for(const clip of clips){
     const action=this.mixer.clipAction(clip);action.enabled=true;
@@ -177,6 +194,7 @@ export class StudioHero {
      if(['Attack','Attack2','Heavy','Skill'].includes(name))this.current.setEffectiveTimeScale(this.current.getClip().duration/Math.max(.13,state.attackLength));
    }
    this.mixer.update(state.dt);
+   this.face(rest,state.hit||state.strike||state.block?-1:state.grounded?.12:.9);
    if(this.grip){
      this.grip.updateWorldMatrix(true,false);this.grip.getWorldPosition(this.gripPosition);this.parent.worldToLocal(this.gripPosition);
      this.grip.getWorldQuaternion(this.gripRotation);this.parent.getWorldQuaternion(this.tmp);

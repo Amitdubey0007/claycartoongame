@@ -63,6 +63,9 @@ export class GameAudio {
     this.world?.update(theme, phase, cave, night, !!scene, settings.music / 100, settings.ambience / 100);
     this.voice.say(scene, (this.volume * settings.speech) / 100);
   }
+  lips(line:StoryScene['beats'][number],elapsed:number){
+    return this.voice.lips(line,elapsed);
+  }
   silenceScene() {
     if (this.running) this.quiet();
   }

@@ -1214,3 +1214,16 @@ kbd {
   .hud .objective {max-width:32vw}
   .hud .brand {max-width:36vw}
 }
+
+/* Leave the speaker's eyes and mouth clear in short landscape WebViews. */
+@media (orientation:landscape) and (max-height:600px) {
+  .story-screen {padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+  .story-top h2 {font-size:clamp(15px,2.25vw,21px);max-width:65vw}
+  .story-top p {font-size:10px}
+  .story-key {display:none}
+  .story-dialogue {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;padding:9px 14px;border-radius:15px}
+  .story-dialogue>p {grid-column:1;min-height:0;max-height:23dvh;overflow:auto;touch-action:pan-y;font-size:clamp(13px,1.86vw,17px);margin:0;line-height:1.27}
+  .story-speaker {font-size:13px}
+  .story-footer {grid-area:1/2/3/3}
+  .story-next {font-size:14px;min-height:44px;padding:8px 14px}
+}

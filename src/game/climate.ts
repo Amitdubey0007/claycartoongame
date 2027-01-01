@@ -70,6 +70,11 @@ void main(){
 /** One atmosphere system for every biome. It only changes rendering, never
  * collider positions, enemies, collectibles, missions, or saved progress. */
 export class WorldClimate{
+ private portrait=0;
+ private edge=new T.Vector3(-11,12,-12);
+ private edgeAim=new T.Vector3();
+ private peach=new T.Color(0xffdcb3);
+ private steel=new T.Color(0xa4caff);
  private skyGeometry=new T.SphereGeometry(165,32,18);
  private skyMaterial=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,uniforms:{
   skyTop:{value:color(ENVIRONMENT.forest.sky)},skyHorizon:{value:color(ENVIRONMENT.forest.horizon)},solarDirection:{value:new T.Vector3(-.6,.8,.2)},moonDirection:{value:new T.Vector3(.6,.8,-.2)},
@@ -127,7 +132,7 @@ export class WorldClimate{
   Object.assign(camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:80});camera.updateProjectionMatrix();
   if(!this.reflectionSupport)this.scene.environment=null;
  }
- update(theme:Biome,t:number,mode:LightingMode,center:T.Vector3,camera:T.PerspectiveCamera,reduced:boolean,dt=1/60,indoors=false){
+ update(theme:Biome,t:number,mode:LightingMode,center:T.Vector3,camera:T.PerspectiveCamera,reduced:boolean,dt=1/60,indoors=false,shot?:'guide'|'hero'|'boss'|'vista'){
   if(this.disposed)return;
   const c=climateAt(theme,t,mode,reduced),p=ENVIRONMENT[theme],w=CLIMATE[theme],quality=qualityClimate(this.q);
   const blend=this.initialized?1-Math.exp(-Math.max(0,dt)*3.8):1;this.initialized=true;
@@ -144,6 +149,15 @@ export class WorldClimate{
    this.fillColor.setHex(0xffefd9);
    c.sun=2.05;c.ambient=2.15;c.rim=1.1;c.exposure=1.22;c.fog=.003;
   }
+  // Roll the existing fill around the subject without adding a shadow pass.
+  const close=!reduced&&shot!==undefined&&shot!=='vista';
+  this.portrait=T.MathUtils.lerp(this.portrait,close?1:0,blend);
+  const strength=this.portrait;
+  this.lightColor.lerp(this.peach,.28*strength);
+  this.fillColor.lerp(this.steel,.46*strength);
+  c.rim+=strength*(shot==='boss'?.97:.64);
+  c.ambient+=strength*(.20+.18*(1-day));
+  c.exposure*=1+.04*strength;
   this.key.color.lerp(this.lightColor,blend);this.key.intensity=T.MathUtils.lerp(this.key.intensity,c.sun,blend);
   this.rim.color.lerp(this.fillColor,blend);this.rim.intensity=T.MathUtils.lerp(this.rim.intensity,c.rim,blend);
   this.hemi.color.lerp(this.fillColor,blend);this.groundColor.setHex(BIOME_ART[theme].ground).multiplyScalar(.64+.36*day);if(indoors)this.groundColor.setHex(0xbf9182);this.hemi.groundColor.lerp(this.groundColor,blend);this.hemi.intensity=T.MathUtils.lerp(this.hemi.intensity,c.ambient,blend);
@@ -165,7 +179,14 @@ export class WorldClimate{
    atlas.updateProjectionMatrix();
   }
   this.key.position.copy(this.key.target.position).addScaledVector(this.tmp,28);this.key.target.updateMatrixWorld();
-  this.rim.position.set(-11,12,-12).add(this.key.target.position);this.rim.target.position.copy(this.key.target.position);this.rim.target.updateMatrixWorld();
+  this.edgeAim.set(-11,12,-12);
+  if(close){
+    const x=camera.position.x-center.x,z=camera.position.z-center.z;
+    const dist=Math.max(.01,Math.hypot(x,z));
+    this.edgeAim.set((-14*x+9*z)/dist,8,(-14*z-9*x)/dist);
+  }
+  this.edge.lerp(this.edgeAim,blend);
+  this.rim.position.copy(this.edge).add(this.key.target.position);this.rim.target.position.copy(this.key.target.position);this.rim.target.updateMatrixWorld();
   const fog=this.scene.fog;if(fog instanceof T.FogExp2){fog.color.lerp(this.horizon,blend);fog.density=T.MathUtils.lerp(fog.density,c.fog,blend);}
   this.renderer.toneMappingExposure=T.MathUtils.lerp(this.renderer.toneMappingExposure,c.exposure,blend);
   this.scene.background=this.scene.background instanceof T.Color?this.scene.background:new T.Color();(this.scene.background as T.Color).lerp(this.horizon,blend);

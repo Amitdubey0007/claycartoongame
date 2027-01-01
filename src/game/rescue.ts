@@ -38,7 +38,9 @@ export function raidLayout(
 
 /** The two new invaders share the normal chase, line-of-sight and strike loop.
  * Their wave roster stays separate from permanent guard reward indices. */
+import {townActor,type TownActor} from './acting.ts';
 export class RescueCamp {
+  private captiveActor?:TownActor;
   readonly root: T.Group;
   readonly enemies: WorldEnemy[] = [];
   private prisoner: T.Group;
@@ -58,7 +60,8 @@ export class RescueCamp {
     this.root = a.group(parent);
     const g = a.group(this.root, cage.x, cage.h, cage.z);
     this.prisoner = a.group(g);
-    if(a.studio?.cast('Keeper',this.prisoner))a.studio.cast('Hat_'+region.theme,this.prisoner);
+    const captive=a.studio?.cast('Keeper',this.prisoner);
+    if(captive)this.captiveActor=townActor(captive,a.studio?.cast('Hat_'+region.theme,this.prisoner));
     else villager(a, this.prisoner, [0xffa04a, 0xa77dda, 0x67b7ac][region.col % 3]);
     for (let i = 0; i < 7; i++) {
       const t = (i * Math.PI * 2) / 7;
@@ -183,6 +186,7 @@ export class RescueCamp {
     if (!this.root.visible) return;
     const {cage, posts} = this.layout;
     this.flare.position.y = 2.45 + Math.sin(t * 4) * 0.12;
+    this.captiveActor?.pose(t,true);
     this.prisoner.rotation.y = Math.atan2(pos.x - cage.x, pos.z - cage.z);
     if (quiet || this.safe) return;
     if (!this.waiting) {

@@ -83,6 +83,17 @@ for (const theme of realms) {
 assert.equal(lines.length, 48);
 assert.equal(cancels, 48);
 assert.notEqual(lines[0].pitch, lines[1].pitch);
+const dialogue=guideScene('forest','Keeper','Open the gate.','offer');
+speech.say(dialogue,1);
+const utterance=lines.at(-1) as unknown as SpeechSynthesisUtterance;
+utterance.onstart?.call(utterance,{} as SpeechSynthesisEvent);
+const beat=dialogue.beats[0];
+utterance.onboundary?.call(utterance,{name:'word',charIndex:beat.line.indexOf('o')} as SpeechSynthesisEvent);
+assert.ok(speech.lips(beat,10).open>0,'anchor to voice boundary');
+utterance.onend?.call(utterance,{} as SpeechSynthesisEvent);
+assert.equal(speech.lips(beat,.2).open,0);
+speech.stop();
+assert.equal(speech.lips(beat,90).open,0);
 const param = () => ({
   value: 0,
   setValueAtTime(v: number) {
