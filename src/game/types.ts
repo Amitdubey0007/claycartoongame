@@ -76,6 +76,7 @@ export interface WardrobeState {
   difficulty:Difficulty;
   haptics:boolean;
   volume:number;
+  music:number;ambience:number;speech:number;
   muted:boolean;
   lighting: LightingMode;
 }
@@ -146,6 +147,7 @@ export interface HudSnapshot {
   muted: boolean;
   menuMode: MenuMode;
   paused: boolean;
+  finale?:import('./direction').Finale;
   won: boolean;
   modalIcon: string;
   modalTitle: string;

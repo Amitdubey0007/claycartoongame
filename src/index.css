@@ -1123,3 +1123,18 @@ kbd {
   .hearth-map {min-height:57px}
   .hearth-map button {font-size:8px}
 }
+
+.result-shot {
+  position:fixed;inset:0;z-index:64;display:flex;align-items:flex-end;justify-content:center;
+  box-shadow:inset 0 7dvh #141c1c,inset 0 -7dvh #141c1c;
+  background:linear-gradient(transparent 56%,#1d171aa6);padding-bottom:12dvh;
+  color:#fff9ed;text-align:center;pointer-events:auto;
+}
+.result-shot.victory{background:linear-gradient(transparent 55%,#442b0b99)}
+.result-shot div{display:grid;gap:6px;text-shadow:0 3px 4px #21180ec2;animation:result-in .36s ease-out both}
+.result-shot small{font-size:clamp(11px,1.6vw,17px);font-weight:900;letter-spacing:.2em;text-transform:uppercase}
+.result-shot strong{font-size:clamp(24px,5vw,54px);line-height:1.08;letter-spacing:-.04em}
+.result-shot.victory strong{color:#ffda7a}
+.result-shot button{position:absolute;right:4vw;top:10dvh;border:1px solid #fff6;border-radius:25px;background:#131f21aa;color:white;padding:11px 18px}
+@keyframes result-in{from{opacity:.65;transform:translateY(15px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.result-shot div{animation:none}}

@@ -126,7 +126,12 @@ export function App() {
       <main id="world" ref={worldRef} aria-label="Claytopia 3D game" />
       {hud.saveWarning&&<div role="status" className="save-warning">{hud.saveWarning}</div>}
       {loadingArt&&<div role="status" aria-live="polite" style={{position:'fixed',inset:0,zIndex:10000,display:'grid',placeItems:'center',background:'#203a34',color:'#fff4d7',fontWeight:700,fontSize:'1.2rem'}}>Loading Claytopia studio models…</div>}
-      {!hud.storyScene&&<GameHud
+      {hud.finale&&<section className={'result-shot '+hud.finale} aria-label="Cinematic">
+        <div role="status"><small>{hud.stageName}</small>
+        <strong>{hud.finale==='victory'?'Trail complete':hud.finale==='retry'?'Back to the trail':'Journey ended'}</strong></div>
+        <button onClick={()=>engineRef.current?.endFinale()}>Skip ›</button>
+      </section>}
+      {!hud.storyScene&&!hud.finale&&<GameHud
         hud={hud}
         onSelectStage={(s) => engineRef.current?.selectStageFromDropdown(s)}
         onOpenShop={() => engineRef.current?.openShop()}
@@ -144,7 +149,7 @@ export function App() {
         onSkipTutorial={()=>engineRef.current?.tutorial(false)}
         onJournal={()=>engineRef.current?.toggleJournal()}
       />}
-      {!loadingArt&&hud.overlayVisible&&!hud.storyScene&&<ModalOverlay
+      {!loadingArt&&hud.overlayVisible&&!hud.storyScene&&!hud.finale&&<ModalOverlay
         hud={hud}
         onResume={() => engineRef.current?.handleResumeAction()}
         onOpenWardrobe={() => engineRef.current?.showWardrobe()}

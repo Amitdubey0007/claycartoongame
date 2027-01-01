@@ -1,3 +1,4 @@
+import {entrances,opening,slowWindow,finishScale,type Finale} from './direction';
 import {VillageWorld,inVillage,villageFloor,villageName,stations,skyFlight,type VillageHud} from './villageWorld';
 import {crownDragon} from './villageArt';
 import {RescueCamp,raidLayout} from './rescue';
@@ -522,6 +523,7 @@ export class ClaytopiaEngine {
     this.paused=true;this.shot=null;this.mobileX=this.mobileZ=0;this.velX=this.velZ=0;this.pendingImpact=undefined;this.strike=0;
     this.jumpQueued=this.dodgeQueued=this.attackQueued=this.heavyQueued=this.specialQueued=false;
     this.clearInput();
+    this.audio?.speak(scene,this.wardrobe?.speech??90);
     this.emitHud(true);
   }
   public advanceStory(skip=false){
@@ -530,9 +532,50 @@ export class ClaytopiaEngine {
     if(next){this.storyScene=next;this.storyClock=0;}
     else{const id=this.storyScene.id;if(!id.startsWith('guide:')){this.profile.storySeen??=[];if(!this.profile.storySeen.includes(id)){this.profile.storySeen.push(id);saveProfile(this.profile);}}
       if(this.storyGuide)this.activeExpedition()?.endPresentation();this.storyScene=undefined;this.storyGuide=undefined;this.paused=this.storyWasPaused;this.orbitSnap=true;}
+    this.audio?.speak(this.storyScene,this.wardrobe?.speech??90);
     this.emitHud(true);
   }
-  private shot:{kind:'intro'|'boss'|'transform';remaining:number;duration:number}|null=null;
+  private finale?:{kind:Finale;age:number;length:number;angle:number};
+  private finisher=0;
+  private hitPoint=new T.Vector3();
+  private startFinish(point:T.Vector3){
+    if(this.reducedMotion||this.challengeMode==='trial'||this.finale||this.finisher>0)return;
+    this.finisher=slowWindow;this.hitPoint.copy(point);this.hitPoint.y+=.9;
+  }
+  private outcome(kind:Finale){
+    if(this.reducedMotion||this.storyScene||this.finale)return;
+    this.shot=null;this.clearInput();this.paused=true;
+    // Cut to a clear arc. Interpolating straight through the hero on a reverse shot hides the face.
+    const center=this.player.position.clone();center.y+=1.28;
+    let angle=this.player.rotation.y,best=-1;
+    const desired=center.clone(),safe=center.clone();
+    for(const offset of [0,.63,-.63,1.25,-1.25,2,-2,Math.PI]){
+      const candidate=this.player.rotation.y+offset;
+      let room=Infinity;
+      for(const sweep of [-.37,0,.37]){
+        desired.set(center.x+Math.sin(candidate+sweep)*5.8,center.y+.68,center.z+Math.cos(candidate+sweep)*5.8);
+        clipCamera(center,desired,(x,y,z)=>this.cameraBlocked(x,y,z),safe);
+        room=Math.min(room,safe.distanceTo(center));
+      }
+      if(room>best){best=room;angle=candidate;}
+      if(room>5.6)break;
+    }
+    this.orbitSnap=true;
+    this.finale={kind,age:0,length:kind==='victory'?1.85:1.25,angle};
+    this.body.visible=true;
+    if(kind==='victory')this.burst(this.player.position.clone().add(new T.Vector3(0,1.4,0)),'gold');
+    else this.sound('hurt',.68);
+  }
+  public endFinale(){
+    const f=this.finale;if(!f)return;
+    this.finale=undefined;this.finisher=0;this.orbitSnap=true;
+    this.body.rotation.x=0;this.body.position.y=0;
+    if(f.kind==='retry'){
+      this.health=this.maxHealth();this.paused=false;this.respawn();this.toast('Try again! Your hearts are restored.');
+    }
+    this.emitHud(true);
+  }
+  private shot:{kind:'intro'|'crossing'|'boss'|'transform';remaining:number;duration:number}|null=null;
   private deathTime=0;
   private reducedMotion=typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private controls?:ReturnType<typeof bindControls>;
@@ -560,7 +603,8 @@ export class ClaytopiaEngine {
   }
   private cancelOverlay(){
     if(this.loadingStage||this.graphicsLost)return;
-    if(this.shopVisible)this.closeShop();
+    if(this.finale)this.endFinale();
+    else if(this.shopVisible)this.closeShop();
     else if(this.wardrobeVisible)this.hideWardrobe();
     else if(this.adventurePanel)this.toggleAdventure();
     else if(this.journalVisible)this.toggleJournal();
@@ -773,6 +817,7 @@ export class ClaytopiaEngine {
     w.haptics=saved.haptics===true;
     if(typeof saved.adaptive==='boolean')w.adaptive=saved.adaptive;
     if(Number.isFinite(saved.volume))w.volume=T.MathUtils.clamp(Math.round(saved.volume),0,100);
+    for(const key of ['music','ambience','speech'] as const)if(Number.isFinite(saved[key]))w[key]=T.MathUtils.clamp(Math.round(saved[key]),0,100);
     this.muted=w.muted=saved.muted===true;
     this.audio.setMix(this.muted,w.volume/100);
     if(this.profile.heroes.includes(saved.hero))w.hero=saved.hero;
@@ -2847,7 +2892,12 @@ export class ClaytopiaEngine {
     boss.g.visible=!!info.fight;
     if(info.fight)this.resetFight();else{this.bossDefeated=true;this.bossAwake=false;this.bossStunned=false;}
     const first=!open.visited.includes(p.theme);
-    if(first){open.visited.push(p.theme);this.profile.xp+=10;}
+    if(first){
+      open.visited.push(p.theme);this.profile.xp+=10;
+      if(!force&&!this.reducedMotion&&!this.compatibilityMode){
+        const duration=entrances[p.theme][5];this.shot={kind:'crossing',duration,remaining:duration};
+      }
+    }
     if(open.region!==p.theme)delete open.checkpoint;
     open.region=p.theme;saveProfile(this.profile);
     this.applyBiomeLook(p.theme);this.keyLight?.position.set(pos.x-12,19,pos.z+10);this.keyLight?.target.position.set(pos.x,0,pos.z);this.atmosphere?.position.set(pos.x,0,pos.z);this.toast(first?'Discovered '+p.name+'! +10 XP':'Entering '+p.name);
@@ -2894,8 +2944,8 @@ export class ClaytopiaEngine {
     this.village?.tick(this.player.position,this.profile.village,this.time,Date.now(),false);
   }
 
-  private sound(cue:Cue,pitch=1){
-    if(!this.muted)this.audio?.play(cue,pitch);
+  private sound(cue:Cue,pitch=1,at?:T.Vector3){
+    if(!this.muted)this.audio?.play(cue,pitch,at);
   }
   private contactSound(distance:number){
     if(!this.grounded||this.diving||this.mounted||this.dodgeTime>0){this.stepDistance=0;return;}
@@ -2942,7 +2992,7 @@ export class ClaytopiaEngine {
     this.burst(point,this.attackBonus===2?'magic':'clay');
     this.impactTime=Math.max(this.impactTime,hitPause(heavy?1:0,this.comboDamage===2||this.counterStrike,this.reducedMotion));
     if(heavy&&!this.reducedMotion)this.cameraShake=Math.max(this.cameraShake,.12);
-    this.sound(boss?'boss':heavy?'smash':'hit');
+    this.sound(boss?'boss':heavy?'smash':'hit',1,point);
     const tag=this.counterStrike?'COUNTER':this.comboDamage===2?'FINISHER':this.combo.count>1?this.combo.count+'× HIT':'HIT';
     this.signal(tag+'  −'+amount,this.counterStrike?'counter':'hit');
   }
@@ -3531,7 +3581,7 @@ export class ClaytopiaEngine {
   private hurt(): void {
     if (
       this.immunity > 0 ||
-      this.won ||
+      this.won || this.finale ||
       this.dodgeTime > 0 ||
       this.shieldTime > 0
     ) {
@@ -3557,6 +3607,8 @@ export class ClaytopiaEngine {
     this.signal('−1 ♥','hurt');
     if (this.health <= 0) {
       if(this.challengeMode==='survival'||this.challengeMode==='trial'||this.challengeMode==='bossRush'){this.failChallenge('No hearts left');return;}
+      this.outcome('retry');
+      if(this.finale){this.emitHud(true);return;}
       this.health = this.maxHealth();
       this.respawn();
       this.toast('Try again! Your hearts are restored.');
@@ -3884,7 +3936,10 @@ export class ClaytopiaEngine {
         }
         if(e.hp>0&&e.attackPhase!=='recovery'){e.attackPhase='recovery';e.t=.75;}
 
-        if(!e.hp)this.finishGuard(e);
+        if(!e.hp){
+          if(elite||this.comboDamage===2||this.counterStrike)this.startFinish(e.g.position);
+          this.finishGuard(e);
+        }
       }
     }
     if (info.fight) this.bossBattle(dt, attacking);
@@ -3936,7 +3991,7 @@ export class ClaytopiaEngine {
       this.impulses.delete(g);b.stars.forEach(s=>s.visible=false);
       this.bossPhaseText='TRANSFORMING · '+BOSS_FORMS[this.currentStage().theme??'forest'][next-1];
       if(!this.reducedMotion&&!this.compatibilityMode&&!this.wideView)this.shot={kind:'transform',duration:this.transformLength,remaining:this.transformLength};
-      this.burst(g.position.clone().add(new T.Vector3(0,1,0)));this.sound('roar');this.emitHud(true);
+      this.burst(g.position.clone().add(new T.Vector3(0,1,0)));this.sound('roar',1,g.position);this.emitHud(true);
     }
     if(this.transformRemaining>0){
       const before=1-this.transformRemaining/this.transformLength;
@@ -3946,7 +4001,7 @@ export class ClaytopiaEngine {
         this.selectBossVisual(b,this.bossForm);
         this.burst(g.position.clone().add(new T.Vector3(0,1.8,0)));
         if(!this.reducedMotion&&!this.compatibilityMode){this.burst(g.position.clone().add(new T.Vector3(0,.4,0)));this.cameraShake=Math.max(this.cameraShake,.28);}
-        this.sound('roar',this.bossForm===3?.7:.85);
+        this.sound('roar',this.bossForm===3?.7:.85,g.position);
         this.bossPhaseText=BOSS_FORMS[this.currentStage().theme??'forest'][this.bossForm-1]+' — revealed';this.emitHud(true);
       }
       b.b.scale.set(pose.scaleX,pose.scaleY,pose.scaleX);b.b.position.y=pose.height;
@@ -4019,7 +4074,7 @@ export class ClaytopiaEngine {
         this.chargeWarning.rotation.set(-Math.PI/2,0,-a.heading);
       }
       if(a.elapsed>=wind){
-        a.phase='attack';a.elapsed=0;b.ring.visible=false;this.chargeWarning.visible=false;this.bossTargetWarning.visible=false;this.sound('smash',.81);
+        a.phase='attack';a.elapsed=0;b.ring.visible=false;this.chargeWarning.visible=false;this.bossTargetWarning.visible=false;this.sound('smash',.81,g.position);
       }
     } else if (a.phase === 'attack') {
       const move=a.move;
@@ -4075,6 +4130,7 @@ export class ClaytopiaEngine {
         this.impact(g,before-this.bossHP,true);
         this.emitHud(true);
         if (this.bossHP === 0) {
+          this.startFinish(g.position);
           const biome=this.currentStage().theme??'forest';
           const newSeal=unlockSeal(this.profile.guide,biome);
           if(!payReward(this.profile,this.activeVault?'vault':'boss',this.stage,biome)&&newSeal)saveProfile(this.profile);
@@ -4207,7 +4263,7 @@ export class ClaytopiaEngine {
     this.petModel.position.lerp(foe.g.position,.7);
     const hit=Math.min(move.power,foe.hp);foe.hp-=hit;
     this.burst(foe.g.position.clone().add(new T.Vector3(0,.78,0)),'magic');
-    this.signal(move.name+'  −'+hit,'hit');this.sound('hit');
+    this.signal(move.name+'  −'+hit,'hit');this.sound('hit',1,foe.g.position);
     if(!foe.hp)this.finishGuard(foe);
     else if(this.wardrobe.pet==='owl'||this.wardrobe.pet==='bot'){
       foe.attackPhase='recovery';foe.t=this.wardrobe.pet==='owl'?1.35:.8;
@@ -4290,7 +4346,13 @@ export class ClaytopiaEngine {
     this.prev = now;
     if(this.graphicsLost||this.loadingStage)return;
     if(document.hidden)return;
-    if(this.paused&&!this.storyScene){
+    const wall=Math.min(actual,.1);
+    if(this.finale){
+      this.finale.age+=wall;
+      if(this.finale.age>=this.finale.length)this.endFinale();
+    }
+    if(this.paused&&!this.storyScene&&!this.finale){
+      this.audio.silenceScene();
       // The world clock is frozen under menus. Redraw once after a stage,
       // camera, wardrobe or viewport change, and leave the HUD to React.
       if(this.idleDrawn&&!this.orbitSnap)return;
@@ -4298,6 +4360,10 @@ export class ClaytopiaEngine {
     }else{
       this.idleDrawn=false;
       if(this.playing()&&this.budget.sample(actual))this.resize();
+    }
+    if(this.finisher>0&&(!this.paused||this.finale)){
+      this.finisher=Math.max(0,this.finisher-wall);
+      dt*=finishScale(this.finisher);
     }
     if(!this.paused&&this.impactTime>0){
       const hold=Math.min(this.impactTime,dt);
@@ -4558,7 +4624,7 @@ export class ClaytopiaEngine {
           else this.extraScore++;
           this.burst(c.g.position);
           this.learnAction('coin');
-          this.sound('coin',1+(this.currentScore()%5)*.035);
+          this.sound('coin',1+(this.currentScore()%5)*.035,c.g.position);
           this.emitHud(true);
           if (this.stage === 1 && this.score === this.coins.length) {
             this.gateFace.visible = false;
@@ -4629,7 +4695,7 @@ export class ClaytopiaEngine {
       ? Math.max(17, this.orbitDistance * 2.2)
       : this.orbitDistance;
     const userCamera=this.controls?.dragging()||!!(this.keys.w||this.keys.a||this.keys.s||this.keys.d||this.keys.arrowup||this.keys.arrowleft||this.keys.arrowdown||this.keys.arrowright||this.keys[' '])||Math.hypot(this.mobileX,this.mobileZ)>.08;
-    if(userCamera||this.wideView)this.shot=null;
+    if(this.controls?.dragging()||this.wideView||(userCamera&&this.shot?.kind!=='crossing'))this.shot=null;
     if(this.shot){this.shot.remaining=Math.max(0,this.shot.remaining-dt);if(this.shot.remaining<=0)this.shot=null;}
     const cos = Math.cos(pitch);
     const sin = Math.sin(pitch);
@@ -4658,9 +4724,11 @@ export class ClaytopiaEngine {
       this.focus.z - Math.cos(this.orbitYaw) * (this.wideView ? 1.2 : 1.8),
     );
     if(this.shot){
-      const q=this.shot.remaining/this.shot.duration,w=smooth(q);
-      if(this.shot.kind==='intro'){
-        this.desired.x+=4.1*w;this.desired.z+=2.6*w;this.desired.y+=3.0*w;this.target.z-=2.3*w;
+      const q=this.shot.remaining/this.shot.duration;
+      if(this.shot.kind==='intro'||this.shot.kind==='crossing'){
+        const track=opening(this.currentStage().theme??'forest',1-q,this.orbitYaw,this.shot.kind==='crossing');
+        this.desired.lerp(this.focus.clone().add(new T.Vector3(track.x,track.y,track.z)),track.weight);
+        this.target.lerp(this.focus,track.weight*.72);
       }else if(this.hasBoss()){
         const b=this.activeBoss();const transforming=this.shot.kind==='transform',p=1-q;
         const blend=Math.sin(Math.PI*p)*(transforming?.86:.64);
@@ -4668,6 +4736,20 @@ export class ClaytopiaEngine {
         const shotPos=b.g.position.clone().add(new T.Vector3(Math.sin(angle)*7.6,transforming?3.5+Math.sin(Math.PI*p)*.9:3.9,Math.cos(angle)*7.6));
         this.desired.lerp(shotPos,blend);this.target.lerp(b.g.position.clone().add(new T.Vector3(0,transforming?1.9:1.4,0)),blend);
       }
+    }
+    if(this.finisher>0&&!this.paused&&!this.wideView&&!userCamera){
+      const push=Math.sin(Math.PI*this.finisher/slowWindow);
+      this.desired.lerp(this.focus,push*.19);this.target.lerp(this.hitPoint,push*.48);
+    }
+    if(this.finale){
+      const win=this.finale.kind==='victory',u=this.finale.age/this.finale.length;
+      const k=smooth(Math.min(1,u*2)),angle=this.finale.angle+(win?.37-u*.74:-.25+u*.4);
+      const radius=win?5.9-u*.95:4.8+u*1.6;
+      this.desired.copy(this.focus).add(new T.Vector3(Math.sin(angle)*radius,win?1.1-u*.8:1+u*3.8,Math.cos(angle)*radius));
+      this.target.copy(this.focus);this.target.y+=win?.14:-.38;
+      this.body.position.y=win?Math.abs(Math.sin(Math.PI*u*2))*.44:-.19*k;
+      this.body.rotation.x=win?-.12*k:.56*k;
+      this.chips.update(dt);
     }
     if(this.storyScene&&!this.reducedMotion){
       this.storyClock+=dt;
@@ -4679,9 +4761,11 @@ export class ClaytopiaEngine {
       const focus=this.storyScene.beats[this.storyScene.index].focus;
       const p=focus==='guide'&&this.storyGuide?this.storyGuide:focus==='boss'&&this.hasBoss()?this.activeBoss().g.position:this.player.position;
       const wide=focus==='vista',angle=this.orbitYaw+.65+Math.min(2,this.storyClock)*.12;
+      const route=opening(this.currentStage().theme??'forest',Math.min(.86,this.storyClock*.19),this.orbitYaw);
       const radius=wide?11:focus==='boss'?7:4.2;
       this.focus.copy(p).add(new T.Vector3(0,focus==='boss'?1.65:1.05,0));
       this.desired.copy(this.focus).add(new T.Vector3(Math.sin(angle)*radius,wide?5.6:focus==='boss'?2.2:1.1,Math.cos(angle)*radius));
+      if(wide)this.desired.set(this.focus.x+route.x,this.focus.y+route.y,this.focus.z+route.z);
       this.target.copy(this.focus).add(new T.Vector3(0,wide?.3:0,0));
     }
     if(this.diving){
@@ -4711,7 +4795,8 @@ export class ClaytopiaEngine {
     }
     clipCamera(this.focus,this.desired,(x,y,z)=>this.cameraBlocked(x,y,z),this.cameraSafe);
     this.desired.copy(this.cameraSafe);
-    if (this.orbitSnap || this.camera.position.distanceTo(this.desired) > 22) {
+    const cutCamera=this.orbitSnap||this.camera.position.distanceTo(this.desired)>22;
+    if (cutCamera) {
       this.camera.position.copy(this.desired);
       this.look.copy(this.target);
       this.orbitSnap = false;
@@ -4740,7 +4825,9 @@ export class ClaytopiaEngine {
       cloud.position.x+=(this.stage===OPEN_WORLD_STAGE?this.player.position.x:0)+Math.sin(this.time*.044+i)*wind*3.2;
       cloud.position.z+=(this.stage===OPEN_WORLD_STAGE?this.player.position.z:0)+Math.cos(this.time*.029+i)*1.4;
     }
-    if(this.cinema)this.cinema.draw(this.scene,dt,this.time,this.camera.position.distanceTo(this.look));else this.renderer.render(this.scene,this.camera);
+    const combat=this.bossAwake&&!this.bossDefeated?this.bossForm:0;
+    if(!this.muted)this.audio.update(theme,combat,!!indoors||!!this.activeVault,weather.day<.32,this.storyScene,this.wardrobe,this.player.position,Math.atan2(this.camera.position.x-this.look.x,this.camera.position.z-this.look.z));
+    if(this.cinema)this.cinema.draw(this.scene,dt,this.time,this.camera.position.distanceTo(this.look),this.reducedMotion||cutCamera,!!this.shot||!!this.storyScene||!!this.finale);else this.renderer.render(this.scene,this.camera);
   };
 
   private initBindings(): void {
@@ -4768,6 +4855,7 @@ export class ClaytopiaEngine {
     // Preserve Android bridge callbacks on window
     window.clayPause=()=>this.suspendPlay();
     window.clayBack=()=>{
+      if(this.finale){this.endFinale();return true;}
       if(this.adventurePanel||this.journalVisible||this.shopVisible||this.wardrobeVisible||this.storyScene)this.cancelOverlay();
       else if(this.menuMode==='menu')return false;
       else if(!this.paused)this.pause();
@@ -4994,7 +5082,7 @@ export class ClaytopiaEngine {
       cooldowns:{skill:this.specialCooldown,guard:this.blockCooldown,dodge:this.dodgeCooldown,counter:Math.max(0,this.counterUntil-this.time)},
       menuMode: this.menuMode,
       paused: this.paused,
-      won: this.won,
+      finale:this.finale?.kind,won: this.won,
       modalIcon: this.modalIcon,
       modalTitle: this.modalTitle,
       modalText: this.modalText,
@@ -5053,7 +5141,7 @@ export class ClaytopiaEngine {
     };
     if(!pending){enter();return;}
     this.loadingStage=true;
-    this.clearInput();
+    this.audio?.quiet();this.clearInput();
     this.callbacks.onLoading?.(true);
     void pending.then(enter).catch(error=>{
       if(this.disposed)return;
@@ -5093,6 +5181,7 @@ export class ClaytopiaEngine {
   public reset(): void {
     this.tracked='auto';this.pin=undefined;this.lastSeal=undefined;
     this.stopMount();this.adventurePanel=false;this.journalVisible=false;this.leaveVault(false);this.diving=false;this.air=0;
+    this.finale=undefined;this.finisher=0;this.body.rotation.x=0;this.body.position.y=0;
     this.storyScene=undefined;this.storyGuide=undefined;
     this.debris.clear();this.impulses.clear();this.nav.clear();
     this.sneaking=false;this.noiseUntil=0;this.detected=false;this.combo=emptyCombo();this.comboDamage=0;this.swingConfirmed=false;this.bufferedAttack=null;this.player.scale.y=1;this.bossForm=1;this.transformRemaining=0;this.transformLength=0;
@@ -5103,7 +5192,8 @@ export class ClaytopiaEngine {
     this.vy = 0;
     this.grounded = true;
     this.strike = 0;this.pendingImpact=undefined;this.locomotion=undefined;this.hitMotion=0;this.attackSerial=0;this.enemyMovement=new WeakMap();this.attackLength=.4;this.attackType=0;this.deathTime=0;
-    this.bossReveal?.hide();this.heroMotion.reset();this.studioHero?.reset();this.shot=(!this.reducedMotion&&!this.compatibilityMode&&(this.challengeMode==='story'||this.challengeMode==='free'))?{kind:'intro',duration:1.65,remaining:1.65}:null;
+    this.bossReveal?.hide();this.heroMotion.reset();this.studioHero?.reset();const duration=entrances[this.currentStage().theme??'forest'][5];
+    this.shot=(!this.reducedMotion&&!this.compatibilityMode&&['story','free','overworld'].includes(this.challengeMode))?{kind:'intro',duration,remaining:duration}:null;
     this.immunity = 0;
     this.health = this.maxHealth();
     this.dodgeTime = this.dodgeCooldown = 0;
@@ -5225,6 +5315,7 @@ export class ClaytopiaEngine {
   private failChallenge(reason:string){
     if(this.paused||this.won)return;
     this.paused=true;this.won=false;this.menuMode='fail';this.overlayVisible=true;
+    this.outcome('defeat');
     this.modalIcon='🌱';this.modalTitle='Challenge ended';this.modalText=reason;
     this.resumeLabel='Retry challenge';this.newGameLabel='Main menu';saveProfile(this.profile);this.emitHud(true);
   }
@@ -5286,6 +5377,7 @@ export class ClaytopiaEngine {
   }
 
   public pause(): void {
+    if(this.finale){this.endFinale();return;}
     if(this.adventurePanel){this.toggleAdventure();return;}
     if(this.storyScene)return;
     if (this.won || this.menuMode === 'menu' || this.menuMode === 'intro'||this.menuMode==='fail') return;
@@ -5321,6 +5413,7 @@ export class ClaytopiaEngine {
   public mainMenu(): void {
     this.rememberWorldPosition(true);
     this.adventurePanel=this.journalVisible=false;
+    this.finale=undefined;this.finisher=0;this.body.rotation.x=0;this.body.position.y=0;
     this.storyScene=undefined;this.storyGuide=undefined;
     this.paused = true;
     this.won = false;
@@ -5354,6 +5447,7 @@ export class ClaytopiaEngine {
       }
       if(!payReward(this.profile,this.challengeMode,this.stage,0))saveProfile(this.profile);
       this.won=true;this.paused=true;this.menuMode='win';this.overlayVisible=true;
+      this.outcome('victory');
       this.modalIcon='🏆';this.modalTitle='Challenge complete!';
       this.modalText=this.challengeMode==='bossRush'?'All ten guardians defeated!':this.challengeMode==='trial'?'Finished in '+this.challengeElapsed.toFixed(1)+' seconds.':'All three emeralds recovered!';
       this.resumeLabel='Main menu';this.newGameLabel='Main menu';this.emitHud(true);return;
@@ -5381,6 +5475,7 @@ export class ClaytopiaEngine {
     this.overlayVisible = true;
     this.sound('reward');
     if(this.storyMode&&this.stage===TOTAL_LEVELS)this.showStory(endingScene(),undefined,true);
+    this.outcome('victory');
     this.emitHud(true);
   }
 
@@ -5479,6 +5574,10 @@ export class ClaytopiaEngine {
     if(key==='muted'&&typeof value==='boolean'){
       if(value!==this.muted)this.toggleSound();
       return;
+    }
+    if((key==='music'||key==='ambience'||key==='speech')&&typeof value==='number'&&Number.isFinite(value)){
+      this.wardrobe[key as 'music'|'ambience'|'speech']=T.MathUtils.clamp(Math.round(value),0,100);
+      writeSave('claytopia.wardrobe',this.wardrobe);this.emitHud(true);return;
     }
     if(key==='volume'&&typeof value==='number'){
       if(!Number.isFinite(value))return;

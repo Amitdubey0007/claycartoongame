@@ -183,10 +183,16 @@ export function WardrobeModal({
             <small>Adaptive lowers detail during slow frames and restores it when play is smooth.</small>
           </label>
           <label className="effects-volume">
-            Sound effects · {wardrobe.muted?'Off':wardrobe.volume+'%'}
+            Master sound · {wardrobe.muted?'Off':wardrobe.volume+'%'}
             <input type="range" aria-label="Sound effects volume" value={wardrobe.muted?0:wardrobe.volume}
               min={0} max={100} step={5} onChange={e=>onChange('volume',Number(e.target.value))}/>
           </label>
+          {(['music','ambience','speech'] as const).map(key=><label className="effects-volume" key={key}>
+            {{music:'Music',ambience:'Environment',speech:'Dialogue voices'}[key]} · {wardrobe[key]}%
+            <input type="range" aria-label={key+' volume'} value={wardrobe[key]} min={0} max={100} step={5}
+              onChange={e=>onChange(key,Number(e.target.value))}/>
+            {key==='speech'&&<small>Uses English voices on this device. Subtitles stay on.</small>}
+          </label>)}
           <label>
             World lighting
             <select value={wardrobe.lighting} onChange={e=>onChange('lighting',e.target.value as LightingMode)}>

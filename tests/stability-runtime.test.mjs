@@ -155,7 +155,21 @@ try{
   pickup();const bank=game.profile.coins,xp=game.profile.xp;
   assert.ok(bank>0);game.restartCurrentLevel();pickup();
   assert.equal(game.profile.coins,bank);assert.equal(game.profile.xp,xp);assert.ok(game.score>0);
+  game.updateWardrobe('music',35);game.updateWardrobe('speech',55);game.updateWardrobe('ambience',25);
+  const mix=JSON.parse(storage.get('claytopia.wardrobe'));
+  assert.deepEqual([mix.music,mix.speech,mix.ambience],[35,55,25]);
   game.win();const bonus=game.profile.coins;
+  assert.equal(hud.finale,'victory');const frozen=game.time;
+  for(let i=0;i<120;i++){
+    tick();
+    if(game.finale){
+      assert.ok(game.camera.position.distanceTo(game.player.position)>3,'keep the result camera out of the hero');
+      game.camera.updateMatrixWorld();
+      const head=game.player.position.clone();head.y+=2.3;head.project(game.camera);
+      assert.ok(Math.abs(head.y)<.85&&Math.abs(head.x)<.85,'keep hero in frame');
+    }
+  }
+  assert.ok(game.won&&hud.overlayVisible&&!hud.finale&&game.time===frozen);
   assert.equal(bonus,bank+15);
   game.restartCurrentLevel();game.win();assert.equal(game.profile.coins,bonus);
   game.collectTrophy('sprout');game.collectTrophy('sprout');
@@ -171,6 +185,7 @@ try{
   for(let i=0;i<20;i++)tick();
   game.emitHud(true);
   assert.ok(game.bossDefeated&&hud.lastSeal);
+  assert.ok(game.finisher>0,'lethal boss hit triggers slow motion');
   assert.equal(hud.trail.label,'Exit gate');
   assert.ok(game.profile.guide.done.includes('hit'));
   const seal='seal-'+game.currentStage().theme,beforePrize=game.profile.xp;
@@ -294,6 +309,14 @@ try{
   assert.equal(open.checkpoint,undefined);
   assert.deepEqual(errors,[]);
   checkVillage(game,tick,()=>hud,storage);assert.deepEqual(errors,[]);
+  await enter(1);
+  game.health=1;game.immunity=0;game.hurt();
+  assert.equal(hud.finale,'retry');assert.ok(game.paused);
+  game.endFinale();assert.ok(game.playing()&&game.health===game.maxHealth());
+  game.failChallenge('Time expired');assert.equal(hud.finale,'defeat');
+  window.clayBack();assert.equal(hud.menuMode,'fail');assert.ok(!hud.finale);
+  game.reset();game.reducedMotion=true;game.win();
+  assert.ok(!hud.finale&&hud.won);game.startFinish(game.player.position);assert.equal(game.finisher,0);
   game.dispose();assert.equal(window.clayPause,undefined);
   assert.ok(JSON.parse(storage.get('claytopia.explorer.v2')).completedStages.includes(1));
   console.log('38 GLBs loaded once with peak concurrency '+peak+'. Survival, Open World, journal, checkpoint validation, merchant collisions and disposal passed.');

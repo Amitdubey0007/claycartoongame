@@ -1,7 +1,7 @@
 {
   "name": "claytopia-adventure",
   "private": true,
-  "version": "3.4.0",
+  "version": "3.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
@@ -9,6 +9,7 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "lint": "tsc --noEmit",
     "test": "node tests/run-all.mjs",
+    "test:cinema": "node --experimental-transform-types tests/soundCinema.test.ts",
     "test:village": "node --experimental-transform-types tests/village.test.ts",
     "test:guide": "node --experimental-transform-types tests/guide.test.ts",
     "test:feel": "node --experimental-transform-types tests/gameplayFeel.test.ts",

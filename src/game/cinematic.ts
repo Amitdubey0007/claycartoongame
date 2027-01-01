@@ -17,23 +17,58 @@ export class CinemaRenderer{
  private renderPass:RenderPass;
  private active=false;
  private high=false;
+ private previous=new T.Matrix4();
+ private history=false;
+ private current=new T.Matrix4();
+ private previousEye=new T.Vector3();
+ private previousAim=new T.Quaternion();
  constructor(private renderer:T.WebGLRenderer,private scene:T.Scene,private camera:T.PerspectiveCamera){
    // Avoid excessive offscreen resolution on high-DPI/mobile screens.
    this.composer=new EffectComposer(renderer);
    this.renderPass=new RenderPass(scene,camera);this.composer.addPass(this.renderPass);
    this.grade=new ShaderPass({
-     uniforms:{tDiffuse:{value:null},tDepth:{value:null},texel:{value:new T.Vector2(1/800,1/500)},focus:{value:8.5},depthOn:{value:0},bloomOn:{value:0},time:{value:0},camNear:{value:camera.near},camFar:{value:camera.far}},
+     uniforms:{inverseVP:{value:new T.Matrix4()},previousVP:{value:new T.Matrix4()},shutter:{value:0},aperture:{value:1},tDiffuse:{value:null},tDepth:{value:null},texel:{value:new T.Vector2(1/800,1/500)},focus:{value:8.5},depthOn:{value:0},bloomOn:{value:0},time:{value:0},camNear:{value:camera.near},camFar:{value:camera.far}},
      vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-     fragmentShader:`uniform sampler2D tDiffuse,tDepth;uniform vec2 texel;uniform float focus,depthOn,bloomOn,time,camNear,camFar;varying vec2 vUv;
+     fragmentShader:`uniform mat4 inverseVP,previousVP;uniform float shutter,aperture;uniform sampler2D tDiffuse,tDepth;uniform vec2 texel;uniform float focus,depthOn,bloomOn,time,camNear,camFar;varying vec2 vUv;
      float viewDepth(float z){return camNear*camFar/(camFar-z*(camFar-camNear));}
      void main(){
        vec3 c=texture2D(tDiffuse,vUv).rgb;
        if(depthOn>.5){
-         float d=viewDepth(texture2D(tDepth,vUv).x);
-         float blur=smoothstep(focus+7.,focus+26.,d)*1.65;
-         vec2 r=texel*blur;
-         vec3 s=(texture2D(tDiffuse,vUv+r*vec2(1.,.5)).rgb+texture2D(tDiffuse,vUv+r*vec2(-1.,-.5)).rgb+texture2D(tDiffuse,vUv+r*vec2(-.5,1.)).rgb+texture2D(tDiffuse,vUv+r*vec2(.5,-1.)).rgb)*.25;
-         c=mix(c,s,min(.53,blur*.34));
+         float z=texture2D(tDepth,vUv).x;
+         float d=viewDepth(z);
+         // Twelve-tap golden angle disk. Depth rejection keeps background colours off silhouettes.
+         float coc=clamp((abs(d-focus)-max(1.05,focus*.22))/max(.05,d),0.,1.);
+         float radius=aperture*sqrt(coc);
+         if(radius>.38){
+           vec3 sum=c;float weight=1.;
+           vec2 spoke=vec2(.96,.28);
+           for(int i=0;i<12;i++){
+             spoke=mat2(-.737,.676,-.676,-.737)*spoke;
+             vec2 uv=vUv+spoke*texel*radius*sqrt((float(i)+.5)/12.);
+             float other=viewDepth(texture2D(tDepth,uv).x);
+             float w=1.-smoothstep(.10,.36,abs(other-d)/max(d,.1));
+             sum+=texture2D(tDiffuse,uv).rgb*w;weight+=w;
+           }
+           c=mix(c,sum/weight,smoothstep(.38,1.45,radius)*.88);
+         }
+         if(shutter>0.){
+           vec4 world=inverseVP*vec4(vUv*2.-1.,z*2.-1.,1.);
+           vec4 old=previousVP*world;
+           vec2 velocity=(old.xy/max(old.w,.001)*.5+.5-vUv)*shutter;
+           velocity*=min(1.,7./max(length(velocity/texel),.001));
+           // Retain the focused centre and limit smearing past depth edges.
+           velocity*=smoothstep(.06,.43,length(vUv-.5));
+           if(length(velocity/texel)>.7){
+             vec3 trail=c*2.;float total=2.;
+             for(int j=1;j<=4;j++){
+               vec2 uv=vUv+velocity*(float(j)*.25);
+               float sampleZ=viewDepth(texture2D(tDepth,uv).x);
+               float w=1.-smoothstep(.06,.22,abs(sampleZ-d)/max(d,.1));
+               trail+=texture2D(tDiffuse,uv).rgb*w;total+=w;
+             }
+             c=trail/total;
+           }
+         }
        }
        // A restrained high-tier optical highlight, not fog covering the whole scene.
        if(bloomOn>.5){
@@ -66,6 +101,7 @@ export class CinemaRenderer{
    this.ao=undefined;
  }
  configure(q:GraphicsQuality,w:number,h:number){
+   this.history=false;
    this.active=q!=='low'&&this.renderer.extensions.has('EXT_color_buffer_float');
    this.high=this.active&&q==='high';
    // Allocate the three depth/occlusion targets only for High.
@@ -81,9 +117,17 @@ export class CinemaRenderer{
    this.grade.uniforms.texel.value.set(1/(w*ratio),1/(h*ratio));
    this.fxaa.uniforms.resolution.value.set(1/(w*ratio),1/(h*ratio));
  }
- draw(scene:T.Scene,dt:number,time:number,focus:number){
+ draw(scene:T.Scene,dt:number,time:number,focus:number,still=false,cinematic=false){
    if(!this.active){this.renderer.render(scene,this.camera);return;}
    if(this.high&&this.ao){
+     const cam=this.camera,u=this.grade.uniforms;
+     cam.updateMatrixWorld();
+     this.current.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+     const cut=!this.history||this.previousEye.distanceTo(cam.position)>2.6||this.previousAim.angleTo(cam.quaternion)>.44;
+     u.inverseVP.value.copy(this.current).invert();u.previousVP.value.copy(this.previous);
+     u.shutter.value=still||cut||dt<=0?0:Math.min(.6,.008/dt);
+     u.aperture.value=cinematic?5.1:2.65;
+     this.previous.copy(this.current);this.previousEye.copy(cam.position);this.previousAim.copy(cam.quaternion);this.history=true;
      this.ao.ssaoMaterial.uniforms.cameraProjectionMatrix.value.copy(this.camera.projectionMatrix);
      this.ao.ssaoMaterial.uniforms.cameraInverseProjectionMatrix.value.copy(this.camera.projectionMatrixInverse);
    }

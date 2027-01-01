@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v3.4.0
+# Claytopia Adventure — Web edition v3.5.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -16,6 +16,20 @@ npm test
 ```
 
 Use Node 24 for the full suite. Run `npm run test:stability` for the focused regressions. The AI Studio preview needs WebGL2. Append `?compat=1` for low graphics and procedural fallback models.
+
+## Phase 6C and 6D — Sound and cinematic polish
+
+**Listening.** Tap or click to unlock audio. In Wardrobe & settings, set Master sound, Music, Environment and Dialogue voices. The existing sound button mutes the entire mix. Settings persist on this device.
+
+- Twelve original instrumental loops cover the twelve kingdoms. Three combat variations follow the guardian's current form. Exploration music returns on a win or retreat. The game loads the current tracks on demand and crossfades between them.
+- Six environmental loops cover woodland, night, wind, surf, fire and caves. Entering a cave or vault changes the atmosphere and adds a short decaying echo to action sounds. For directional hits, roars and pickups, try headphones and rotate the camera.
+- Characters speak their current English subtitles through the browser's speech synthesis API, including generated mission text. Speaker pitch, delivery speed and local voice selection vary. Voice availability and sound depend on the device. If English speech is unavailable, the dialogue still works with subtitles. Next and Skip stop the previous line.
+
+**Camera.** Each kingdom has a different opening path. Enter a new kingdom in Open World to see a shorter sweep. Moving cancels a campaign opening and camera drag interrupts both. Lethal boss hits, melee mini-boss kills, counters and combo finishes briefly slow the action outside time trials. Victory, defeat and retry shots have a Skip button. System reduced motion disables these shots and slowdowns.
+
+Choose **High** on a device supporting floating-point render targets for depth-aware near and far focus, motion blur from camera movement and ambient occlusion. The adaptive budget may lower the tier to protect frame rate. Compatibility mode bypasses the expensive post-processing.
+
+The 21 stereo MP3 loops in `public/audio/score` were made for Claytopia with OpenAI Sound, edited with equal-power loop seams and compressed for the web. They total about 3.2 MiB. The smaller effects bank remains separate.
 
 ## Phase 6 — Hearthvale and kingdom rescues
 
@@ -146,5 +160,5 @@ Run `npm run test:climate` to verify clock, weather, shaders, asset bounds, and 
 - All 60 existing original Blender combat sculptures (12 enemies, 12 guardians, 24 transformation forms and 12 sentinels) receive cached GPU-weighted skeletal geometry at load time, with a 20-joint hierarchy including independent hips, knees, feet, spine, head, shoulders, elbows, wrists and facial pivots. Each creature has an independent pose and the original model files are preserved. Weighting is automatic and stylized, not separately hand-painted in Blender.
 - Blended movement, climb/swim, anticipation, strike, recovery, recoil, stun, transformation and defeat poses follow actual gameplay states. All twelve boss attack profiles remain, including charge, spell, sweep and slam-specific animation variants. Compatibility mode preserves the procedural fallback.
 - Ten original story chapters, a finale, first-encounter guardian scenes and 12 world-specific NPC conversation sets. NPC mission offers, progress and completion are linked to existing quest logic and rewards. Chapter and guardian scenes are remembered in the local profile (old saves migrate automatically).
-- Live in-engine camera framing, cinematic letterboxing, speaker subtitles, keyboard/mobile Next and Skip, and reduced-motion support. The game pauses safely during conversations. No prerecorded video or voiceover. Press R near a guide, or play campaign from the main menu to see chapter scenes.
+- Live in-engine camera framing, cinematic letterboxing, speaker subtitles, keyboard/mobile Next and Skip, and reduced-motion support. The game pauses safely during conversations. The scenes render in real time. Dialogue uses device speech in v3.5. Press R near a guide, or play campaign from the main menu to see chapter scenes.
 - Validation: `npm run test:story`, `npm run test:biomes`, `npm run test:boss-models`, `npm run test:ai`.

@@ -1,6 +1,14 @@
-# Web release acceptance checklist — 3.4.0
+# Web release acceptance checklist — 3.5.0
 
 The React/Three.js version is the preview target. Unity is not required.
+
+## Sound and cinematic verification
+
+- Run `npm run test:cinema` for audio asset presence, unique opening paths, clock scaling, camera-relative sound, cave sends, phase transitions and cancellation during async decoding. This test uses doubles for audio nodes and device speech.
+- Run `npm run test:stability` for the real game loop, including retry, result framing, ending a shot with Back, a lethal boss strike, reduced motion, mixer persistence and reward idempotence.
+- On a device with English voices enabled, open a guide conversation. Compare the guide and Pip. Tap Next quickly and then Skip. Check that previous lines stop and music comes back. Repeat with Dialogue voices at zero and verify subtitles still advance.
+- Turn around a guardian with headphones on. Check direction, distance and phase changes. Walk inside a cave, jump and exit. Confirm echo tails fade. Open the pause menu or switch tabs to check for stray playback.
+- On High with adaptive graphics off, rotate the camera in front of a distant landmark. Verify that near silhouettes remain readable and that hard camera cuts have no trails. Check Low and reduced motion separately.
 
 ## Hearthvale verification
 
