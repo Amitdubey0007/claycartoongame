@@ -3,7 +3,29 @@ import {cavePoint,type Point,type ExpeditionPlan} from './exploration.ts';
 
 export const PLAYER_RADIUS=.26, PLAYER_HEIGHT=1.28;
 const CELL=3, EPS=.045;
-type Solid={minX:number;maxX:number;minZ:number;maxZ:number;bottom:number;top:number};
+type Solid={mesh:T.Mesh;minX:number;maxX:number;minZ:number;maxZ:number;bottom:number;top:number};
+// Only probe the few candidates in the current grid cell. A wall's capsule
+// margin is never a place to stand. Cast from above to avoid hitting undersides.
+const probe=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+const hits:T.Intersection[]=[];
+function meshTop(mesh:T.Mesh,x:number,z:number,start:number){
+ probe.ray.origin.set(x,start,z);
+ mesh.raycast(probe,hits);
+ let height=-Infinity;
+ for(const hit of hits)height=Math.max(height,hit.point.y);
+ hits.length=0;
+ return height;
+}
+export function movingSupport(root:T.Object3D,x:number,z:number,feet:number,exclude?:T.Object3D){
+ root.updateWorldMatrix(true,true);
+ let top=-Infinity;
+ root.traverseVisible(o=>{
+  if(!(o instanceof T.Mesh)||o.parent===exclude||o.material.transparent)return;
+  const h=meshTop(o,x,z,feet+4);
+  if(h<=feet+EPS)top=Math.max(top,h);
+ });
+ return top;
+}
 export function markSolid(object:T.Object3D){object.userData.solidScenery=true;return object;}
 function overlaps(s:Solid,x:number,z:number,r=PLAYER_RADIUS){
  const dx=Math.max(s.minX-x,0,x-s.maxX),dz=Math.max(s.minZ-z,0,z-s.maxZ);
@@ -47,7 +69,7 @@ export class SceneryColliders {
   const box=new T.Box3();
   for(const g of groups){
    const shapes:Solid[]=[];
-   g.traverse(o=>{
+   g.traverseVisible(o=>{
     if(!(o instanceof T.Mesh)||!o.visible)return;
     const materials=Array.isArray(o.material)?o.material:[o.material];
     if(materials.every(m=>m.transparent))return;
@@ -56,7 +78,7 @@ export class SceneryColliders {
     box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
     const w=box.max.x-box.min.x,d=box.max.z-box.min.z,h=box.max.y-box.min.y;
     if(h<.25||Math.min(w,d)<.13||w*d<.018)return;
-    shapes.push({minX:box.min.x,maxX:box.max.x,minZ:box.min.z,maxZ:box.max.z,bottom:box.min.y,top:box.max.y});
+    shapes.push({mesh:o,minX:box.min.x,maxX:box.max.x,minZ:box.min.z,maxZ:box.max.z,bottom:box.min.y,top:box.max.y});
    });
    // Omit conflicting decoration rather than leave an invisible/no-clip wall or hide a required pickup.
    if(protectedPoints.some(p=>shapes.some(s=>blocks(s,p.x,p.z,p.h,.52)))){
@@ -65,7 +87,16 @@ export class SceneryColliders {
    for(const s of shapes)this.add(s);
   }
  }
- blocked(x:number,z:number,y:number){return this.near(x,z).some(s=>blocks(s,x,z,y));}
+ blocked(x:number,z:number,y:number,from?:T.Vector3){
+  return this.near(x,z).some(s=>{
+   if(!blocks(s,x,z,y))return false;
+   // After stepping off an edge the wider body can still overlap this wall.
+   // Allow escape from that same collider, never entry into a new one.
+   if(!from||!blocks(s,from.x,from.z,y))return true;
+   const cx=(s.minX+s.maxX)/2,cz=(s.minZ+s.maxZ)/2;
+   return (x-from.x)*(from.x-cx)+(z-from.z)*(from.z-cz)<0;
+  });
+ }
  /** Finite 3D point/sphere test for the camera and fragments, not a full player capsule. */
  pointBlocked(x:number,y:number,z:number,r=.20){
   return this.near(x,z).some(s=>y+r>s.bottom&&y-r<s.top&&overlaps(s,x,z,r));
@@ -73,7 +104,12 @@ export class SceneryColliders {
  /** Highest surface already below the feet; never snap onto a roof from the ground. */
  support(x:number,z:number,feet:number){
   let top=-Infinity;
-  for(const s of this.near(x,z))if(s.top<=feet+EPS&&overlaps(s,x,z,.10))top=Math.max(top,s.top);
+  for(const s of this.near(x,z)){
+   if(x<s.minX||x>s.maxX||z<s.minZ||z>s.maxZ||s.bottom>feet+EPS||s.top<=top)continue;
+   // Static meshes retain their captured world matrices after instancing.
+   const h=meshTop(s.mesh,x,z,s.top+1);
+   if(h<=feet+EPS)top=Math.max(top,h);
+  }
   return top;
  }
  /** Stop upward movement when the capsule's head would cross the underside. */

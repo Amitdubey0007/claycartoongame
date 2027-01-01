@@ -16,6 +16,7 @@ export class CaveShell {
   private rear: T.Group;
   private left: T.Group;
   private right: T.Group;
+  readonly chest: T.Group;
   private lid: T.Group;
   private loot: T.Group;
   private sparkle: T.Group;
@@ -232,7 +233,7 @@ export class CaveShell {
       ).rotation.y = j;
     }
     const loc = caveLocal(p, p.chest.x, p.chest.z);
-    const chest = a.group(floor, loc.u, 0.08, loc.v);
+    const chest = this.chest = a.group(floor, loc.u, 0.08, loc.v);
     a.drum(chest, rock, 0, 0.01, 0, 1, 0.066, 0.87);
     a.hoop(chest, gold, 0, 0.084, 0, 0.85, 0.72, 0.32).rotation.x = Math.PI / 2;
     a.cube(chest, 0x9d4540, 0, 0.36, 0, 0.64, 0.28, 0.41);
@@ -250,7 +251,7 @@ export class CaveShell {
     a.gem(this.loot, accent, 0, 0.16, 0.07, 0.24, 0.29, 0.18);
     this.sparkle = a.group(root, loc.u, 1.62, loc.v);
     a.gem(this.sparkle, gold, 0, 0, 0, 0.18, 0.31, 0.18);
-    batchScenery(floor, new Set([this.lid, this.loot]));
+    batchScenery(floor, new Set([chest]));
     for (const section of [this.left, this.right, this.rear, this.roof]) batchScenery(section, new Set());
     this.treasure(false, false, 0);
   }

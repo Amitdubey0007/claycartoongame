@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {PLAYER_RADIUS,PLAYER_HEIGHT} from './collision.ts';
+import {movingSupport,PLAYER_RADIUS,PLAYER_HEIGHT} from './collision.ts';
 import {slideMove,dampImpulse,type Impulse} from './physics.ts';
 import {BIOME_ART,type WorldArt,type Biome} from './worldArt.ts';
 import {CaveShell} from './caveArt.ts';
@@ -279,12 +279,20 @@ export class ExpeditionWorld {
  private solidItems(){
   return [ {point:this.plan.chest,r:.63,h:1}, {point:this.plan.npc,r:.34,h:1.42},...this.props.concat(this.targets).filter(i=>!i.broken&&(i.kind==='crate'||i.kind==='pot')).map(i=>({point:i.point,r:i.kind==='crate'?.41:.30,h:i.kind==='crate'?.70:.51})) ];
  }
- objectBlocked(x:number,z:number,y:number){
-  return this.solidItems().some(({point:p,r,h})=>Math.hypot(x-p.x,z-p.z)<r+PLAYER_RADIUS&&y<p.h+h-.045&&y+PLAYER_HEIGHT>p.h);
+ objectBlocked(x:number,z:number,y:number,from?:T.Vector3){
+  return this.solidItems().some(({point:p,r,h})=>Math.hypot(x-p.x,z-p.z)<r+PLAYER_RADIUS&&y<p.h+h-.045&&y+PLAYER_HEIGHT>p.h&&
+   (!from||Math.hypot(from.x-p.x,from.z-p.z)>=r+PLAYER_RADIUS||
+    (x-from.x)*(from.x-p.x)+(z-from.z)*(from.z-p.z)<0));
  }
  objectSupport(x:number,z:number,y:number){
   let top=-Infinity;
-  for(const {point:p,r,h} of this.solidItems())if(Math.hypot(x-p.x,z-p.z)<r+.1&&p.h+h<=y+.045)top=Math.max(top,p.h+h);
+  const near=(p:Point,r:number)=>y>=p.h-.045 && (x-p.x)**2+(z-p.z)**2<=r*r;
+  if(near(this.plan.chest,1.1))top=movingSupport(this.shell.chest,x,z,y);
+  if(near(this.plan.npc,.65))top=Math.max(top,movingSupport(this.guide,x,z,y,this.beacon));
+  for(const items of [this.props,this.targets])for(const i of items){
+   if(!i.broken&&(i.kind==='crate'||i.kind==='pot')&&near(i.point,.67))
+    top=Math.max(top,movingSupport(i.g,x,z,y));
+  }
   return top;
  }
  private breakItem(i:Item,damage:number):ExpeditionEvent {

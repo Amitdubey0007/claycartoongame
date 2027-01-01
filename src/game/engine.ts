@@ -3371,7 +3371,7 @@ export class ClaytopiaEngine {
     if(this.activeVault)return undefined;
     return this.stage===OPEN_WORLD_STAGE?this.overworld?.solids:this.currentStage().solids;
   }
-  private staticBlocked(x:number,z:number,y:number){
+  private staticBlocked(x:number,z:number,y:number,from?:T.Vector3){
     if(this.activeVault)return this.activeVault.room.blocked(x,z);
     if(this.stage===OPEN_WORLD_STAGE){
       if(inVillage(x,z))return villageFloor(x,z)<0||!!this.village?.blocked(this.profile.village,x,z,y);
@@ -3379,7 +3379,7 @@ export class ClaytopiaEngine {
       return !!this.overworld?.solids.blocked(x,z,y)||!!this.overworld?.regions.some(r=>Math.hypot(r.plan.x-x,r.plan.z-z)<23&&r.expedition.blocked(x,z,y));
     }
     if(this.stage===1&&this.gateFace.visible&&Math.abs(x)<1.26&&Math.abs(z+8.91)<.39&&y<2.1)return true;
-    if(this.activeExpedition()?.blocked(x,z,y)||this.scenery()?.blocked(x,z,y))return true;
+    if(this.activeExpedition()?.blocked(x,z,y)||this.scenery()?.blocked(x,z,y,from))return true;
     return (this.currentStage().design?.walls||[]).some(([wx,wz,wy,w,d,h])=>Math.abs(x-wx)<w/2+.20&&Math.abs(z-wz)<d/2+.20&&y<wy+h-.08&&y+1.2>wy);
   }
   private cameraBlocked(x:number,y:number,z:number,r=.20,combat=false){
@@ -3394,13 +3394,13 @@ export class ClaytopiaEngine {
     if(this.stage===1&&this.gateFace.visible&&Math.abs(x)<1.1+r&&Math.abs(z+8.91)<.18+r&&y+r>0&&y-r<2.1)return true;
     return (this.currentStage().design?.walls||[]).some(([wx,wz,wy,w,d,h])=>Math.abs(x-wx)<w/2+r&&Math.abs(z-wz)<d/2+r&&y+r>wy&&y-r<wy+h);
   }
-  private wallBlocked(x:number,z:number,y:number){
+  private wallBlocked(x:number,z:number,y:number,from?:T.Vector3){
     if(this.activeVault)return this.activeVault.room.blocked(x,z);
     if(this.stage===OPEN_WORLD_STAGE){
       if(inVillage(x,z))return this.staticBlocked(x,z,y);
-      return !!this.camp()?.blocks(x,z,y)||!!this.overworld?.blocked(x,z,y);
+      return !!this.camp()?.blocks(x,z,y)||!!this.overworld?.blocked(x,z,y,from);
     }
-    return this.staticBlocked(x,z,y)||!!this.activeExpedition()?.objectBlocked(x,z,y);
+    return this.staticBlocked(x,z,y,from)||!!this.activeExpedition()?.objectBlocked(x,z,y,from);
   }
   private clearCombatLine(x:number,y:number,z:number,tx:number,ty:number,tz:number,includeEnd=false){
     const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y,tz-z)/.14));
@@ -4463,13 +4463,13 @@ export class ClaytopiaEngine {
           if(!sweptBlocked(px,pz,nx,nz,0,(x,z)=>!this.rideSafe(x,z))){this.player.position.x=nx;this.player.position.z=nz;}
           else{if(!sweptBlocked(px,pz,nx,pz,0,(x,z)=>!this.rideSafe(x,z)))this.player.position.x=nx;
             if(!sweptBlocked(this.player.position.x,pz,this.player.position.x,nz,0,(x,z)=>!this.rideSafe(x,z)))this.player.position.z=nz;}
-        } else if ((this.diving?floor<-1.8:floor <= py + stepLimit)&&!sweptBlocked(px,pz,nx,nz,py,(x,z,y)=>this.wallBlocked(x,z,y))) {
+        } else if ((this.diving?floor<-1.8:floor <= py + stepLimit)&&!sweptBlocked(px,pz,nx,nz,py,(x,z,y)=>this.wallBlocked(x,z,y,this.player.position))) {
           this.player.position.x = nx;
           this.player.position.z = nz;
         } else {
-          if ((this.diving?this.heightAt(nx,pz)<-1.8:this.heightAt(nx,pz)<=py+.18)&&!sweptBlocked(px,pz,nx,pz,py,(x,z,y)=>this.wallBlocked(x,z,y))) this.player.position.x = nx;
+          if ((this.diving?this.heightAt(nx,pz)<-1.8:this.heightAt(nx,pz)<=py+.18)&&!sweptBlocked(px,pz,nx,pz,py,(x,z,y)=>this.wallBlocked(x,z,y,this.player.position))) this.player.position.x = nx;
           const slideX=this.player.position.x;
-          if ((this.diving?this.heightAt(slideX,nz)<-1.8:this.heightAt(slideX,nz)<=py+.18)&&!sweptBlocked(slideX,pz,slideX,nz,py,(x,z,y)=>this.wallBlocked(x,z,y))) this.player.position.z = nz;
+          if ((this.diving?this.heightAt(slideX,nz)<-1.8:this.heightAt(slideX,nz)<=py+.18)&&!sweptBlocked(slideX,pz,slideX,nz,py,(x,z,y)=>this.wallBlocked(x,z,y,this.player.position))) this.player.position.z = nz;
         }
         const facing = Math.atan2(this.velX, this.velZ);
         const diff = Math.atan2(
@@ -4495,7 +4495,8 @@ export class ClaytopiaEngine {
       const solids=this.scenery();
       const objectFloor=this.stage===OPEN_WORLD_STAGE&&!this.activeVault?this.overworld?.objectSupport(footX,footZ,py):this.activeExpedition()?.objectSupport(footX,footZ,py);
       const wetFloor=this.stage===OPEN_WORLD_STAGE&&!this.activeVault&&traversalAt(footX,footZ)==='swim'&&py<=SWIM_SITE.water+.2;
-      const floor=Math.max(wetFloor?(this.diving?Math.max(this.heightAt(footX,footZ)+.20,-2.23):SWIM_SITE.water-.19):this.heightAt(footX,footZ),solids?.support(footX,footZ,py)??-Infinity,objectFloor??-Infinity);
+      const sceneryFloor=solids?.support(footX,footZ,py)??-Infinity;
+      const floor=Math.max(wetFloor?(this.diving?Math.max(this.heightAt(footX,footZ)+.20,-2.23):SWIM_SITE.water-.19):this.heightAt(footX,footZ),sceneryFloor,objectFloor??-Infinity);
       if(this.mounted){
         const bond=this.profile.village.bond;
         if(this.mounted==='dragon'&&bond&&inVillage(footX,footZ)){
@@ -4569,7 +4570,7 @@ export class ClaytopiaEngine {
         if(this.deathTime===0)boss.g.visible=false;
       }
       const surface=Math.max(this.heightAt(this.player.position.x,this.player.position.z),
-        solids?.support(footX,footZ,this.player.position.y)??-Infinity,objectFloor??-Infinity);
+        sceneryFloor,objectFloor??-Infinity);
       this.contact.visible = !this.diving&&surface > -4;
       this.contact.position.set(
         this.player.position.x,

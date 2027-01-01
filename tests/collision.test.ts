@@ -25,6 +25,19 @@ assert.ok(!solids.blocked(7,0,0),'walk below elevated ledge');assert.ok(solids.c
 assert.ok(sweptBlocked(9,0,11,0,0,(x,z,y)=>solids.blocked(x,z,y)),'no tunneling with dodge');
 assert.ok(!solids.blocked(12,0,0));assert.ok(solids.blocked(15,0,0),'transformed footprint');
 assert.ok(!solids.blocked(20,0,0));
+assert.equal(solids.support(1.001,0,3),-Infinity,'capsule margin is not a ledge');
+assert.equal(solids.support(.999,0,3),3);
+assert.equal(solids.support(15.8,.8,3),-Infinity,'empty corner of rotated bounds');
+assert.equal(solids.support(15,0,3),2);
+const edge=new T.Vector3(1.01,2.5,0);
+assert.ok(!solids.blocked(1.05,0,edge.y,edge),'can finish walking off the edge');
+assert.ok(solids.blocked(.98,0,edge.y,edge),'cannot slide back inside the wall');
+const dome=markSolid(new T.Mesh(new T.SphereGeometry(1,32,24),material));
+dome.position.set(-4,1,0);
+solids.addScene(dome);
+assert.equal(solids.support(-3.2,.8,3),-Infinity,'outside curved silhouette');
+assert.ok(Math.abs(solids.support(-3.4,0,3)-1.8)<.01,'rounded surface height');
+assert.equal(solids.support(-4,0,.5),-Infinity,'no snap from below');
 Object.defineProperty(globalThis,'document',{value:{createElement:()=>({width:64,height:64,getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})})},configurable:true});
 const art=new WorldArt(c=>new T.MeshStandardMaterial({color:c}),true),map=new OverworldMap(art,new T.Group());
 assert.ok(map.solids.count>200,'real scenery produces colliders');
@@ -39,7 +52,12 @@ for(const r of map.regions){
  for(const q of p.coins)assert.ok(!map.solids.blocked(q.x,q.z,q.h),p.theme+' coin obstructed');
  const npc=site.plan.npc;assert.ok(site.objectBlocked(npc.x,npc.z,npc.h));
  const prop=site.plan.props[0];assert.ok(site.objectBlocked(prop.x,prop.z,prop.h),'intact destructible solid');
+ const angle=site.plan.angle-.2;
+ const crateTop=(d:number)=>site.objectSupport(prop.x+d*Math.cos(angle),prop.z-d*Math.sin(angle),prop.h+2);
+ assert.ok(crateTop(0)>prop.h+.7);
+ assert.equal(crateTop(.46),-Infinity,'no support past a rotated crate');
  site.act(new T.Vector3(prop.x,prop.h,prop.z));site.act(new T.Vector3(prop.x,prop.h,prop.z));
+ assert.equal(crateTop(0),-Infinity);
  assert.ok(!site.objectBlocked(prop.x,prop.z,prop.h),'destroyed object no longer solid');
 }
 console.log('Solid houses, low rocks, narrow trunks, head clearance, landing surface, swept dodge, 12 biome collisions, NPC and destructible states, and unobstructed starts/coins verified; '+map.solids.count+' scenery bounds.');

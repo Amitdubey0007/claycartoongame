@@ -201,8 +201,8 @@ export class OverworldMap {
  objectSupport(x:number,z:number,y:number){
   let top=-Infinity;for(const r of this.regions)if(Math.hypot(r.plan.x-x,r.plan.z-z)<23)top=Math.max(top,r.expedition.objectSupport(x,z,y));return top;
  }
- blocked(x:number,z:number,y:number){
+ blocked(x:number,z:number,y:number,from?:T.Vector3){
   if(!inOverworld(x,z,.35))return true;
-  return this.solids.blocked(x,z,y)||this.regions.some(r=>Math.hypot(r.plan.x-x,r.plan.z-z)<23&&(r.expedition.blocked(x,z,y)||r.expedition.objectBlocked(x,z,y)));
+  return this.solids.blocked(x,z,y,from)||this.regions.some(r=>Math.hypot(r.plan.x-x,r.plan.z-z)<23&&(r.expedition.blocked(x,z,y)||r.expedition.objectBlocked(x,z,y,from)));
  }
 }

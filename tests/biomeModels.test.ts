@@ -1,3 +1,4 @@
+import {markSolid,SceneryColliders} from '../src/game/collision.ts';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from 'three';
@@ -26,6 +27,20 @@ for(const theme of Object.keys(BIOME_ART) as Biome[]){
 }
 assert.equal(biomes.size,12);assert.equal(signatures.size,36);
 const art=new StudioArt({landmarks:new Map(),biomes});
+// The Starfall antenna, console and base share merged material meshes.
+const consoleModel=markSolid(art.landmark('space')!);
+consoleModel.rotation.y=.91;
+consoleModel.scale.setScalar(1.65);
+consoleModel.position.set(54,1.6,-36);
+const world=new SceneryColliders();
+world.addScene(consoleModel);
+function height(x:number,z:number){
+ const p=consoleModel.localToWorld(new T.Vector3(x,0,z));
+ return world.support(p.x,p.z,6);
+}
+assert.equal(height(.8,.6),-Infinity,'clear air beside Starfall console');
+assert.ok(Math.abs(height(.8,0)-(1.6+.527*1.65))<.01,'side console below antenna');
+assert.ok(height(0,0)>4.3,'antenna supports directly above it');
 for(const theme of biomes.keys()){
  const parent=new T.Group(),rig=art.creature(theme,'Boss',parent)!,second=art.creature(theme,'Boss',parent)!;
  assert.equal(rig.arms.length,2);assert.equal(rig.eyes.length,2);assert.equal(rig.brows.length,2);
