@@ -38,6 +38,8 @@ export function GameHud({
   onJoystickMove,
   onInteract,onJournal,onTrack,onSkipTutorial,
 }: GameHudProps) {
+  const [toolsOpen,setToolsOpen]=useState(false);
+  useEffect(()=>setToolsOpen(false),[hud.stage,hud.paused]);
   const [details,setDetails]=useState(false);
   useEffect(()=>setDetails(false),[hud.stage,hud.discovery?.vault]);
   const cave=hud.expedition?.inside&&!hud.discovery?.vault?hud.expedition:undefined;
@@ -324,12 +326,17 @@ export function GameHud({
         </div>
 
         <div className="buttons">
+          <button type="button" className="circle tool-toggle" aria-expanded={toolsOpen} aria-controls="play-tools" onClick={()=>setToolsOpen(!toolsOpen)}>
+            {toolsOpen?'Close':'Tools'}
+          </button>
+          <div className="play-tools" id="play-tools" data-open={toolsOpen}
+            onClick={e=>{if((e.target as Element).closest('button'))setToolsOpen(false);}}>
           <select
             className="circle island-button"
             id="islandSwitch"
             aria-label="Choose level"
             value={String(hud.stage)}
-            onChange={(e) => {e.currentTarget.blur();onSelectStage(Number(e.target.value));}}
+            onChange={(e) => {e.currentTarget.blur();setToolsOpen(false);onSelectStage(Number(e.target.value));}}
           >
             <option value={String(OPEN_WORLD_STAGE)}>Open world · 12 regions</option>
             {hud.stage===TOTAL_LEVELS+1&&<option value={String(hud.stage)}>Survival arena</option>}
@@ -382,6 +389,7 @@ export function GameHud({
           >
             ↻
           </button>
+          </div>
           <button
             className="circle"
             id="pause"
@@ -398,7 +406,7 @@ export function GameHud({
             className="attack sprint-touch"
             aria-label="Sprint"
             {...bindTouchButton('shift')}
-          >
+          ><svg className="action-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M13 6l6 6-6 6"/></svg>
             RUN
           </button>
           <button
@@ -407,7 +415,7 @@ export function GameHud({
             hidden={!hud.canFight}
             aria-label="Dodge"
             {...bindTouchButton('q')}
-          >
+          ><svg className="action-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M3 5v7h7"/></svg>
             {status('DODGE',cds?.dodge)}
           </button>
           <button
@@ -416,18 +424,17 @@ export function GameHud({
             hidden={!hud.canFight}
             aria-label="Attack"
             {...bindTouchButton('f')}
-          >
+          ><svg className="action-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l6-6m-4-3 7 7M9 12l8-9h4v4l-9 8"/></svg>
             HIT
           </button>
           <div className="extra-touch">
-            <button className="attack" hidden={!hud.canFight} aria-label="Heavy attack" {...bindTouchButton('g')}>HEAVY</button>
-            <button className={'attack skill-touch'+(cds?.skill?' cooling':'')} hidden={!hud.canFight} aria-label="Special power"  {...bindTouchButton('e')}>{status('SKILL',cds?.skill)}</button>
-            <button className={'attack guard-touch'+(cds?.guard?' cooling':'')} hidden={!hud.canFight} aria-label="Block"  {...bindTouchButton('control')}>{status('BLOCK',cds?.guard)}</button>
-            <button className={"attack sneak-touch"+(hud.sneaking?" active":"")} hidden={!hud.canFight} aria-label="Toggle sneak" aria-pressed={hud.sneaking} {...bindTouchButton('c')}>SNEAK</button>
+            <button className="attack" hidden={!hud.canFight} aria-label="Heavy attack" {...bindTouchButton('g')}><svg className="action-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l10-10M7 7l6-5 9 9-5 6z"/></svg>HEAVY</button>
+            <button className={'attack skill-touch'+(cds?.skill?' cooling':'')} hidden={!hud.canFight} aria-label="Special power"  {...bindTouchButton('e')}><svg className="action-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2 4 14h7l-1 8 10-13h-7z"/></svg>{status('SKILL',cds?.skill)}</button>
+            <button className={'attack guard-touch'+(cds?.guard?' cooling':'')} hidden={!hud.canFight} aria-label="Block"  {...bindTouchButton('control')}><svg className="action-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5z"/></svg>{status('BLOCK',cds?.guard)}</button>
+            <button className={"attack sneak-touch"+(hud.sneaking?" active":"")} hidden={!hud.canFight} aria-label="Toggle sneak" aria-pressed={hud.sneaking} {...bindTouchButton('c')}><svg className="action-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 0 22 12 12 24 2 12M4 20 20 4"/></svg>SNEAK</button>
           </div>
-          <button className="jump" aria-label="Jump" {...bindTouchButton(' ')}>
-            ↑
-            <br />
+          <button className="jump" aria-label="Jump" {...bindTouchButton(' ')}><svg className="action-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l8-8 8 8M12 6v14"/></svg>
+
             <small>JUMP</small>
           </button>
         </div>

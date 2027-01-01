@@ -1159,3 +1159,58 @@ kbd {
   .cave-panel p {margin-bottom:5px}
   .cave-bearing svg {width:23px}
 }
+
+/* Handheld controls keep the middle of the scene available for camera drags. */
+.play-tools {display:contents}
+.tool-toggle {display:none}
+.action-glyph {display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;margin:0 auto 2px;pointer-events:none}
+@media(pointer:coarse),(max-width:700px){
+  .hud kbd {display:none}
+  .hud .touchJump button:not([hidden]) {border:1px solid #fff9daab;border-radius:42%!important;box-shadow:inset 0 2px 0 #fff9, inset 0 -3px 0 #3332,0 3px 0 #15382f88;line-height:1;font-size:10px!important;color:#193e35}
+  .hud .touchJump button:not([hidden]):active {transform:translateY(3px);box-shadow:inset 0 2px 5px #14382e66}
+  .hud .touchJump .jump small {font-size:10px}
+  .hud .touchJump #touchAttack {font-size:11px!important}
+  .hud .touchJump .sneak-touch {background:#f9ebcd!important}
+  .hud .touchJump .sneak-touch.active {background:#224e49!important;color:white}
+  .hud .joystick {background:radial-gradient(circle,#173d3680 49%,#fff8da88 50%,#fff8da88 52%,#20433766 53%);border:2px solid #fff8dbcf;box-shadow:inset 0 2px 9px #13291c44,0 2px 5px #15352844}
+  .hud .joystick-knob {border:2px solid #fff6c1;box-shadow:inset 0 -4px 0 #ae733944,0 4px 7px #15352888;background:radial-gradient(circle at 36% 26%,#fff5be,#ffb64c)}
+  .hud .buttons {position:absolute;bottom:calc(2 * var(--pad) + 30px + env(safe-area-inset-bottom));right:max(12px,env(safe-area-inset-right));gap:7px;transform:none}
+  .hud .buttons .circle {min-width:44px;height:44px}
+  .hud .buttons .tool-toggle {display:block;padding:0 12px;font-size:13px;background:#204c42;color:#fff4d5;box-shadow:0 3px 0 #102e27}
+  .hud .play-tools {display:none}
+  .hud .play-tools[data-open=true] {position:absolute;bottom:53px;right:0;display:grid;grid-template-columns:repeat(5,44px);gap:6px;background:#193f37f5;padding:10px 10px 13px;border-radius:20px;box-shadow:0 5px 16px #13291c40}
+  .hud .buttons .play-tools #islandSwitch {grid-column:1/-1;width:100%;font-size:13px}
+  .hud .objective {left:max(10px,env(safe-area-inset-left))}
+  .hud .world-map {right:max(10px,env(safe-area-inset-right))}
+  .hud .compact-quests button {min-height:31px}
+  .hud .trail select {min-height:28px}
+  .hud .world-map .adventure-quick-buttons button {min-height:32px}
+  .hud .brand {padding:4px 9px 4px 5px;background:#fff9e5eb;border-radius:16px}
+}
+@media(pointer:coarse) and (orientation:landscape),(max-width:700px) and (orientation:landscape){
+  .hud {--pad:clamp(44px,13dvh,58px);padding-bottom:max(12px,env(safe-area-inset-bottom))}
+  .hud .buttons {bottom:max(14px,env(safe-area-inset-bottom));left:46%;right:auto;transform:translateX(-50%)}
+  .hud .play-tools[data-open=true] {left:50%;right:auto;transform:translateX(-50%)}
+  .hud .world-map {top:56px;max-height:calc(100dvh - 2 * var(--pad) - 86px - env(safe-area-inset-bottom))}
+  .hud .objective {top:60px;max-height:calc(100dvh - 183px - env(safe-area-inset-bottom))}
+  .hud .world-map-grid {grid-template-rows:repeat(3,clamp(19px,6dvh,29px))}
+  .hud .world-map-region {font-size:8px}
+  .hud .brand {max-height:44px}
+  #overlay .expanded-menu {display:grid;grid-template-columns:1fr 1fr;gap:9px 12px;align-content:start;align-items:stretch;padding:16px 20px 22px;border-radius:26px}
+  #overlay .expanded-menu>* {grid-column:1/-1;margin:0;min-width:0}
+  #overlay .expanded-menu .emoji {display:none}
+  #overlay .expanded-menu #modalTitle {font-size:25px;line-height:1.1}
+  #overlay .expanded-menu #modalText {font-size:13px;line-height:1.3}
+  #overlay .expanded-menu .primary,#overlay .expanded-menu :is(#menuShop,#menuCustomize) {grid-column:auto;min-height:47px;padding:10px;font-size:15px}
+  #overlay .expanded-menu .open-world-start span {font-size:11px}
+  #overlay .expanded-menu .explorer-summary {padding:6px}
+}
+@media(pointer:coarse) and (orientation:portrait),(max-width:700px) and (orientation:portrait){
+  .hud .world-map {max-height:calc(100dvh - 2 * var(--pad) - 192px - env(safe-area-inset-bottom))}
+}
+@media(max-width:660px) and (orientation:landscape){
+  .hud .buttons {left:43%}
+  .hud .play-tools[data-open=true] {bottom:102px}
+  .hud .objective {max-width:32vw}
+  .hud .brand {max-width:36vw}
+}

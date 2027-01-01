@@ -119,17 +119,33 @@ export async function checkBrowser(page, base = 'http://127.0.0.1:3000/') {
     [844, 390],
     [360, 740],
     [740, 360],
+    [800, 360],
+    [568, 320],
+    [915, 412],
   ]) {
     await page.setViewportSize({width, height});
     await separate('.coinpanel', '.world-map');
     await separate('.objective', '.world-map');
     await separate('#joystick', '.touchJump');
     await separate('.touchJump', '.buttons');
+    await separate('#joystick', '.buttons');
+    await separate('.touchJump', '.world-map');
+    await separate('#joystick', '.objective');
+    await separate('.buttons', '.world-map');
     await fit('.objective');
     await fit('.world-map');
   }
   assert.deepEqual(errors, []);
-  console.log('Reload, touch controls, pin, trader, compact HUD and four viewport sizes passed.');
+  await el('.tool-toggle').tap();
+  await el('#islandSwitch').waitFor();
+  const muted=await el('#sound').getAttribute('aria-pressed');
+  await el('#sound').tap();
+  await el('#play-tools').waitFor({state:'hidden'});
+  assert.notEqual(await el('#sound').getAttribute('aria-pressed'),muted);
+  await el('#pause').tap();
+  await el('#overlay').waitFor();
+  assert.deepEqual(errors, []);
+  console.log('Reload, touch controls, pin, trader, tools, pause and seven viewport sizes passed.');
 }
 
 if (import.meta.main) {
