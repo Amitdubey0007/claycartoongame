@@ -7,7 +7,29 @@ import {watchGraphics,compatibilityUrl} from '../src/game/graphicsRecovery.ts';
 import {loadProfile,saveProfile,refreshDay,defaultProfile} from '../src/game/progress.ts';
 import {payReward,remainingBossHealth} from '../src/game/rewards.ts';
 import {storageWarning} from '../src/game/storage.ts';
-import {prepareStudioAssets} from '../src/game/studioArt.ts';
+import {fetchModelBytes,prepareStudioAssets} from '../src/game/studioArt.ts';
+
+{
+  const url=new URL('https://example.test/pip.glb');
+  for(const failure of [0,503,408,429]){
+    let calls=0;
+    const bytes=await fetchModelBytes(url,async()=>{
+      if(++calls===2)return new Response('glTF');
+      if(!failure)throw new TypeError('offline');
+      return new Response(null,{status:failure});
+    });
+    assert.equal(new TextDecoder().decode(bytes),'glTF');
+    assert.equal(calls,2);
+  }
+  for(const status of [404,503]){
+    let calls=0;
+    await assert.rejects(fetchModelBytes(url,async()=>{calls++;return new Response(null,{status});}),/Asset/);
+    assert.equal(calls,status===404?1:2);
+  }
+  await assert.rejects(fetchModelBytes(url,(_,options)=>new Promise((_,reject)=>{
+    options!.signal!.addEventListener('abort',()=>reject(new Error('timeout')));
+  }),50),/timeout/);
+}
 
 const root=new T.Group(),group=new T.Group(),geo=new T.BoxGeometry(),mat=new T.MeshBasicMaterial();
 root.position.set(14,0,-12);root.rotation.y=.7;root.add(group);

@@ -5372,13 +5372,34 @@ export class ClaytopiaEngine {
     this.modalIcon='🌱';this.modalTitle='Challenge ended';this.modalText=reason;
     this.resumeLabel='Retry challenge';this.newGameLabel='Main menu';saveProfile(this.profile);this.emitHud(true);
   }
+  private emeraldSpot(floors:PlatformFloor[],index:number,slot:number){
+    // Keep the original layout where possible, then search the same island first.
+    for(let offset=0;offset<floors.length;offset++){
+      const f=floors[(index+offset)%floors.length];
+      if(f.disabled||f.effect==='spring')continue;
+      const h=f.h;
+      const clear=(x:number,z:number)=>this.floorContains(f,x,z)&&
+        Math.abs(this.heightAt(x,z)-h)<.05&&!this.wallBlocked(x,z,h);
+      const fits=(x:number,z:number)=>clear(x,z)&&clear(x-.3,z)&&clear(x+.3,z)&&
+        clear(x,z-.3)&&clear(x,z+.3)&&this.treasureItems.every(g=>Math.hypot(g.position.x-x,g.position.z-z)>1.5);
+      const x=f.x+(slot%2?-1:1)*f.r*.6,z=f.z+(slot-1)*.8;
+      if(fits(x,z))return {x,z,h};
+      for(const radius of [.5,.25,.75,0])for(let step=0;step<16;step++){
+        const angle=(step+slot*5)*Math.PI/8;
+        const x=f.x+Math.cos(angle)*radius*f.r,z=f.z+Math.sin(angle)*radius*f.rz;
+        if(fits(x,z))return {x,z,h};
+      }
+    }
+  }
   private setupChallengeItems(){
     for(const g of this.treasureItems)g.removeFromParent();this.treasureItems=[];this.treasures=0;
     if(this.challengeMode==='treasure'){
       const info=this.currentStage();const floors=(info.floors||[]).filter(f=>f.effect!=='crumble');if(!info.world||!floors.length)return;
       const indices=[Math.min(1,floors.length-1),Math.floor(floors.length/2),Math.max(0,floors.length-2)];
       for(let i=0;i<3;i++){
-        const f=floors[indices[i]],g=this.group(f.x+(i%2?-1:1)*f.r*.60,f.h+.55,f.z+(i-1)*.8,info.world);
+        const spot=this.emeraldSpot(floors,indices[i],i);
+        if(!spot)throw new Error('No clear emerald location in stage '+this.stage);
+        const g=this.group(spot.x,spot.h+.55,spot.z,info.world);
         this.mesh(this.cone,this.leaf2,0,.08,0,.23,.5,.23,g);
         this.mesh(this.cone,this.leaf2,0,-.22,0,.23,.5,.23,g).rotation.z=Math.PI;
         this.mesh(this.torus,this.gleam,0,0,0,.34,.34,.15,g).rotation.x=Math.PI/2;
@@ -5503,7 +5524,7 @@ export class ClaytopiaEngine {
       this.outcome('victory');
       this.modalIcon='🏆';this.modalTitle='Challenge complete!';
       this.modalText=this.challengeMode==='bossRush'?'All ten guardians defeated!':this.challengeMode==='trial'?'Finished in '+this.challengeElapsed.toFixed(1)+' seconds.':'All three emeralds recovered!';
-      this.resumeLabel='Main menu';this.newGameLabel='Main menu';this.emitHud(true);return;
+      this.resumeLabel='Replay challenge';this.newGameLabel='Main menu';this.emitHud(true);return;
     }
     this.won = true;
     this.paused = true;
@@ -5546,7 +5567,7 @@ export class ClaytopiaEngine {
     } else if(this.menuMode==='fail'){
       if(this.challengeMode==='story'||this.challengeMode==='free'){this.reset();this.menuMode='play';this.emitHud(true);}else this.startChallenge(this.challengeMode);
     } else if (this.won) {
-      if(!['story','free'].includes(this.challengeMode)){this.mainMenu();return;}
+      if(!['story','free'].includes(this.challengeMode)){this.startChallenge(this.challengeMode);return;}
       notifyLevelFinished();
       if (this.stage < TOTAL_LEVELS) {
         this.visitStage(this.stage+1,()=>{
@@ -5554,7 +5575,7 @@ export class ClaytopiaEngine {
           else{this.menuMode='play';this.emitHud(true);}
         });
       } else {
-        this.mainMenu();
+        this.restartCurrentLevel();
       }
     } else {
       this.pause();

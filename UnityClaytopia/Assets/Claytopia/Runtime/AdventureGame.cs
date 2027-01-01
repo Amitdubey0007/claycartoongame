@@ -64,7 +64,7 @@ namespace Claytopia
             int q=Progress.Data.quality;
             QualitySettings.antiAliasing=q==0?0:q==1?2:4;
             QualitySettings.shadowDistance=q==0?0:q==1?32:65;
-            QualitySettings.shadows=q==0?ShadowQuality.Disable:ShadowQuality.All;
+            QualitySettings.shadows=q==0?UnityEngine.ShadowQuality.Disable:UnityEngine.ShadowQuality.All;
             Application.targetFrameRate=q==0?30:60;
             if(sun!=null)sun.GetComponent<Light>().shadows=q==0?LightShadows.None:LightShadows.Soft;
             if(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)

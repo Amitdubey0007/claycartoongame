@@ -33,18 +33,31 @@ export async function prepareStudioAssets(fetchAsset:(name:string)=>Promise<GLTF
  return {hero,landmarks,biomes:biomeModels,bossForms,forestDetail,prepare};
 }
 
+// Keep the queue slot and the original ten-second budget across both attempts.
+export async function fetchModelBytes(url:URL,request:typeof fetch=fetch,budgetMs=10000){
+ const deadline=Date.now()+budgetMs;
+ for(let attempt=0; ;attempt++){
+   const controller=new AbortController();
+   const timeout=setTimeout(()=>controller.abort(),attempt===0?budgetMs*.7:deadline-Date.now());
+   let retryable=true;
+   try{
+     const response=await request(url,{signal:controller.signal});
+     if(response.ok)return await response.arrayBuffer();
+     retryable=response.status===408||response.status===429||response.status>=500;
+     void response.body?.cancel().catch(()=>{});
+     throw Error('Asset '+response.status);
+   }catch(error){
+     if(attempt||!retryable||Date.now()>=deadline)throw error;
+   }finally{clearTimeout(timeout);}
+ }
+}
+
 export async function loadStudioAssets():Promise<StudioAssets>{
  if(new URLSearchParams(window.location.search).get('compat')==='1')return {landmarks:new Map()};
  const loader=new GLTFLoader();
  return prepareStudioAssets(async name=>{
    const url=new URL(import.meta.env.BASE_URL+'models/'+name+'.glb',window.location.href);
-   const controller=new AbortController();
-   const timeout=setTimeout(()=>controller.abort(),10000);
-   try{
-     const response=await fetch(url,{signal:controller.signal});
-     if(!response.ok)throw Error('Asset '+response.status);
-     return await loader.parseAsync(await response.arrayBuffer(),'');
-   }finally{clearTimeout(timeout);}
+   return loader.parseAsync(await fetchModelBytes(url),'');
  });
 }
 /** Clay pigment & tiny dents from the local surface, independent of UV seams. */

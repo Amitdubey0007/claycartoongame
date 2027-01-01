@@ -174,7 +174,47 @@ try{
   game.restartCurrentLevel();game.win();assert.equal(game.profile.coins,bonus);
   game.collectTrophy('sprout');game.collectTrophy('sprout');
   assert.equal(game.profile.coins,bonus+10);
-  for(let n=2;n<=100;n++)await enter(n);
+  for(let n=2;n<=100;n++){
+    await enter(n);
+    if(n<5)continue;
+    const mode=game.challengeMode;
+    game.challengeMode='treasure';
+    game.setupChallengeItems();
+    assert.equal(game.treasureItems.length,3);
+    for(const [index,gem] of game.treasureItems.entries()){
+      const {x,y,z}=gem.position;
+      for(const [dx,dz] of [[0,0],[.3,0],[-.3,0],[0,.3],[0,-.3]]){
+        const h=game.heightAt(x+dx,z+dz);
+        assert.ok(Math.abs(h+.55-y)<.05&&!game.wallBlocked(x+dx,z+dz,h),'blocked emerald in stage '+n);
+      }
+      for(const other of game.treasureItems.slice(0,index))assert.ok(gem.position.distanceTo(other.position)>1.5);
+    }
+    game.challengeMode=mode;
+    game.setupChallengeItems();
+  }
+  console.log('Treasure Hunt clearance passed for 288 emeralds.');
+  game.win();
+  assert.equal(game.resumeLabel,'Play again');
+  const finalCoins=game.profile.coins;
+  game.handleResumeAction();
+  assert.equal(game.stage,100);
+  assert.equal(game.menuMode,'play');
+  assert.ok(!game.paused&&!game.won);
+  game.win();
+  assert.equal(game.profile.coins,finalCoins);
+  game.startChallenge('treasure');
+  while(loading)await new Promise(r=>setTimeout(r,2));
+  const treasureStage=game.stage;
+  game.treasures=3;
+  game.win();
+  assert.equal(game.resumeLabel,'Replay challenge');
+  game.handleResumeAction();
+  while(loading)await new Promise(r=>setTimeout(r,2));
+  assert.equal(game.stage,treasureStage);
+  assert.equal(game.challengeMode,'treasure');
+  assert.equal(game.treasures,0);
+  assert.equal(game.treasureItems.length,3);
+  assert.ok(!game.paused&&!game.won);
   await enter(6);
   // Start at the last vulnerable window, then use the normal input and impact path.
   const boss=game.activeBoss();
