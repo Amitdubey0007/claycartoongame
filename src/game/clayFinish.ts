@@ -63,10 +63,13 @@ export function applyClayFinish(material: MeshStandardMaterial, style:'clay'|'wa
         float upper=clamp(.42+.53*normal.y-.21*normal.x,0.,1.);
         float velvet=grazing*grazing*upper*(.055+.085*clayDetail);
         vec3 waxColor=sqrt(max(diffuseColor.rgb,vec3(0.)));
-        outgoingLight+=vec3(1.,.89,.73)*waxColor*velvet;
+        // A soft backlit rim on rolled edges, cooler on wet clay.
+        vec3 rimTint=mix(vec3(1.,.89,.73),vec3(.72,.9,1.),clayWetness);
+        float scatter=1.+.34*aa*(1.-pressed);
+        outgoingLight+=rimTint*waxColor*velvet*scatter;
         outgoingLight+=diffuseColor.rgb*vec3(.028,.014,.009)*max(0.,-normal.y);
         #include <opaque_fragment>`)
-      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+clayDetail*(.035*(fine-.5)-.06*pressed)-clayWetness*.17,.44,1.);');
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+clayDetail*(.035*aa*(fine-.5)-.06*pressed)-clayWetness*.17,.44,1.);');
  };
  material.customProgramCacheKey=()=> 'soft-clay-310-'+style;
 }

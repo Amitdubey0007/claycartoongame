@@ -6,7 +6,7 @@ import {legendary,dragonStage,dragonNames,dragonHeight,findOpal,shape,petMove,re
 import {claimTrophy,DIFFICULTIES,difficultyFor,nextLesson,pulse,SEALS,unlockSeal,type Lesson} from './fieldGuide';
 import {track} from './trail';
 import {GameAudio,type Cue} from './gameAudio';
-import {FrameBudget} from './performance';
+import {FrameBudget,MobilePacer} from './performance';
 import {guardResult,hitPause,inSwing} from './combatFeel';
 import {ImpactArt,poseSwing,swingRibbon,type BurstKind} from './impactArt';
 import {batchScenery,clayTextures} from './sceneAssets';
@@ -102,7 +102,8 @@ export class ClaytopiaEngine {
   private audio=new GameAudio();
   private stepDistance=0;
   private rightFoot=false;
-  private budget=new FrameBudget(!!window.matchMedia?.('(pointer: coarse)').matches);
+  private pacer=new MobilePacer();
+  private budget=new FrameBudget(!!window.ClayStore||!!window.matchMedia?.('(pointer: coarse)').matches);
   private cinemaFailed=false;
   private guardAt=-Infinity;
   private counterUntil=0;
@@ -672,7 +673,7 @@ export class ClaytopiaEngine {
 
     try {
       this.renderer = new T.WebGLRenderer({
-        antialias: !this.compatibilityMode,
+        antialias: !this.compatibilityMode && !this.budget.mobile,
         powerPreference: this.compatibilityMode ? 'low-power' : 'default',
       });
     } catch (e) {
@@ -932,7 +933,7 @@ export class ClaytopiaEngine {
     fill.position.set(12, 9, -15);
     this.scene.add(fill);this.scene.add(fill.target);
 
-    const maps=clayTextures(this.rand,this.renderer.capabilities.getMaxAnisotropy());
+    const maps=clayTextures(this.rand,Math.min(this.budget.mobile?2:8,this.renderer.capabilities.getMaxAnisotropy()));
     this.bump=maps.bump;this.pigment=maps.pigment;
 
     this.grass = this.mat(0x8acb64, 0.065);
@@ -4341,6 +4342,7 @@ export class ClaytopiaEngine {
   private frame = (now: number): void => {
     if (this.disposed) return;
     this.rafId = window.requestAnimationFrame(this.frame);
+    if(this.budget.mobile&&!this.paused&&!this.pacer.accept(now))return;
     const actual=Math.max(0,(now-this.prev)/1000);
     let dt = Math.min(actual, 0.045);
     this.prev = now;
@@ -4902,7 +4904,7 @@ export class ClaytopiaEngine {
     this.renderer.setSize(w,h);
     this.camera.aspect=w/h;this.camera.fov=w/h<1?57:41;
     this.camera.updateProjectionMatrix();
-    this.climate?.configure(q);
+    this.climate?.configure(q,this.budget.mobile);
     clayDetail.value=q==='high'?1:q==='medium'?.55:0;
     flowQuality.value=q==='high'?1:q==='medium'?.60:0;
     if(q==='low'){
@@ -4911,7 +4913,7 @@ export class ClaytopiaEngine {
       try{this.cinema=new CinemaRenderer(this.renderer,this.scene,this.camera);}
       catch(error){this.cinemaFailed=true;console.warn('Cinematic effects unavailable',error);}
     }
-    this.cinema?.configure(q,w,h);
+    this.cinema?.configure(q,w,h,this.budget.mobile);
   }
 
   private computeGoalText(): string {

@@ -82,7 +82,10 @@ export class CinemaRenderer{
        // Gently separate blue-green shade from sunlit honey highlights.
        float l=dot(c,vec3(.2126,.7152,.0722));
        vec3 grade=mix(vec3(.956,1.004,1.046),vec3(1.035,1.007,.965),smoothstep(.045,.74,l));
-       c=mix(vec3(l),c,1.035)*grade;
+       // Boost muted midtones while protecting saturated costumes and coins.
+       float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+       float vibrance=(1.-smoothstep(.06,.55,chroma))*smoothstep(.025,.20,l);
+       c=max(vec3(0.),mix(vec3(l),c,1.02+.085*vibrance))*grade;
        c+=vec3(.003,.005,.007)*(1.-smoothstep(.025,.26,l));
        vec2 q=(vUv-.5)*vec2(1.,.84);float edge=smoothstep(.16,.72,length(q));
        c*=1.-edge*.09;
@@ -100,19 +103,19 @@ export class CinemaRenderer{
    this.ao.dispose();this.ao.ssaoMaterial.dispose();this.ao.noiseTexture?.dispose();
    this.ao=undefined;
  }
- configure(q:GraphicsQuality,w:number,h:number){
+ configure(q:GraphicsQuality,w:number,h:number,mobile=false){
    this.history=false;
    this.active=q!=='low'&&this.renderer.extensions.has('EXT_color_buffer_float');
    this.high=this.active&&q==='high';
    // Allocate the three depth/occlusion targets only for High.
    if(this.high&&!this.ao){
-     this.ao=new SSAOPass(this.scene,this.camera,320,200,12);
+     this.ao=new SSAOPass(this.scene,this.camera,320,200,mobile?6:12);
      this.ao.kernelRadius=5;this.ao.minDistance=.003;this.ao.maxDistance=.055;
      this.composer.insertPass(this.ao,1);
      this.grade.uniforms.tDepth.value=this.ao.normalRenderTarget.depthTexture;
    }else if(!this.high)this.releaseDepth();
    this.grade.uniforms.depthOn.value=this.high?1:0;this.grade.uniforms.bloomOn.value=this.high?1:0;
-   const ratio=Math.min(1.15,this.renderer.getPixelRatio(),Math.sqrt(1500000/(w*h)));
+   const ratio=Math.min(1.15,this.renderer.getPixelRatio(),Math.sqrt((mobile?850000:1500000)/(w*h)));
    this.composer.setPixelRatio(ratio);this.composer.setSize(w,h);
    this.grade.uniforms.texel.value.set(1/(w*ratio),1/(h*ratio));
    this.fxaa.uniforms.resolution.value.set(1/(w*ratio),1/(h*ratio));

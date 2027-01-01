@@ -1,4 +1,4 @@
-# Claytopia Adventure — Web edition v3.5.0
+# Claytopia Adventure — Web and Android v4.0.0
 
 React, TypeScript, Vite and Three.js. This is the browser game intended for Google AI Studio preview and normal WebGL2 desktop/mobile browsers. The separate Unity source under UnityClaytopia is preserved and is not needed for web preview.
 
@@ -162,3 +162,17 @@ Run `npm run test:climate` to verify clock, weather, shaders, asset bounds, and 
 - Ten original story chapters, a finale, first-encounter guardian scenes and 12 world-specific NPC conversation sets. NPC mission offers, progress and completion are linked to existing quest logic and rewards. Chapter and guardian scenes are remembered in the local profile (old saves migrate automatically).
 - Live in-engine camera framing, cinematic letterboxing, speaker subtitles, keyboard/mobile Next and Skip, and reduced-motion support. The game pauses safely during conversations. The scenes render in real time. Dialogue uses device speech in v3.5. Press R near a guide, or play campaign from the main menu to see chapter scenes.
 - Validation: `npm run test:story`, `npm run test:biomes`, `npm run test:boss-models`, `npm run test:ai`.
+
+## Phase 7 Android build
+
+The Android app serves the Vite output locally in a hardware-accelerated WebView. Use a current Android System WebView with WebGL 2. The package is `com.claytopia.adventure` with version code 40, minimum SDK 26 and target SDK 36. Gameplay assets ship in the app. Ads and billing require network access.
+
+1. Install Node 24, JDK 17 or 21, Android SDK Platform 36 and Build Tools 36.0.0. Set ANDROID_HOME.
+2. From the repository root run `npm ci`, `npm run lint`, `npm test`, then `npm run build`. Rebuild dist after any web changes.
+3. For release builds set CLAYTOPIA_UPLOAD_KEY to the absolute upload keystore path and CLAYTOPIA_UPLOAD_PASSWORD through the local environment or CI secrets. The alias is claytopia-upload. Keep the keystore outside Git.
+4. In android run `./gradlew assembleRelease bundleRelease` (Windows uses gradlew.bat). For a development build use assembleDebug.
+5. From the repository root run `python tests/check_android.py android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/bundle/release/app-release.aab`. Also run apksigner verify on the APK and bundletool validate on the AAB.
+
+Mobile rendering limits high refresh work to 60 frames per second, preserves elapsed simulation time, caps shadow resolution at 1024 and uses fewer occlusion samples on High. Low releases the shadow target. The native shell retries a failed renderer once in compatibility mode.
+
+Before public release, test clean install and upgrade, offline startup, background/return, system Back, a full boss fight and sustained performance on physical hardware. Use Play internal testing to check signing, purchase restoration and consent. This build uses sample AdMob IDs and TEST_ADS. Configure real IDs and production consent handling before monetizing. Verify the three product IDs in Play Console and validate purchases on a trusted backend before selling items.

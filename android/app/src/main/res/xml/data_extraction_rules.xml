@@ -1,0 +1,1 @@
+<data-extraction-rules><cloud-backup><exclude domain="sharedpref" path="clay_play_entitlements.xml"/></cloud-backup><device-transfer><exclude domain="sharedpref" path="clay_play_entitlements.xml"/></device-transfer></data-extraction-rules>

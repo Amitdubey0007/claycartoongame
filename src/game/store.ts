@@ -1,7 +1,6 @@
 import type { StoreProductId, StoreState } from './types';
 
-// TODO: Payment/billing integration placeholder.
-// The original Android app used Google Play Billing 8.3.0, Google Mobile Ads 25.6.0,
+// The Android app uses Google Play Billing 8.3.0, Google Mobile Ads 25.6.0,
 // and User Messaging Platform (UMP) 4.0.0 via native Java bridge (`window.ClayStore`).
 // On the web platform, these native SDKs are unavailable.
 

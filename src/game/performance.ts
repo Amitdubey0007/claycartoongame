@@ -46,3 +46,15 @@ export class FrameBudget {
     return base*(this.cost>0?.82:1);
   }
 }
+
+// Keep elapsed time on the simulation clock. Carry fractional refresh intervals
+// forward so 90/120/144 Hz panels do not turn a 60 fps ceiling into a 45 fps cap.
+export class MobilePacer {
+  private next = 0;
+  accept(now:number){
+    const interval = 1000/60;
+    if(now + .6 < this.next && this.next-now < interval+1)return false;
+    this.next = (Math.abs(now-this.next)<interval ? this.next : now) + interval;
+    return true;
+  }
+}

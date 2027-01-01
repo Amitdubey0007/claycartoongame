@@ -5,7 +5,7 @@ import * as T from 'three';
 import {guardResult,hitPause,inSwing} from '../src/game/combatFeel.ts';
 import {ImpactArt,poseSwing,swingRibbon} from '../src/game/impactArt.ts';
 import {CinemaRenderer} from '../src/game/cinematic.ts';
-import {FrameBudget} from '../src/game/performance.ts';
+import {FrameBudget,MobilePacer} from '../src/game/performance.ts';
 import {cues,GameAudio} from '../src/game/gameAudio.ts';
 
 const pivot={x:0,z:0},side={x:1,z:0},back={x:0,z:-1};
@@ -43,6 +43,13 @@ fx.emit(at,'dust',true,true);fx.update(.01);assert.equal(fx.count,0);
 fx.emit(at,'magic',true,true);fx.update(.01);assert.equal(fx.count,3);
 fx.clear();assert.equal(fx.count,0);fx.dispose();assert.equal(scene.children.length,0);
 
+for(const hz of [24,30,60,90,120,144]){
+  const pacer=new MobilePacer();
+  let count=0;
+  for(let i=0;i<10*hz;i++)if(pacer.accept(i*1000/hz))count++;
+  assert.ok(Math.abs(count-10*Math.min(60,hz))<=1, String(hz));
+  assert.ok(pacer.accept(90000));
+}
 const b=new FrameBudget(true);
 b.configure('high',true);
 function frames(n:number,hz:number){

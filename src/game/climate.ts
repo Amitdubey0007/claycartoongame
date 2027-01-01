@@ -101,6 +101,8 @@ export class WorldClimate{
  private lastTheme?:Biome;
  private initialized=false;
  private reflectionSupport=false;
+ private lightRight=new T.Vector3();
+ private lightUp=new T.Vector3();
  private disposed=false;
  constructor(private scene:T.Scene,private key:T.DirectionalLight,private rim:T.DirectionalLight,private hemi:T.HemisphereLight,private renderer:T.WebGLRenderer,private skyTexture:(theme:Biome)=>T.Texture){
   this.sky.frustumCulled=false;this.sky.renderOrder=-1000;this.sky.name='Living sky';
@@ -110,12 +112,15 @@ export class WorldClimate{
   this.points.frustumCulled=false;this.rain.frustumCulled=false;this.points.renderOrder=3;this.rain.renderOrder=3;
   scene.add(this.sky,this.points,this.rain);
  }
- configure(q:GraphicsQuality){
+ configure(q:GraphicsQuality,mobile=false){
   this.q=q;const quality=qualityClimate(q);this.reflectionSupport=quality.reflections&&this.renderer.extensions.has('EXT_color_buffer_float');
   this.sky.visible=q!=='low';this.lastTheme=undefined;
   this.geo.setDrawRange(0,quality.particles);this.rainGeo.setDrawRange(0,quality.particles*2);
   this.renderer.shadowMap.enabled=q!=='low';
-  if(quality.shadow&&this.lastSize!==quality.shadow){
+  if(mobile)quality.shadow=Math.min(1024,quality.shadow);
+  if(!quality.shadow){
+   this.key.shadow.map?.dispose();this.key.shadow.map=null;this.lastSize=0;
+  }else if(this.lastSize!==quality.shadow){
    this.lastSize=quality.shadow;this.key.shadow.map?.dispose();this.key.shadow.map=null;this.key.shadow.mapSize.set(quality.shadow,quality.shadow);
   }
   const camera=this.key.shadow.camera,r=quality.radius;
@@ -139,6 +144,19 @@ export class WorldClimate{
   // Light follows the local player, while direction changes only with the world clock.
   this.tmp.set(Math.sin(angle+.61)*.72,Math.max(.36,Math.abs(c.elevation)*.80+.24),Math.cos(angle+.61)*.72).normalize();
   this.key.target.position.set(center.x,Math.max(0,center.y*.3),center.z);
+  // Snap only the two axes projected onto the shadow atlas. Sub-texel
+  // camera movements otherwise cause the edges of leaves to sparkle.
+  if(this.lastSize){
+   const step=2*quality.radius/this.lastSize;
+   const target=this.key.target.position;
+   const right=this.lightRight.set(this.tmp.z,0,-this.tmp.x).normalize();
+   const up=this.lightUp.crossVectors(this.tmp,right);
+   const x=target.dot(right),y=target.dot(up);
+   const dx=Math.round(x/step)*step-x,dy=Math.round(y/step)*step-y;
+   const atlas=this.key.shadow.camera,r=quality.radius;
+   atlas.left=dx-r;atlas.right=dx+r;atlas.top=dy+r;atlas.bottom=dy-r;
+   atlas.updateProjectionMatrix();
+  }
   this.key.position.copy(this.key.target.position).addScaledVector(this.tmp,28);this.key.target.updateMatrixWorld();
   this.rim.position.set(-11,12,-12).add(this.key.target.position);this.rim.target.position.copy(this.key.target.position);this.rim.target.updateMatrixWorld();
   const fog=this.scene.fog;if(fog instanceof T.FogExp2){fog.color.lerp(this.horizon,blend);fog.density=T.MathUtils.lerp(fog.density,c.fog,blend);}
