@@ -51,7 +51,7 @@ try{
       return await loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
     }finally{active--;}
   });
-  assert.equal(requests.length,11);
+  assert.equal(requests.length,12);
   assert.ok(assets.hero&&assets.forestDetail);
   const container={appendChild(){},removeChild(){}},errors=[];
   const callbacks={onHudChange:s=>hud=s,onLoading:v=>loading=v,onStoreChange(){},onError:e=>errors.push(e)};
@@ -61,6 +61,28 @@ try{
   assert.equal(game.wardrobe.weapon,'sword');assert.equal(game.wardrobe.hero,'pip');assert.equal(game.wardrobe.graphics,'medium');
   assert.deepEqual(new Set(game.profile.guide.seals),new Set(['ice','sky']),'old boss progress migrated');
   assert.equal(game.profile.coins,0,'migration does not auto-pay');
+  assert.equal(game.suits.size,5);
+  assert.equal(game.petCast.size,4);
+  const initial={...game.wardrobe};
+  for(const [id,suit] of game.suits){
+    game.wardrobe.hero=id;
+    game.applyWardrobe();
+    assert.equal(suit.parent.name,'Spine');
+    assert.equal(game.heroVariants[id].parent.name,'Head');
+    assert.ok(game.heroVariants[id].visible&&suit.visible);
+    assert.ok(game.basicHat.every(obj=>!obj.visible));
+    assert.equal([...game.suits.values()].filter(obj=>obj.visible).length,1);
+  }
+  for(const [id,model] of game.petCast){
+    game.wardrobe.pet=id;
+    game.applyWardrobe();
+    assert.ok(model.visible&&game.petModel.visible);
+    assert.equal([...game.petCast.values()].filter(obj=>obj.visible).length,1);
+  }
+  Object.assign(game.wardrobe,initial);game.applyWardrobe();
+  assert.ok(!game.petModel.visible);
+  assert.ok(game.snail.getObjectByName('Snail'));
+  assert.ok(game.bees.every(b=>b.getObjectByName('Bee')));
   game.muted=true;
   const tick=()=>nextFrame(game.prev+16);
   tick();
@@ -345,7 +367,7 @@ try{
   assert.equal(game.profile.coins,coinsBefore+8+plan.reward);
   game.trackQuest('auto');game.reset();
   console.log('Training, all campaign bearings, real boss hit, sealed rewards, difficulty and live quest switching passed.');
-  assert.equal(requests.length,38);assert.equal(new Set(requests).size,38);
+  assert.equal(requests.length,39);assert.equal(new Set(requests).size,39);
   assert.ok(peak<=4);assert.equal(assets.landmarks.size+assets.biomes.size+assets.bossForms.size,36);
   game.toggleJournal();key('f');assert.ok(game.paused&&game.journalVisible&&!game.attackQueued);
   window.clayBack();assert.ok(game.playing());
@@ -413,5 +435,5 @@ try{
   assert.ok(!hud.finale&&hud.won);game.startFinish(game.player.position);assert.equal(game.finisher,0);
   game.dispose();assert.equal(window.clayPause,undefined);
   assert.ok(JSON.parse(storage.get('claytopia.explorer.v2')).completedStages.includes(1));
-  console.log('38 GLBs loaded once with peak concurrency '+peak+'. Survival, Open World, journal, checkpoint validation, merchant collisions and disposal passed.');
+  console.log('39 GLBs loaded once with peak concurrency '+peak+'. Survival, Open World, journal, checkpoint validation, merchant collisions and disposal passed.');
 }finally{await rm(dir,{recursive:true,force:true});}

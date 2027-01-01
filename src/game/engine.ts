@@ -669,7 +669,9 @@ export class ClaytopiaEngine {
   private rushIndex=0;
   private readonly rushStages=[6,8,30,40,50,60,70,80,90,100];
   private heroSkin!:T.MeshStandardMaterial;
+  private suits=new Map<string,T.Object3D>();
   private heroVariants:Record<string,T.Group>={};
+  private petCast=new Map<string,T.Object3D>();
   private petModel!:T.Group;
   private petColor!:T.MeshStandardMaterial;
   private petTimer=0;
@@ -830,7 +832,7 @@ export class ClaytopiaEngine {
     this.biomeOutfits.forEach((o,k)=>o.g.visible=k===theme);
     // Preserve the purchased character silhouette; use the biome backpack on every hero.
     const pip=this.wardrobe.hero==='pip';
-    outfit.head.visible=pip;this.basicHat.forEach(o=>o.visible=!pip);
+    outfit.head.visible=pip;this.basicHat.forEach(o=>o.visible=!pip&&!this.heroVariants[this.wardrobe.hero]?.children[0]?.name.startsWith('Hero_'));
   }
 
   private rand = (): number => {
@@ -1673,6 +1675,7 @@ export class ClaytopiaEngine {
     // Distinct sculpted silhouette additions for the six selectable heroes.
     for(const hero of HEROES){
       const g=this.group(0,0,0,this.body);this.heroVariants[hero.id]=g;
+      if(this.studio?.cast('Hero_'+hero.id,g))continue;
       if(hero.id==='mage'){
         this.mesh(this.cone,this.violet,0,2.12,-.04,.44,.86,.44,g).rotation.z=-.15;
         this.blob(this.gleam,0,2.38,.11,.09,.09,.09,g);
@@ -1696,6 +1699,13 @@ export class ClaytopiaEngine {
     }
     this.petModel=this.group(0,0,0);
     this.petColor=this.mat(0xd9965d);
+    for(const {id} of PETS){
+      if(id==='none')continue;
+      const pet=this.studio?.cast('Pet_'+id,this.petModel);
+      if(pet)this.petCast.set(id,pet);
+    }
+    if(this.petCast.size!==PETS.length-1){
+      this.petModel.clear();this.petCast.clear();
     this.blob(this.petColor,0,.25,0,.30,.24,.34,this.petModel);
     this.blob(this.petColor,0,.49,.19,.29,.28,.27,this.petModel);
     for(const side of [-1,1]){
@@ -1705,6 +1715,7 @@ export class ClaytopiaEngine {
     }
     this.blob(this.cream,0,.42,.42,.16,.11,.08,this.petModel);
     this.blob(this.petColor,.16,.34,-.38,.14,.22,.25,this.petModel).rotation.x=-.45;
+    }
     this.petModel.visible=false;
     this.heroMotion=new HeroMotion(this.body,this.arms,this.elbows,this.legs,this.knees,this.heroEyes,this.heroBrows,this.heroMouth,this.scarfTail);
     const hand = this.group(.035,-.19,.11,this.elbows[1]);
@@ -1790,10 +1801,22 @@ export class ClaytopiaEngine {
     if(this.studioHero){
       this.legacyHeroParts.forEach(o=>o.visible=false);
       this.body.attach(hand);
+      const spine=this.studioHero.root.getObjectByName('Spine');
+      if(spine)for(const {id} of HEROES){
+        const suit=this.studio?.cast('Suit_'+id,this.body);
+        if(suit){spine.attach(suit);this.suits.set(id,suit);}
+      }
+      const head=this.studioHero.root.getObjectByName('Head');
+      if(head){
+        for(const variant of Object.values(this.heroVariants)){
+          if(variant.children[0]?.name.startsWith('Hero_'))head.attach(variant);
+        }
+      }
     }
 
     // Snail & bees
     this.snail = this.group(-3.4, 0, 6);
+    if(!this.studio?.cast('Snail',this.snail)){
     this.blob(this.cream, 0, 0.2, 0, 0.6, 0.23, 0.29, this.snail);
     this.blob(this.cream, 0.43, 0.42, 0, 0.22, 0.38, 0.23, this.snail);
     this.blob(this.pink, -0.18, 0.58, 0, 0.39, 0.4, 0.36, this.snail);
@@ -1802,13 +1825,16 @@ export class ClaytopiaEngine {
       this.blob(this.cream, 0.53, 0.73, z, 0.045, 0.19, 0.045, this.snail);
       this.blob(this.dark, 0.54, 0.88, z, 0.07, 0.08, 0.07, this.snail);
     }
+    }
     for (let i = 0; i < 3; i++) {
       const b = this.group(0, 0, 0);
+      if(!this.studio?.cast('Bee',b)){
       this.blob(this.yellow, 0, 0, 0, 0.22, 0.17, 0.17, b);
       this.blob(this.dark, 0, 0, 0, 0.062, 0.18, 0.18, b);
       this.blob(this.cream, -0.08, 0.16, 0, 0.12, 0.085, 0.19, b);
       this.blob(this.cream, 0.1, 0.15, 0, 0.12, 0.085, 0.19, b);
       this.blob(this.dark, 0.18, 0.02, 0.09, 0.035, 0.045, 0.035, b);
+      }
       this.bees.push(b);
     }
 
@@ -3249,8 +3275,10 @@ export class ClaytopiaEngine {
     this.heroSkin.color.setHex(hero.color);
     this.studioHero?.colors(this.heroSkin.color,this.teal.color);
     this.applyBiomeLook(this.currentStage().theme||'forest');
+    this.suits.forEach((suit,id)=>suit.visible=id===hero.id);
     for(const id of Object.keys(this.heroVariants))this.heroVariants[id].visible=id===hero.id;
     this.petModel.visible=this.wardrobe.pet!=='none';
+    this.petCast.forEach((obj,id)=>obj.visible=id===this.wardrobe.pet);
     this.petColor.color.setHex(PETS.find(p=>p.id===this.wardrobe.pet)?.color||0xd9965d);
     this.health=Math.min(this.health,this.maxHealth());
     this.scarf.visible = this.wardrobe.accessory === 'scarf';
@@ -4304,6 +4332,11 @@ export class ClaytopiaEngine {
     if(this.wardrobe.pet==='none')return;
     this.petModel.position.lerp(this.player.position.clone().add(new T.Vector3(.75,.12+Math.sin(this.time*4)*.08,.42)),1-Math.exp(-dt*9));
     this.petModel.rotation.y=this.player.rotation.y;
+    const pet=this.petCast.get(this.wardrobe.pet);
+    if(pet)for(const joint of pet.children){
+      if(joint.name.endsWith('Tail'))joint.rotation.y=.44*Math.sin(this.time*5);
+      if(joint.name.includes('_Wing'))joint.rotation.z=(joint.name.endsWith('L')?-1:1)*(.24+.39*Math.sin(this.time*8));
+    }
     this.petAttack();
     this.petTimer+=dt;
     if(this.petTimer<12)return;

@@ -23,9 +23,14 @@ export class AdventureRegion{
   this.layout=layout;this.root=a.group(parent);const c=BIOME_ART[plan.theme].colors[1],p=layout.shop,g=a.group(this.root,p.x,p.h,p.z);
   this.shop=markSolid(g) as T.Group;
   a.shadow(g,0,0,.8,.65);a.cube(g,0x81563c,0,.32,.18,1.24,.64,.58);
+  const trader=a.studio?.cast('Trader',g);
+  if(trader)trader.position.set(0,.31,-.26);
+  else{
   a.ball(g,c,0,.87,-.28,.32,.45,.28);a.ball(g,0xe8b88b,0,1.37,-.22,.30,.31,.27);
   a.drum(g,0x805b43,0,1.65,-.22,.39,.12);a.ball(g,c,0,1.74,-.22,.26,.16,.27);
-  for(const side of [-1,1]){a.ball(g,0x352c36,side*.10,1.4,.03,.047,.055,.034);a.branch(g,0x81563c,[side*.59,.28,-.1],[side*.59,2.02,-.1],.07);}
+  for(const side of [-1,1]){a.ball(g,0x352c36,side*.10,1.4,.03,.047,.055,.034);}
+  }
+  for(const side of [-1,1]){a.branch(g,0x81563c,[side*.59,.28,-.1],[side*.59,2.02,-.1],.07);}
   a.cube(g,c,0,2.04,-.1,1.45,.26,.90);a.cube(g,0xffdf9c,0,2.18,-.1,.76,.14,.67);
   this.types=[resourceFor[plan.theme],'clay',plan.row%2?'ore':'wood'];
   this.resources=layout.resources.map((p,i)=>{const g=a.group(this.root,p.x,p.h,p.z),r=this.types[i],color={clay:0xc78360,wood:0x956343,ore:0xa4a5ac,crystal:0x98dcf3,herb:0x86c674}[r];a.shadow(g,0,0,.42);for(let j=0;j<3;j++){if(r==='crystal'||r==='ore')a.gem(g,color,(j-1)*.21,.30+j*.05,0,.17,.29,.17);else a.ball(g,color,(j-1)*.22,.24,0,.23,.22,.22);}return g;});
@@ -53,9 +58,26 @@ export class AdventureRegion{
  }
 }
 export class MountModel{
- root:T.Group;wings:T.Group[]=[];legs:T.Group[]=[];tail:T.Group;
+ root:T.Group;wings:T.Object3D[]=[];legs:T.Object3D[]=[];tail:T.Object3D;
  constructor(a:WorldArt,parent:T.Object3D,readonly id:MountId){
   const g=this.root=a.group(parent,0,-.98,0),color=id==='dragon'?0x78ac77:id==='griffin'?0xb89962:0x9e6850,accent=id==='dragon'?0xe6c276:id==='griffin'?0xece0ba:0x7e9c83;
+  const mount=a.studio?.cast('Mount_'+id,g);
+  if(mount){
+   const part=(key:string)=>mount.getObjectByName(mount.name+'_'+key);
+   const tail=part('Tail');
+   for(const side of ['L','R']){
+    const wing=part('Wing'+side);
+    if(wing)this.wings.push(wing);
+    for(let i=0;i<3;i++){
+     const leg=part('Leg'+side+i);
+     if(leg)this.legs.push(leg);
+    }
+   }
+   if(tail&&this.legs.length===(id==='beetle'?6:4)&&this.wings.length===(id==='beetle'?0:2)){
+    this.tail=tail;g.visible=false;return;
+   }
+   mount.removeFromParent();this.wings=[];this.legs=[];
+  }
   a.ball(g,color,0,.52,0,.59,.49,.95);a.ball(g,0x855437,0,.94,-.12,.44,.16,.52);a.cube(g,0xe9b971,0,1.04,-.12,.47,.11,.54);
   a.ball(g,color,0,.83,.85,.40,.45,.47);a.ball(g,accent,0,.67,1.14,.37,.26,.35);
   for(const side of [-1,1]){

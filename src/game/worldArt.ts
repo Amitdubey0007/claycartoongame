@@ -39,7 +39,7 @@ export class WorldArt{
  readonly crystal:T.OctahedronGeometry;
  readonly shadowPlane=new T.PlaneGeometry(2,2);
  readonly shadowMaterial:T.MeshBasicMaterial;
- constructor(private matFactory:(color:number)=>T.MeshStandardMaterial,lowDetail=false,private studio?:StudioArt){
+ constructor(private matFactory:(color:number)=>T.MeshStandardMaterial,lowDetail=false,readonly studio?:StudioArt){
    this.lowDetail=lowDetail;
    this.environment=new EnvironmentArt(this,lowDetail);
    this.sphere=new T.SphereGeometry(1,lowDetail?16:24,lowDetail?12:16);

@@ -9,7 +9,7 @@ import type { Biome } from './worldArt';
 import type { MotionState } from './cinematic';
 
 const biomes:Biome[]=['forest','lava','candy','crystal','sky','castle','ice','desert','ocean','haunted','prehistoric','space'];
-export interface StudioAssets { hero?:GLTF; landmarks:Map<Biome,GLTF>; biomes?:Map<Biome,GLTF>; bossForms?:Map<Biome,GLTF>; forestDetail?:GLTF;prepare?:(theme:Biome|'all')=>Promise<void>|undefined }
+export interface StudioAssets { hero?:GLTF; cast?:GLTF; landmarks:Map<Biome,GLTF>; biomes?:Map<Biome,GLTF>; bossForms?:Map<Biome,GLTF>; forestDetail?:GLTF;prepare?:(theme:Biome|'all')=>Promise<void>|undefined }
 export interface CreatureRig {body:T.Group;arms:T.Object3D[];eyes:T.Object3D[];brows:T.Object3D[]}
 
 // The four classic stages are built together on boot. Generated levels need
@@ -29,8 +29,8 @@ export async function prepareStudioAssets(fetchAsset:(name:string)=>Promise<GLTF
      ready.add(b);
    })).then(()=>{});
  };
- const [hero,forestDetail]=await Promise.all([queue.load('pip-rig'),queue.load('forest-detail'),prepare('forest'),prepare('ice'),prepare('desert')]);
- return {hero,landmarks,biomes:biomeModels,bossForms,forestDetail,prepare};
+ const [hero,forestDetail,cast]=await Promise.all([queue.load('pip-rig'),queue.load('forest-detail'),queue.load('cast'),prepare('forest'),prepare('ice'),prepare('desert')]);
+ return {hero,cast,landmarks,biomes:biomeModels,bossForms,forestDetail,prepare};
 }
 
 // Keep the queue slot and the original ten-second budget across both attempts.
@@ -80,7 +80,7 @@ export class StudioArt {
  }
  private registerAssets(){
    const assets=this.assets;
-   for(const gltf of [assets.hero,assets.forestDetail,...assets.landmarks.values(),...(assets.biomes?.values()??[]),...(assets.bossForms?.values()??[])]){
+   for(const gltf of [assets.cast,assets.hero,assets.forestDetail,...assets.landmarks.values(),...(assets.biomes?.values()??[]),...(assets.bossForms?.values()??[])]){
      if(!gltf||this.registered.has(gltf))continue;
      this.registered.add(gltf);
      gltf.scene.traverse(o=>{
@@ -91,6 +91,14 @@ export class StudioArt {
        }
      });
    }
+ }
+ // The Blender cast shares immutable vertex-painted meshes but not animated transforms.
+ cast(name:string,parent:T.Object3D){
+   const source=this.assets.cast?.scene.getObjectByName(name);
+   if(!source)return;
+   const instance=source.clone(true);
+   parent.add(instance);
+   return instance;
  }
  landmark(b:Biome,variant=0):T.Object3D|undefined{
    if(b==='forest'){

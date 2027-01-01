@@ -109,8 +109,8 @@ try{
 }finally{console.warn=warned;}
 const names:string[]=[];
 const a=await prepareStudioAssets(async n=>{names.push(n);return undefined;});
-assert.equal(names.length,11);
-await Promise.all([a.prepare!('sky'),a.prepare!('sky')]);assert.equal(names.length,14);
+assert.equal(names.length,12);
+await Promise.all([a.prepare!('sky'),a.prepare!('sky')]);assert.equal(names.length,15);
 assert.equal(a.prepare!('sky'),undefined);
-await a.prepare!('all');assert.equal(new Set(names).size,38);assert.equal(names.length,38);
+await a.prepare!('all');assert.equal(new Set(names).size,39);assert.equal(names.length,39);
 console.log('Mirrored saves, legacy migration, denied storage, daily reward limits, upgrade damage, phase floors, graphics timeout and asset fallback passed.');

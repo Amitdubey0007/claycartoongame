@@ -38,6 +38,9 @@ export class ExpeditionWorld {
   }
   const npc=a.group(this.root,p.npc.x,p.npc.h,p.npc.z);npc.rotation.y=p.angle+Math.PI;this.guide=npc;
   a.shadow(npc,0,0,.58,.48);
+  if(a.studio?.cast('Ranger',npc)){
+   a.studio.cast('Hat_'+theme,npc);
+  }else{
   a.sculpt(npc,detail,[[0,.47,0,.35,.40,.27],[0,.80,0,.30,.26,.26]],22,.08);
   a.ball(npc,0xf4c994,0,1.0,0,.36,.34,.32);
   for(const s of [-1,1]){
@@ -51,6 +54,7 @@ export class ExpeditionWorld {
   a.cube(npc,accent,0,.59,-.26,.30,.30,.13);
   a.drum(npc,trim,0,1.23,0,.44,.10,.37);
   a.ball(npc,accent,0,1.43,-.02,.31,.23,.28);
+  }
   a.branch(npc,base,[.42,.06,.15],[.42,1.12,.15],.045);a.gem(npc,trim,.42,1.20,.15,.12,.17,.12);
   this.beacon=a.group(npc,0,1.90,0);a.gem(this.beacon,0xffd25b,0,0,0,.16,.23,.16);
   this.shell=new CaveShell(a,this.root,p,theme);

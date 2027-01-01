@@ -47,3 +47,29 @@ assert.equal(motionClip({...motion,attackType:2}), 'Skill');
 for(const b of biomes)assert.ok(art.landmark(b));
 rig.dispose();art.dispose();
 console.log('13 Blender GLBs parsed; 16-bone hero, 17 clips, landmark bounds, skinned poses and hand attachment verified.');
+
+const cast=await read('cast');
+const workshop=new StudioArt({cast,landmarks:new Map()});
+const holder=new T.Group();
+for(const id of ['Ranger','Trader','Keeper','Raider','Hexer','Bee','Snail','Pet_owl','Pet_dragon','Pet_bot','Pet_fox',
+  ...Array.from(landmarks.keys(),k=>'Hat_'+k)]){
+  const obj=workshop.cast(id,holder);
+  assert.ok(obj,id);
+  const bounds=new T.Box3().setFromObject(obj);
+  assert.ok(!bounds.isEmpty()&&bounds.max.y<2&&bounds.min.y>-.25,id);
+  obj.traverse(m=>{if(m instanceof T.Mesh)assert.ok(m.geometry.getAttribute('color'),id);});
+}
+const {WorldArt}=await import('../src/game/worldArt.ts');
+const {MountModel}=await import('../src/game/adventureWorld.ts');
+const artWithCast=Object.assign(Object.create(WorldArt.prototype),{studio:workshop});
+for(const id of ['dragon','beetle','griffin'] as const){
+  const a=new MountModel(artWithCast,holder,id),b=new MountModel(artWithCast,holder,id);
+  assert.equal(a.tail.name,'Mount_'+id+'_Tail');
+  assert.equal(a.legs.length,id==='beetle'?6:4);
+  assert.equal(a.wings.length,id==='beetle'?0:2);
+  a.tick(1,6,true);
+  assert.notEqual(a.tail.rotation.y,b.tail.rotation.y);
+  assert.ok(a.legs.every(leg=>leg.rotation.x===-.6));
+}
+workshop.dispose();
+console.log('Vertex-painted NPCs, raiders, pets and independently animated Blender mounts passed.');

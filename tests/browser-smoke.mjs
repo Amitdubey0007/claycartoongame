@@ -41,7 +41,7 @@ export async function checkBrowser(page, base = 'http://127.0.0.1:3000/') {
   await page.goto(base);
   await el('#world canvas').waitFor();
   await el('#overlay summary').click();
-  assert.equal(models.size, 11);
+  assert.equal(models.size, 12);
   assert.equal(await el('.save-warning').count(), 0);
   assert.equal(await el('.book-tabs button').last().getAttribute('aria-pressed'), 'true');
   await el('button[aria-label="Claim Acorn crown"]').click();
@@ -53,7 +53,7 @@ export async function checkBrowser(page, base = 'http://127.0.0.1:3000/') {
   assert.equal(prize.xp, 15);
   assert.equal(prize.coins, 10);
   assert.equal(prize.adventure.materials.wood, 3);
-  console.log('Normal WebGL startup, 11 GLBs, badge and guardian claims passed.');
+  console.log('Normal WebGL startup, 12 GLBs, badge and guardian claims passed.');
   await el('#menuCustomize').click();
   await fit('#wardrobePanel .modal');
   await el('[aria-label="Combat difficulty"]').selectOption('expert');

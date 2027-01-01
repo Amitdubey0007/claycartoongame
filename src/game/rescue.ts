@@ -58,7 +58,8 @@ export class RescueCamp {
     this.root = a.group(parent);
     const g = a.group(this.root, cage.x, cage.h, cage.z);
     this.prisoner = a.group(g);
-    villager(a, this.prisoner, [0xffa04a, 0xa77dda, 0x67b7ac][region.col % 3]);
+    if(a.studio?.cast('Keeper',this.prisoner))a.studio.cast('Hat_'+region.theme,this.prisoner);
+    else villager(a, this.prisoner, [0xffa04a, 0xa77dda, 0x67b7ac][region.col % 3]);
     for (let i = 0; i < 7; i++) {
       const t = (i * Math.PI * 2) / 7;
       a.drum(g, 0x69536b, 0.7 * Math.cos(t), 0.92, 0.7 * Math.sin(t), 0.046, 0.92);
@@ -80,6 +81,7 @@ export class RescueCamp {
         b = a.group(g);
       const color = i ? 0x9654a0 : 0xbc4141;
       a.shadow(g, 0, 0, 0.84, 0.65);
+      if(!a.studio?.cast(i?'Hexer':'Raider',b)){
       a.ball(b, color, 0, 0.48, 0, 0.46, 0.46, 0.41);
       a.ball(b, 0x463044, 0, 1, 0, 0.49, 0.44, 0.44);
       a.ball(b, color, 0, 1.27, -0.025, 0.56, 0.235, 0.51);
@@ -90,6 +92,7 @@ export class RescueCamp {
         a.ball(b, 0x503b52, side * 0.23, 0.13, 0.04, 0.23, 0.156, 0.3);
       }
       a.gem(b, 0xffc858, 0, 0.54, 0.415, 0.131, 0.187, 0.056);
+      }
       if (i) {
         a.drum(b, 0x895441, 0.59, 0.67, 0.34, 0.05, 0.69);
         a.gem(b, 0x78e8f5, 0.59, 1.39, 0.34, 0.18, 0.28, 0.18);

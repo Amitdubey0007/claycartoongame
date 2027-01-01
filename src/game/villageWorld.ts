@@ -150,7 +150,9 @@ export class VillageWorld {
     for (let i = 0; i < 12; i++) {
       const g = a.group(root, -96 + (i % 6) * 3.27, 0, i < 6 ? -9.14 : 9.32);
       if (i >= 6) g.rotation.y = Math.PI;
-      villager(a, g, [0xc46448, 0x368788, 0xd2a23b, 0x966493][i % 4]);
+      if(a.studio?.cast(i%2?'Keeper':'Ranger',g)){
+        a.studio.cast('Hat_'+['forest','lava','candy','crystal','sky','castle','ice','desert','ocean','haunted','prehistoric','space'][i],g);
+      }else villager(a, g, [0xc46448, 0x368788, 0xd2a23b, 0x966493][i % 4]);
       this.villagers.push(g);
     }
     for (const [i, q] of SKY.entries()) {
