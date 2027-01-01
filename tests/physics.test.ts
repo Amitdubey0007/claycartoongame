@@ -1,3 +1,4 @@
+import {FollowCamera,MIN_BOOM,combatFrame} from "../src/game/followCamera.ts";
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {awayImpulse,dampImpulse,slideMove,clipCamera,DebrisField} from '../src/game/physics.ts';
@@ -58,3 +59,40 @@ for(const region of map.regions){
  assert.ok(!site.cameraBlocked(gate.x,gate.h+6,gate.z),'camera can look over cave');
 }
 console.log('Camera boom clipping, roof clearance, swept knockback, friction, fragment cap/ground bounce/cleanup, '+movedCount+' regional movable crates and reset/destruction verified.');
+
+// The first obstruction is closer than a hat brim. Exercise both the chosen
+// orbit and the interpolated camera position (which can cut across the hero).
+const follow=new FollowCamera(),goal=new T.Vector3(),eye=new T.Vector3();
+const guide=(x:number,y:number,z:number)=>Math.hypot(x,z-.78)<.54&&y<1.65;
+follow.resolve(origin,desired,guide,1/60,true,goal);
+assert.ok(goal.y>desired.y&&goal.distanceTo(origin)>=MIN_BOOM);
+eye.copy(origin);
+follow.settle(origin,eye,goal,guide);
+assert.ok(eye.distanceTo(origin)>=MIN_BOOM);
+const wall=(x:number,_y:number,z:number)=>Math.abs(x)<.6&&z>.75;
+follow.resolve(origin,desired,wall,1/60,true,goal);
+assert.ok(Math.abs(goal.x)>.6&&!wall(goal.x,goal.y,goal.z),'choose a side at a tall wall');
+eye.copy(goal);
+for(let frame=0;frame<100;frame++){
+ const last=eye.distanceTo(desired);
+ follow.resolve(origin,desired,()=>false,1/60,false,goal);
+ eye.lerp(goal,1-Math.exp(-7/60));
+ follow.settle(origin,eye,goal,()=>false);
+ assert.ok(eye.distanceTo(desired)<=last+1e-6&&eye.distanceTo(origin)>=MIN_BOOM);
+}
+assert.ok(eye.distanceTo(desired)<.01,'recover after the obstacle clears');
+follow.resolve(origin,desired,()=>true,.016,true,goal);
+assert.ok(goal.distanceTo(origin)>=MIN_BOOM,'enclosed fallback');
+for(const aspect of [.56,1,16/9])for(const boss of [false,true])for(const angle of [0,Math.PI/2,Math.PI]){
+ const camera=new T.PerspectiveCamera(aspect<1?57:41,aspect,.1,180);
+ const foe=new T.Vector3(Math.sin(angle)*6,boss?1.75:1,Math.cos(angle)*6);
+ const aim=new T.Vector3();
+ camera.position.copy(desired);
+ combatFrame(origin,foe,boss,camera.fov,aspect,camera.position,aim);
+ camera.lookAt(aim);camera.updateMatrixWorld();
+ for(const point of [origin,foe])for(const y of [0,point===foe&&boss?3.6:2.4]){
+  const ndc=point.clone().setY(y).project(camera);
+  assert.ok(Math.abs(ndc.x)<1&&Math.abs(ndc.y)<1&&ndc.z<1,'both fighters framed');
+ }
+}
+console.log('Guide, lateral and enclosed camera paths, recovery and 18 combat views passed.');

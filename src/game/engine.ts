@@ -36,7 +36,8 @@ import {OPEN_WORLD_STAGE,OverworldMap,inOverworld,overworldHeight,traversalAt,SW
 import {caveBlocked,coinLayout,claimQuest,questClaimed,expeditionPlan} from './exploration';
 import {cacheId,claimCache} from './caveTreasure';
 import {ExpeditionWorld,type ExpeditionEvent} from './expeditionWorld';
-import {applyClayFinish,clayDetail,clayWetness} from './clayFinish';
+import {FollowCamera,combatFrame,MIN_BOOM} from './followCamera';
+import {applyClayFinish,clayDetail,clayWetness,heroView,foeView} from './clayFinish';
 import {StudioArt,StudioHero,type StudioAssets} from './studioArt';
 import * as T from 'three';
 import {sculptGeometry,type ClayVolume} from './sculpt';
@@ -219,6 +220,33 @@ export class ClaytopiaEngine {
   private debris=new DebrisField(72);
   private impulses=new Map<T.Group,Impulse>();
   private cameraSafe=new T.Vector3();
+  private followCamera=new FollowCamera();
+  private opponent=new T.Vector3();
+  private trackedOpponent?:T.Object3D;
+  private manualViewUntil=0;
+  private boomBlocked=(x:number,y:number,z:number)=>this.cameraBlocked(x,y,z);
+  private frameFight(){
+    const boss=this.bossAwake&&!this.bossDefeated&&this.hasBoss()?this.activeBoss().g:undefined;
+    let subject:T.Object3D|undefined;
+    if(boss?.visible&&boss.position.distanceToSquared(this.player.position)<13**2)subject=boss;
+    if(!subject){
+      let best=7;
+      for(const enemies of [this.currentStage().enemies,this.camp()?.enemies]){
+        if(!enemies)continue;
+        for(const e of enemies){
+          if(!e.alive||!e.g.visible||(this.stage===OPEN_WORLD_STAGE&&e.region!==this.openRegion))continue;
+          if((this.nav.get(e.g)?.alertUntil??0)<=this.time)continue;
+          const score=e.g.position.distanceTo(this.player.position)-(this.trackedOpponent===e.g?1:0);
+          if(score<best){best=score;subject=e.g;}
+        }
+      }
+    }
+    this.trackedOpponent=subject;
+    if(!subject)return false;
+    this.opponent.copy(subject.position);this.opponent.y+=subject===boss?1.75:1;
+    combatFrame(this.focus,this.opponent,subject===boss,this.camera.fov,this.camera.aspect,this.desired,this.target);
+    return true;
+  }
 
   private worldSpecs: WorldSpec[] = [];
   private stageInfo: Array<StageEntry | null> = [null];
@@ -4796,7 +4824,17 @@ export class ClaytopiaEngine {
       this.desired.x += Math.sin(now * 0.08) * this.cameraShake * 0.48;
       this.desired.y += Math.cos(now * 0.11) * this.cameraShake * 0.38;
     }
-    clipCamera(this.focus,this.desired,(x,y,z)=>this.cameraBlocked(x,y,z),this.cameraSafe);
+    const gameplay=!this.storyScene&&!this.finale&&!this.shot&&!this.diving;
+    const fighting=gameplay&&!indoors&&!this.wideView&&!this.mounted&&!this.controls?.dragging()
+      &&this.time>=this.manualViewUntil&&this.frameFight();
+    const anchor=fighting?this.target:this.focus;
+    const minimum=this.diving?1.65:fighting?Math.max(MIN_BOOM,this.desired.distanceTo(anchor)*.94):MIN_BOOM;
+    this.followCamera.resolve(anchor,this.desired,this.boomBlocked,wall,this.orbitSnap,this.cameraSafe,minimum);
+    // Recenter when an obstacle shifts the camera off the requested shoulder.
+    if(gameplay&&!fighting){
+      const offset=this.cameraSafe.distanceTo(this.desired);
+      this.target.lerp(this.focus,Math.min(1,offset/2));
+    }
     this.desired.copy(this.cameraSafe);
     const cutCamera=this.orbitSnap||this.camera.position.distanceTo(this.desired)>22;
     if (cutCamera) {
@@ -4807,14 +4845,22 @@ export class ClaytopiaEngine {
       this.camera.position.lerp(this.desired, 1 - Math.exp(-dt * 7));
       this.look.lerp(this.target, 1 - Math.exp(-dt * 10));
     }
-    clipCamera(this.focus,this.camera.position,(x,y,z)=>this.cameraBlocked(x,y,z),this.cameraSafe);
-    this.camera.position.copy(this.cameraSafe);
+    this.followCamera.settle(anchor,this.camera.position,this.desired,this.boomBlocked,fighting?MIN_BOOM:minimum);
+    if(fighting&&this.camera.position.distanceTo(this.focus)<MIN_BOOM){
+      this.camera.position.copy(this.desired);
+      this.look.copy(this.target);
+    }
     // Match the cut to the smoothed camera, including fast 180° touch turns.
     if(indoors){
       const angle=Math.atan2(this.camera.position.x-this.focus.x,this.camera.position.z-this.focus.z);
       chamber.shell.cut(true,angle-chamber.plan.angle);
     }
     this.camera.lookAt(this.look);
+    this.camera.updateMatrixWorld();
+    if(gameplay)heroView.value.copy(this.focus).applyMatrix4(this.camera.matrixWorldInverse);
+    else heroView.value.set(0,0,0);
+    if(fighting)foeView.value.copy(this.opponent).applyMatrix4(this.camera.matrixWorldInverse);
+    else foeView.value.set(0,0,0);
     const theme=this.currentStage().theme||'forest',weather=climateAt(theme,this.time,this.wardrobe.lighting,this.reducedMotion);
     flowClock.value=this.time;
     this.climate?.update(theme,this.time,this.wardrobe.lighting,this.player.position,this.camera,this.reducedMotion,dt);
@@ -4841,10 +4887,10 @@ export class ClaytopiaEngine {
       key:(k,pressed,trigger)=>this.setTouchKey(k,pressed,trigger),
       clear:()=>this.clearInput(),suspend:()=>this.suspendPlay(),
       drag:(dx,dy)=>{
-        this.shot=null;this.orbitYawTarget-=dx*.006;
+        this.manualViewUntil=this.time+1.2;this.shot=null;this.orbitYawTarget-=dx*.006;
         this.orbitPitchTarget=T.MathUtils.clamp(this.orbitPitchTarget+dy*.005,.16,1.22);
       },
-      zoom:delta=>{this.shot=null;this.orbitZoom=T.MathUtils.clamp(this.orbitZoom+delta*.006,4.8,13);}
+      zoom:delta=>{this.manualViewUntil=this.time+1.2;this.shot=null;this.orbitZoom=T.MathUtils.clamp(this.orbitZoom+delta*.006,4.8,13);}
     });
     const unlock=()=>this.audio.unlock();
     window.addEventListener('pointerdown',unlock,true);
@@ -5271,6 +5317,7 @@ export class ClaytopiaEngine {
     }
     this.setupChallengeItems();
     this.player.rotation.y = Math.PI;
+    this.manualViewUntil=0;this.trackedOpponent=undefined;
     this.orbitYaw = this.orbitYawTarget = 0;
     this.orbitPitch = this.orbitPitchTarget = 0.48;
     this.orbitZoom = this.orbitDistance = 8.3;

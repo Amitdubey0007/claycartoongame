@@ -1,4 +1,4 @@
-import type { MeshStandardMaterial } from 'three';
+import { Vector3, type MeshStandardMaterial } from 'three';
 
 /** Smooth, non-directional 3D pigment noise in model space. Unlike radial/sine
  * ridges, this has no concentric grooves and does not perturb surface normals.
@@ -21,11 +21,38 @@ float clayNoise(vec3 p) {
 }
 `;
 
+// View-space subject positions. Dither only foreground fragments around
+// the sightline, even when a forest shares one instanced material.
+export const heroView={value:new Vector3()};
+export const foeView={value:new Vector3()};
+const revealGLSL=`
+uniform vec3 heroView,foeView;
+float foreground(vec3 subject){
+  if(subject.z>=-1.5)return 0.;
+  float t=vViewPosition.z/(-subject.z);
+  vec2 delta=vViewPosition.xy+subject.xy*t;
+  float radius=.18+1.46*t;
+  return (1.-smoothstep(radius*.62,radius,length(delta)))*
+         smoothstep(1.18,1.65,-subject.z-vViewPosition.z);
+}
+`;
 export const clayDetail={value:1};
 export const clayWetness={value:0};
 
 export function applyClayFinish(material: MeshStandardMaterial, style:'clay'|'water'='clay') {
  material.onBeforeCompile=shader=>{
+   if(style==='clay'){
+    shader.uniforms.heroView=heroView;shader.uniforms.foeView=foeView;
+    shader.fragmentShader=shader.fragmentShader.replace('void main() {',revealGLSL+`
+void main() {
+  float reveal=max(foreground(heroView),foreground(foeView));
+  // A combatant may stand inside the other subject's sightline.
+  if(reveal>0. && length(vViewPosition+heroView)>1.34 &&
+      (foeView.z>=0. || length(vViewPosition+foeView)>1.55)){
+    float pattern=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+    if(pattern<reveal*.88)discard;
+  }`);
+   }
    shader.uniforms.clayDetail=clayDetail;shader.uniforms.clayWetness=clayWetness;
    shader.vertexShader=shader.vertexShader.replace('#include <common>',
      '#include <common>\nvarying vec3 vClaySurface;').replace('#include <begin_vertex>',

@@ -9,6 +9,8 @@ for(const mode of ['clay','water'] as const){
  mat.onBeforeCompile(shader,{} as T.WebGLRenderer);
  assert.ok(shader.vertexShader.includes('vClaySurface=position'));
  assert.ok(shader.fragmentShader.includes('float clayNoise'));
+ assert.equal(shader.fragmentShader.includes('foreground(heroView)'),mode==='clay');
+ assert.equal(shader.fragmentShader.includes('pattern<reveal'),mode==='clay');
  assert.ok(shader.fragmentShader.includes('#include <color_fragment>'));
  assert.ok(!shader.fragmentShader.includes('float ridge='));
  assert.ok(!shader.fragmentShader.includes('dFdx(relief)'));

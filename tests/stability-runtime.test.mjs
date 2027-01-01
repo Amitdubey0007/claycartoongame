@@ -181,6 +181,13 @@ try{
   game.player.position.set(boss.x,boss.base,boss.z+1.35);game.player.rotation.y=Math.PI;
   game.bossAwake=true;game.bossForm=3;game.bossHP=1;game.bossStunned=true;
   game.battleState.phase='stunned';game.battleState.elapsed=0;
+  game.shot=null;game.orbitSnap=true;game.manualViewUntil=0;tick();
+  assert.equal(game.trackedOpponent,boss.g,'awake boss gets camera priority');
+  game.camera.updateMatrixWorld();
+  for(const actor of [game.player,boss.g]){
+    const point=actor.position.clone();point.y+=1.2;point.project(game.camera);
+    assert.ok(Math.abs(point.x)<1&&Math.abs(point.y)<1&&point.z<1);
+  }
   game.setTouchKey('f',true,true);game.setTouchKey('f',false);
   for(let i=0;i<20;i++)tick();
   game.emitHud(true);
@@ -310,6 +317,26 @@ try{
   assert.deepEqual(errors,[]);
   checkVillage(game,tick,()=>hud,storage);assert.deepEqual(errors,[]);
   await enter(102);
+  // Cloudreach: place the guide between hero and camera at talking distance.
+  const skyGuide=game.overworld.regions.find(r=>r.plan.theme==='sky').expedition.plan.npc;
+  const head=p.clone();
+  for(let i=0;i<8;i++){
+    const yaw=i*Math.PI/4;
+    p.set(skyGuide.x-.78*Math.sin(yaw),skyGuide.h,skyGuide.z-.78*Math.cos(yaw));
+    game.velX=game.velZ=game.vy=0;
+    game.syncOverworld(true);game.orbitPitch=game.orbitPitchTarget=.16;
+    game.orbitYaw=game.orbitYawTarget=yaw;
+    game.orbitSnap=true;game.shot=null;tick();
+    game.camera.updateMatrixWorld();
+    head.copy(p);head.y+=1.28;
+    const gap=game.camera.position.distanceTo(head);
+    assert.ok(gap>=4.2,'Cloudreach guide camera clearance '+gap);
+    for(const y of [0,2.35]){
+      head.copy(p);head.y+=y;head.project(game.camera);
+      assert.ok(Math.abs(head.x)<1&&Math.abs(head.y)<1,'hero in frame at guide');
+    }
+  }
+  console.log('Cloudreach guide clearance and hero framing passed from eight angles.');
   const star=game.overworld.regions.find(r=>r.plan.theme==='space');
   const crate=star.expedition.plan.props[0],angle=star.expedition.plan.angle-.2;
   game.velX=game.velZ=game.vy=0;
