@@ -217,7 +217,7 @@ export class ExpeditionWorld {
   const {u,v}=caveLocal(this.plan,position.x,position.z);
   if(v<=-2&&this.distance(this.plan.gate,position)<4.2)this.found=true;
   const inside=this.gate.broken&&v>=-4.45&&v<4.1&&Math.abs(u)<(v< -1.96?1.94:3.76);
-  this.shell.cut(inside,yaw-this.plan.angle);
+  this.shell.cut(inside,yaw-this.plan.angle,u,v);
   this.shell.treasure(this.done,this.opened,time);
   if(this.deadline&&time>=this.deadline&&!this.done)this.retry();
   if(this.plan.kind==='wisps')this.targets.forEach(({point,origin,g},i)=>{

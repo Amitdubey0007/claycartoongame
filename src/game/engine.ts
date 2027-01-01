@@ -1,3 +1,4 @@
+import {caveLocal} from './exploration';
 import {entrances,opening,slowWindow,finishScale,type Finale} from './direction';
 import {VillageWorld,inVillage,villageFloor,villageName,stations,skyFlight,type VillageHud} from './villageWorld';
 import {crownDragon} from './villageArt';
@@ -4809,7 +4810,7 @@ export class ClaytopiaEngine {
     const indoors=chamber?.cutaway&&!this.storyScene&&!this.activeVault;
     if(indoors){
       const distance=this.wideView?10.8:7.45;
-      const elevation=this.wideView?1.15:Math.min(1.17,Math.max(.72,.66+pitch*.44));
+      const elevation=this.wideView?1.15:Math.min(1.2,Math.max(.96,.86+pitch*.38));
       const horizontal=distance*Math.cos(elevation);
       this.focus.copy(this.player.position);this.focus.y+=1.03;
       this.target.copy(this.focus);
@@ -4853,7 +4854,8 @@ export class ClaytopiaEngine {
     // Match the cut to the smoothed camera, including fast 180° touch turns.
     if(indoors){
       const angle=Math.atan2(this.camera.position.x-this.focus.x,this.camera.position.z-this.focus.z);
-      chamber.shell.cut(true,angle-chamber.plan.angle);
+      const local=caveLocal(chamber.plan,this.player.position.x,this.player.position.z);
+      chamber.shell.cut(true,angle-chamber.plan.angle,local.u,local.v);
     }
     this.camera.lookAt(this.look);
     this.camera.updateMatrixWorld();

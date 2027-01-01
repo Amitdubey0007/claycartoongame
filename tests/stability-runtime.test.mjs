@@ -267,16 +267,28 @@ try{
   assert.ok(Math.hypot(game.player.position.x-cave.x,game.player.position.z-cave.z)<.8,'walk through the gate');
   game.emitHud(true);assert.ok(hud.expedition.inside);
   game.player.position.set(cave.x,cave.h,cave.z);
+  const walls=[site.shell.left,site.shell.right,site.shell.front,site.shell.rear];
   assert.ok(!game.rideSafe(cave.x,cave.z),'no flight in an open chamber');
   for(let i=0;i<8;i++){
     game.orbitYaw=game.orbitYawTarget=a+Math.PI*i/4;
     game.orbitSnap=true;tick();game.camera.updateMatrixWorld();
     assert.ok(site.cutaway&&game.camera.position.distanceTo(game.player.position)>5);
+    assert.ok(walls.every(w=>w.visible&&w.scale.y>.33),'all four cave walls visible at yaw '+i);
+    assert.equal(site.shell.lintel.visible,false);
     for(const y of [0,2.1]){
       const ndc=game.player.position.clone().setY(cave.h+y).project(game.camera);
       assert.ok(Math.abs(ndc.x)<.8&&Math.abs(ndc.y)<.8&&Math.abs(ndc.z)<1,'hero in frame');
     }
   }
+  for(const [u,v,yaw] of [[3.6,0,Math.PI/2],[-3.6,0,-Math.PI/2],[0,3.92,0],[0,-2.7,Math.PI]]){
+    site.shell.cut(true,yaw,u,v);
+    assert.ok(walls.every(w=>w.visible&&w.scale.y>.33));
+    assert.equal(walls.filter(w=>w.scale.y<.9).length,1);
+  }
+  site.shell.cut(false,0);
+  assert.ok(walls.every(w=>w.visible&&w.scale.y===1));
+  assert.ok(site.shell.roof.visible&&site.shell.lintel.visible);
+  site.shell.cut(true,0);
   const hit=point=>{
     const d=Math.hypot(cave.x-point.x,cave.z-point.z);
     game.player.position.set(point.x+(cave.x-point.x)/d,point.h,point.z+(cave.z-point.z)/d);

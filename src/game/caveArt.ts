@@ -7,12 +7,13 @@ const gold = 0xffc258;
 const stone = (color: number, light: number) =>
   new T.Color(color).lerp(new T.Color(0x473956), 0.42).multiplyScalar(light).getHex();
 
-/** The walls and arch are separate batches so only the camera-facing side
- * peels away. Gameplay collision always uses the full shell. */
+/** The roof and doorway lintel lift away indoors. All four walls remain
+ * visible, with headroom for the camera when the hero approaches a wall. */
 export class CaveShell {
   readonly arch: T.Group;
   readonly roof: T.Group;
   private front: T.Group;
+  private lintel: T.Group;
   private rear: T.Group;
   private left: T.Group;
   private right: T.Group;
@@ -40,7 +41,8 @@ export class CaveShell {
     this.rear = a.group(root);
     this.roof = a.group(root);
     this.front = a.group(root);
-    this.arch = a.group(this.front, 0, 0, -1.04);
+    this.lintel = a.group(root);
+    this.arch = a.group(this.lintel, 0, 0, -1.04);
     this.arch.scale.set(1.17, 1.18, 1);
     a.cube(floor, shadow, 0, -0.09, 0.87, 4.46, 0.13, 3.84);
     a.cube(floor, shadow, 0, -0.075, -2.98, 1.6, 0.1, 0.76);
@@ -68,7 +70,12 @@ export class CaveShell {
           0.15,
         ).rotation.z = (1 - j) * 0.34;
       }
-      // A low rim stays in view when the high wall is cut away.
+      // Interior jambs frame the passage even with the overhead arch lifted.
+      const jamb = a.group(this.front, s * 1.91, 0, -2.62);
+      for (let row = 0; row < 4; row++)
+        a.cube(jamb, row % 2 ? mid : rock, 0, .37 + row * .72, 0, .46, .39, .59);
+      a.gem(jamb, 0xffd173, 0, 1.85, .59, .16, .29, .10);
+      // Stone footings join the wall to the floor.
       for (let j = 0; j < 8; j++) a.ball(floor, rock, s * 4.21, 0.09, -2.55 + j * 1.02, 0.56, 0.24, 0.74);
     }
     this.rear.position.z = 4.63;
@@ -161,7 +168,7 @@ export class CaveShell {
         a.ball(this.roof, detail, x + 0.25, 4.1 - fall, -3.09, 0.44, 0.41, 0.37);
         if (j % 2 !== 0) {
           a.tube(
-            this.front,
+            this.lintel,
             detail,
             [
               [x, 3.98 - fall, -3.21],
@@ -172,7 +179,7 @@ export class CaveShell {
           );
           for (let k = 0; k < 3; k++)
             a.ball(
-              this.front,
+              this.lintel,
               detail,
               x + (k % 2 ? 0.04 : -0.23),
               3.45 - 0.26 * k - fall,
@@ -271,6 +278,7 @@ export class CaveShell {
   }
   finishEntrance() {
     batchScenery(this.front, new Set());
+    batchScenery(this.lintel, new Set());
   }
   treasure(ready: boolean, opened: boolean, time: number) {
     this.lid.rotation.x = opened ? 1.93 : 0;
@@ -279,11 +287,20 @@ export class CaveShell {
     this.sparkle.position.y = 1.62 + Math.sin(time * 4) * 0.1;
     this.sparkle.rotation.y = time * 2;
   }
-  cut(inside: boolean, relativeYaw: number) {
+  cut(inside: boolean, relativeYaw: number, u=0, v=0) {
     this.threshold.visible = inside;
-    this.roof.visible = this.front.visible = !inside;
-    this.left.visible = !inside || Math.sin(relativeYaw) >= -0.08;
-    this.right.visible = !inside || Math.sin(relativeYaw) <= 0.08;
-    this.rear.visible = !inside || Math.cos(relativeYaw) <= 0.08;
+    this.roof.visible = this.lintel.visible = !inside;
+    // Only lower the portion facing the lens as the player gets close.
+    // Smooth spatial blending avoids a disappearing wall on diagonal views.
+    const x=Math.sin(relativeYaw),z=Math.cos(relativeYaw);
+    const height=(facing:number,gap:number)=>{
+      if(!inside)return 1;
+      const near=1-T.MathUtils.smoothstep(gap,0,2.55);
+      return 1-.66*near*T.MathUtils.smoothstep(facing,0,.62);
+    };
+    this.left.scale.y=height(-x,3.7+u);
+    this.right.scale.y=height(x,3.7-u);
+    this.rear.scale.y=height(z,4.0-v);
+    this.front.scale.y=height(-z,2.05+v);
   }
 }
