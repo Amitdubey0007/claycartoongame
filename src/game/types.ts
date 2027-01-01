@@ -120,7 +120,7 @@ export interface HudSnapshot {
   adventure?:AdventureHud;
   adventurePanel?:boolean;
   journalVisible?:boolean;
-  expedition?: {title:string;text:string;action:string;inside?:boolean;hint?:string};
+  expedition?: {title:string;text:string;action:string;inside?:boolean;hint?:string;room?:{label:string;distance:number;angle:number;opened:boolean}};
   openWorld?: {x:number;z:number;region:WorldSpec['theme'];visited:WorldSpec['theme'][];quests:WorldSpec['theme'][];bosses:WorldSpec['theme'][]};
   canFight: boolean;
   hasBoss: boolean;

@@ -40,6 +40,8 @@ export function GameHud({
 }: GameHudProps) {
   const [details,setDetails]=useState(false);
   useEffect(()=>setDetails(false),[hud.stage,hud.discovery?.vault]);
+  const cave=hud.expedition?.inside&&!hud.discovery?.vault?hud.expedition:undefined;
+  const room=cave?.room;
   const nearby=hud.adventure?.mount?'':hud.village?.action||hud.adventure?.action||hud.discovery?.action||hud.expedition?.action;
   const journal=!!hud.journalVisible;
   const joystickRef = useRef<HTMLDivElement | null>(null);
@@ -110,7 +112,18 @@ export function GameHud({
       {!hud.paused&&hud.feedback&&<div key={hud.feedback.serial}
         className={'impact-label '+hud.feedback.kind} aria-live="polite">{hud.feedback.label}</div>}
       <div className="top">
-        <div className="brand">
+        {cave?<section className="cave-panel" aria-label="Cave objective">
+          <small>{room?.opened?'Treasure collected':'Secret cave'}</small>
+          <strong id="stageName">{cave.title}</strong>
+          <p>{cave.text}</p>
+          {room&&<div className="cave-bearing">
+            <svg viewBox="0 0 32 32" aria-hidden="true" style={{transform:'rotate('+room.angle+'rad)'}}>
+              <path d="M16 4 26 26 16 21 6 26Z" fill="currentColor"/>
+            </svg>
+            <span>{room.label}</span><b>{Math.max(1,Math.round(room.distance))} m</b>
+          </div>}
+          {!hud.paused&&cave.action&&<button className="expedition-action" onClick={onInteract}><kbd>R</kbd> {cave.action}</button>}
+        </section>:<div className="brand">
           <div className="brand-icon">🌱</div>
           <div>
             <h1>Claytopia</h1>
@@ -119,7 +132,7 @@ export function GameHud({
             </div>
             {hud.climateLabel&&<div className="climate-label">{hud.climateLabel}{hud.scaled?' · Auto '+hud.renderTier:''}</div>}
           </div>
-        </div>
+        </div>}
         <div className="coinpanel">
           <div className="coinline">
             <b>
@@ -160,7 +173,7 @@ export function GameHud({
         </div>
       </div>
 
-      <div className={'objective'+(details?' expanded':'')}>
+      {!cave&&<div className={'objective'+(details?' expanded':'')}>
         <div className="compact-quests">
           <button aria-expanded={details} onClick={()=>setDetails(!details)}>
             {details?'Hide details ▴':hud.village?.home?'Village details ▾':'Quest details ▾'}
@@ -216,7 +229,7 @@ export function GameHud({
           {hud.discovery?.vault&&<span>{hud.discovery.detail}</span>}
           {hud.comboReady&&<span>Heavy finisher ready</span>}
         </div>}
-      </div>
+      </div>}
 
       {journal&&hud.discovery&&<div className="journal-scrim"><aside className="adventure-journal" aria-label="Adventure journal">
         <header><h2>Explorer journal</h2><button onClick={onJournal} aria-label="Close journal">×</button></header>
@@ -225,7 +238,7 @@ export function GameHud({
         <h3>Abilities</h3>
         {ABILITIES.map(a=><div key={a.id} className="ability-row"><div><strong>{a.name}</strong><small>{a.description}</small></div><span className={abilityUnlocked(hud.profile.discovery,a.id)?'ability-on':''}>{abilityUnlocked(hud.profile.discovery,a.id)?'Unlocked':a.requirement+' vaults'}</span></div>)}
       </aside></div>}
-      {hud.openWorld&&<div className="world-map" aria-label="Open world region map">
+      {!cave&&hud.openWorld&&<div className="world-map" aria-label="Open world region map">
         {hud.village?.home?<HearthMap hud={hud} onTrack={onTrack}/>:<>
         <div className="world-map-title"><strong>World map</strong><small>{hud.openWorld.visited.length}/12 discovered</small></div>
         <div className="world-map-grid">

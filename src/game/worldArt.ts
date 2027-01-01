@@ -70,7 +70,7 @@ export class WorldArt{
  drum(p:T.Object3D,c:number|T.Material,x:number,y:number,z:number,sx:number,sy:number,sz=sx){return this.mesh(p,this.cylinder,c,x,y,z,sx,sy,sz);}
  hoop(p:T.Object3D,c:number,x:number,y:number,z:number,sx:number,sy=sx,sz=sx){return this.mesh(p,this.ring,c,x,y,z,sx,sy,sz);}
  gem(p:T.Object3D,c:number,x:number,y:number,z:number,sx:number,sy:number,sz=sx){return this.mesh(p,this.crystal,c,x,y,z,sx,sy,sz);}
- branch(p:T.Object3D,c:number,a:[number,number,number],b:[number,number,number],r:number){
+ branch(p:T.Object3D,c:number|T.Material,a:[number,number,number],b:[number,number,number],r:number){
    const av=new T.Vector3(...a),bv=new T.Vector3(...b),d=bv.clone().sub(av),mid=av.clone().add(bv).multiplyScalar(.5);
    const m=this.ball(p,c,mid.x,mid.y,mid.z,r,d.length()*.60,r);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());return m;
  }

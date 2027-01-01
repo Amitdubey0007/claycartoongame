@@ -3,7 +3,7 @@ import {movingSupport,PLAYER_RADIUS,PLAYER_HEIGHT} from './collision.ts';
 import {slideMove,dampImpulse,type Impulse} from './physics.ts';
 import {BIOME_ART,type WorldArt,type Biome} from './worldArt.ts';
 import {CaveShell} from './caveArt.ts';
-import {caveLocal,caveBlocked,expeditionPlan,type Point,type Surface,type ExpeditionPlan} from './exploration.ts';
+import {cavePoint,caveLocal,caveBlocked,expeditionPlan,type Point,type Surface,type ExpeditionPlan} from './exploration.ts';
 export interface ExpeditionEvent {message:string;cache?:boolean;dialogue?:'offer'|'progress'|'complete'|'thanks';at?:Point;reward?:number;heal?:boolean;debris?:{kind:'gate'|'crate'|'pot';color:number;trim:number}}
 type Item={g:T.Group;point:Point;broken:boolean;kind:'gate'|'pot'|'crate'|'relic'|'lantern'|'echo'|'wisps'|'rush';hp:number;origin:Point;motion:Impulse;color:number;trim:number};
 export class ExpeditionWorld {
@@ -194,11 +194,21 @@ export class ExpeditionWorld {
   if(p.kind==='rush'&&this.deadline)return 'Beacons · '+this.count+'/3 · '+Math.ceil(this.deadline-this.clock)+'s left';
   return p.brief+' '+this.count+'/'+this.targets.length;
  }
- status(position:T.Vector3){
+ private roomDirection(position:T.Vector3,yaw:number){
+  if(!this.cutaway)return;
+  const exit=this.opened||!this.accepted;
+  const local=caveLocal(this.plan,position.x,position.z);
+  // Route through the door before handing navigation back to the outdoor guide.
+  const next=exit?{label:'Exit',point:local.v> -2.5?this.plan.gate:cavePoint(this.plan.cave,this.plan.angle,0,-4.9)}:this.destination(position);
+  if(!next)return;
+  const dx=next.point.x-position.x,dz=next.point.z-position.z;
+  return {label:next.label,distance:Math.hypot(dx,dz),angle:Math.atan2(dx,-dz)+yaw,opened:this.opened};
+ }
+ status(position:T.Vector3,yaw=0){
   const near=this.nearby(position),text=this.instruction(position);
   const actions:Record<string,string>={guide:'Talk to '+this.plan.guide,chest:this.done?'Open treasure':'Inspect lock',relic:'Take keepsake',lantern:'Restore crystal',gate:'Break cracked rock',wisps:'Catch firefly',rush:'Light beacon',echo:'Play chime '+(near?.[2]?this.targets.indexOf(near[2])+1:'')};
   const action=near?(actions[near[0]]??'Break '+near[0]):'';
-  return {text,action,title:this.plan.title,inside:this.cutaway,hint:this.accepted&&!(this.opened&&this.claimed)?text:undefined};
+  return {text,action,room:this.roomDirection(position,yaw),title:this.plan.title,inside:this.cutaway,hint:this.accepted&&!(this.opened&&this.claimed)?text:undefined};
  }
  update(time:number,position:T.Vector3,yaw=0){
   this.clock=time;

@@ -127,7 +127,7 @@ export class WorldClimate{
   Object.assign(camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:80});camera.updateProjectionMatrix();
   if(!this.reflectionSupport)this.scene.environment=null;
  }
- update(theme:Biome,t:number,mode:LightingMode,center:T.Vector3,camera:T.PerspectiveCamera,reduced:boolean,dt=1/60){
+ update(theme:Biome,t:number,mode:LightingMode,center:T.Vector3,camera:T.PerspectiveCamera,reduced:boolean,dt=1/60,indoors=false){
   if(this.disposed)return;
   const c=climateAt(theme,t,mode,reduced),p=ENVIRONMENT[theme],w=CLIMATE[theme],quality=qualityClimate(this.q);
   const blend=this.initialized?1-Math.exp(-Math.max(0,dt)*3.8):1;this.initialized=true;
@@ -137,9 +137,16 @@ export class WorldClimate{
   this.horizon.setHex(p.horizon).lerp(this.nightHorizon,(1-day)*.73).lerp(this.duskColor,c.twilight*.21);
   this.lightColor.setHex(p.key).lerp(this.moonColor,1-day).lerp(this.duskColor,c.twilight*.35);
   this.fillColor.setHex(p.fill).lerp(this.moonColor,(1-day)*.67);
+  // Reuse the existing lights on mobile. Blend back to the live outdoor
+  // clock when leaving the chamber, without changing the chosen time mode.
+  if(indoors){
+   this.lightColor.setHex(0xffda99);
+   this.fillColor.setHex(0xffefd9);
+   c.sun=2.05;c.ambient=2.15;c.rim=1.1;c.exposure=1.22;c.fog=.003;
+  }
   this.key.color.lerp(this.lightColor,blend);this.key.intensity=T.MathUtils.lerp(this.key.intensity,c.sun,blend);
   this.rim.color.lerp(this.fillColor,blend);this.rim.intensity=T.MathUtils.lerp(this.rim.intensity,c.rim,blend);
-  this.hemi.color.lerp(this.fillColor,blend);this.groundColor.setHex(BIOME_ART[theme].ground).multiplyScalar(.64+.36*day);this.hemi.groundColor.lerp(this.groundColor,blend);this.hemi.intensity=T.MathUtils.lerp(this.hemi.intensity,c.ambient,blend);
+  this.hemi.color.lerp(this.fillColor,blend);this.groundColor.setHex(BIOME_ART[theme].ground).multiplyScalar(.64+.36*day);if(indoors)this.groundColor.setHex(0xbf9182);this.hemi.groundColor.lerp(this.groundColor,blend);this.hemi.intensity=T.MathUtils.lerp(this.hemi.intensity,c.ambient,blend);
   const angle=(c.hour-12)*Math.PI/12;
   // Light follows the local player, while direction changes only with the world clock.
   this.tmp.set(Math.sin(angle+.61)*.72,Math.max(.36,Math.abs(c.elevation)*.80+.24),Math.cos(angle+.61)*.72).normalize();
@@ -168,7 +175,7 @@ export class WorldClimate{
   this.skyMaterial.uniforms.solarDirection.value.copy(this.tmp);this.moon.copy(this.tmp);this.moon.x*=-1;this.moon.z*=-1;this.skyMaterial.uniforms.moonDirection.value.copy(this.moon);
   this.skyMaterial.uniforms.dayAmount.value=T.MathUtils.lerp(this.skyMaterial.uniforms.dayAmount.value,day,blend);this.skyMaterial.uniforms.cloudCover.value=T.MathUtils.lerp(this.skyMaterial.uniforms.cloudCover.value,c.overcast,blend);this.skyMaterial.uniforms.twilight.value=c.twilight;this.skyMaterial.uniforms.time.value=t;this.skyMaterial.uniforms.starsEnabled.value=theme==='space'?1.7:1;
   const snow=w.kind==='snow',budget=snow?Math.max(120,quality.particles):quality.particles;
-  const precip=c.weather!=='clear'&&budget>0;
+  const precip=!indoors&&c.weather!=='clear'&&budget>0;
   const wet=w.kind==='rain'||w.kind==='storm';
   this.points.visible=precip&&!wet;this.rain.visible=precip&&wet;
   if(precip){

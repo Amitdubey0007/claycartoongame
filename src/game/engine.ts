@@ -4863,7 +4863,7 @@ export class ClaytopiaEngine {
     else foeView.value.set(0,0,0);
     const theme=this.currentStage().theme||'forest',weather=climateAt(theme,this.time,this.wardrobe.lighting,this.reducedMotion);
     flowClock.value=this.time;
-    this.climate?.update(theme,this.time,this.wardrobe.lighting,this.player.position,this.camera,this.reducedMotion,dt);
+    this.climate?.update(theme,this.time,this.wardrobe.lighting,this.player.position,this.camera,this.reducedMotion,dt,!!chamber?.cutaway&&!this.activeVault);
     this.sea.visible=!this.diving;
     if(this.diving&&this.scene.fog instanceof T.FogExp2){this.scene.fog.color.setHex(0x317b8e);this.scene.fog.density=.14;}
 
@@ -5094,7 +5094,8 @@ export class ClaytopiaEngine {
       levelStyle:this.activeVault?'Hidden vault':this.stage===OPEN_WORLD_STAGE?'Continuous open world':info.design?.label||'Classic adventure',
       missionProgress:this.missionProgress(),
       storyScene:this.storyScene,
-      expedition:this.activeExpedition()?.status(this.player.position),
+      expedition:this.activeExpedition()?.status(this.player.position,
+        Math.atan2(this.camera.position.x-this.look.x,this.camera.position.z-this.look.z)),
       discovery,adventure,village:this.villageHud(),adventurePanel:this.adventurePanel,journalVisible:this.journalVisible,
       openWorld:this.stage===OPEN_WORLD_STAGE&&!this.activeVault?{x:(this.player.position.x-WORLD_MIN_X)/WORLD_WIDTH,z:(this.player.position.z-WORLD_MIN_Z)/WORLD_DEPTH,region:info.theme||'forest',visited:[...this.profile.openWorld.visited],quests:[...this.profile.openWorld.quests],bosses:[...this.profile.openWorld.bosses]}:undefined,
       score: this.currentScore(),

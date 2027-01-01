@@ -90,9 +90,18 @@ for(let i=0;i<themes.length;i++){
   assert.match(site.status(pos(p.cave)).text,/0\/3/);
  }
  for(const t of p.kind==='echo'?p.key.map(i=>p.targets[i]):p.targets)assert.match(site.act(pos(t)).message,/objective/);
+ assert.equal(site.status(pos(p.cave)).room?.label,'Treasure chest');
  assert.equal(site.destination(pos(p.cave))?.label,'Treasure chest');
  assert.ok(site.act(pos(p.chest)).cache);
  assert.ok(!site.act(pos(p.chest)).cache);
+ const exit=site.status(pos(p.cave),p.angle).room!;
+ assert.equal(exit.label,'Exit');
+ assert.ok(exit.opened&&Math.abs(exit.distance-2.75)<.001);
+ assert.ok(Math.cos(exit.angle)>.999,'camera faces the exit');
+ const door=site.status(pos(p.gate),p.angle+Math.PI).room!;
+ assert.ok(door.distance>2&&Math.cos(door.angle)<-.999,'keep going through the gate');
+ site.update(17,pos(p.npc));
+ assert.equal(site.status(pos(p.npc)).room,undefined);
  site.reset(false,true);
  assert.equal(site.destination(pos(p.cave))?.label,'Return to guide');
  assert.equal(site.act(pos(p.npc)).reward,p.reward);

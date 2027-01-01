@@ -17,6 +17,7 @@ export class CaveShell {
   private left: T.Group;
   private right: T.Group;
   readonly chest: T.Group;
+  private threshold: T.Group;
   private lid: T.Group;
   private loot: T.Group;
   private sparkle: T.Group;
@@ -30,6 +31,9 @@ export class CaveShell {
     const rock = stone(base, 0.82),
       shadow = stone(ground, 0.65),
       mid = stone(base, 1.23);
+    const lantern = a.mat(0xffd173);
+    lantern.emissive.setHex(0xffa224);
+    lantern.emissiveIntensity = 1.35;
     const floor = a.group(root);
     this.left = a.group(root);
     this.right = a.group(root);
@@ -128,7 +132,7 @@ export class CaveShell {
       for (const side of [-1, 1]) {
         const lamp = a.group(wall, side * width * 0.57, 1.7, -0.69);
         a.branch(lamp, rock, [0, 0.52, 0.38], [0, 0.4, 0], 0.065);
-        a.ball(lamp, 0xffda79, 0, 0.09, 0, 0.18, 0.29, 0.18);
+        a.ball(lamp, lantern, 0, 0.09, 0, 0.18, 0.29, 0.18);
         for (const y of [-0.16, 0.34]) a.drum(lamp, 0x613e44, 0, y, 0, 0.2, 0.067);
       }
     }
@@ -210,6 +214,15 @@ export class CaveShell {
           a.gem(this.roof, accent, x, 4.36, z, 0.38, 0.84, 0.4).rotation.z = -x * 0.12;
         }
       }
+    // Leave a glowing threshold when the camera cuts away the front wall.
+    const threshold = a.group(root, 0, 0.12, -2.88);
+    this.threshold = threshold;
+    for (const side of [-1, 1]) {
+      a.drum(threshold, rock, side * 1.29, .16, 0, .21, .24);
+      a.ball(threshold, lantern, side * 1.29, .46, 0, .15, .21, .15);
+      for (const z of [0, .42])
+        a.branch(threshold, lantern, [0, 0, z - .22], [side * .36, 0, z + .03], .055);
+    }
     // Press a compass rose and asymmetric stone inlays into the clay floor.
     const emblem = a.group(floor, 0, 0.055, 0.62);
     a.hoop(emblem, mid, 0, 0, 0, 1.22, 1.22, 0.1).rotation.x = Math.PI / 2;
@@ -253,6 +266,7 @@ export class CaveShell {
     a.gem(this.sparkle, gold, 0, 0, 0, 0.18, 0.31, 0.18);
     batchScenery(floor, new Set([chest]));
     for (const section of [this.left, this.right, this.rear, this.roof]) batchScenery(section, new Set());
+    this.threshold.visible = false;
     this.treasure(false, false, 0);
   }
   finishEntrance() {
@@ -266,6 +280,7 @@ export class CaveShell {
     this.sparkle.rotation.y = time * 2;
   }
   cut(inside: boolean, relativeYaw: number) {
+    this.threshold.visible = inside;
     this.roof.visible = this.front.visible = !inside;
     this.left.visible = !inside || Math.sin(relativeYaw) >= -0.08;
     this.right.visible = !inside || Math.sin(relativeYaw) <= 0.08;
