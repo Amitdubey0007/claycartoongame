@@ -39,7 +39,7 @@ namespace Claytopia
     }
     public static class WorldBuilder
     {
-        static Color earth=new Color(.55f,.33f,.23f), gold=new Color(1,.74f,.13f);
+        static Color earth=new Color(.37f,.24f,.17f), gold=new Color(.92f,.67f,.19f);
         static Vector3 V(float x,float y,float z)=>new Vector3(x,y,z);
         public static Stage Build(int level,GameMode mode)
         {
@@ -51,16 +51,17 @@ namespace Claytopia
             s.RequiredGems=mode==GameMode.TreasureHunt?3:0;
             Color grass=Progress.Ground[w];
             Color sky=Progress.Sky[w];
-            RenderSettings.fog=true; RenderSettings.fogColor=sky; RenderSettings.fogMode=FogMode.Linear; RenderSettings.fogStartDistance=36; RenderSettings.fogEndDistance=100;
+            RenderSettings.fog=true; RenderSettings.fogColor=sky; RenderSettings.fogMode=FogMode.Linear; RenderSettings.fogStartDistance=24; RenderSettings.fogEndDistance=92;
             Camera.main.backgroundColor=sky;
-            RenderSettings.ambientLight=Color.Lerp(sky,Color.white,.55f);
+            RenderSettings.ambientLight=Color.Lerp(new Color(.34f,.37f,.42f),sky,.20f);
             var ocean=ClayArt.Part(s.Root,"Distant clay sea",PrimitiveType.Cube,V(0,-7,35),V(180,1,180),Color.Lerp(sky,grass,.38f));
             if(s.ArenaOnly)
             {
                 Island(s,V(0,0,0),V(22,1,22),grass,false,rng);
                 s.Spawn=V(0,.6f,-6); s.Arena=V(0,.6f,1); s.Checkpoints.Add(s.Spawn);
                 for(int i=0;i<8;i++){float angle=i*Mathf.PI/4; s.EnemySpawns.Add(V(Mathf.Sin(angle)*7,.6f,Mathf.Cos(angle)*7));}
-                for(int i=0;i<6;i++){float a=i*Mathf.PI/3;Decor(s,V(Mathf.Sin(a)*9,.5f,Mathf.Cos(a)*9),w,rng);}
+                var arenaDecor=ClayArt.Group(s.Root,"Diorama architecture",Vector3.zero);ClayDressing.Arena(arenaDecor,grass,w,rng);arenaDecor.gameObject.AddComponent<ClayDecorBatch>().Make();
+                for(int i=0;i<7;i++){float a=(i-3)*.62f;Decor(s,V(Mathf.Sin(a)*9.65f,.5f,Mathf.Cos(a)*9.65f),w,rng);}
                 return s;
             }
             int count=mode==GameMode.Endless?12:7+n/2;
@@ -89,8 +90,11 @@ namespace Claytopia
 
                 }
                 if(mode==GameMode.TreasureHunt && (i==1||i==3||i==5)) Coin(s,island,V(-2,1.3f,1.5f),4);
-                Decor(s,center+V(width*.38f,0,-depth*.30f),w,rng);
-                if(!moving)Decor(s,center+V(-width*.38f,0,depth*.30f),w,rng);
+                if(!moving)
+                {
+                    Decor(s,center+V(width*.40f,0,depth*.24f),w,rng);
+                    if(!start)Decor(s,center+V(-width*.39f,0,-depth*.12f),w,rng);
+                }
                 if(last)
                 {
                     s.Arena=center+V(0,.1f,1.3f);
@@ -112,9 +116,12 @@ namespace Claytopia
         static Transform Island(Stage s,Vector3 pos,Vector3 size,Color color,bool moving,Random rng)
         {
             var t=ClayArt.Group(s.Root,"Hand pressed island",pos);
-            ClayArt.Part(t,"Clay base",PrimitiveType.Sphere,V(0,-.9f,0),V(size.x+.3f,2.6f,size.z+.4f),earth);
+            ClayArt.Part(t,"Clay base",PrimitiveType.Sphere,V(0,-1.19f,0),V(size.x+.18f,2.9f,size.z+.22f),earth);
+            ClayArt.Part(t,"Terracotta seam",PrimitiveType.Cube,V(0,-.48f,0),V(size.x+.10f,.40f,size.z+.13f),new Color(.54f,.35f,.22f));
+            ClayArt.Part(t,"Clay strata",PrimitiveType.Cube,V(0,-.82f,0),V(size.x*.92f,.33f,size.z*.92f),new Color(.43f,.28f,.21f));
             var top=ClayArt.Part(t,"Walkable surface",PrimitiveType.Cube,V(0,0,0),size,color,true);
-            ClayArt.Part(t,"Rounded lip",PrimitiveType.Sphere,V(0,-.15f,0),V(size.x+.25f,1.30f,size.z+.25f),color);
+            ClayArt.Part(t,"Rounded turf edge",PrimitiveType.Cube,V(0,-.05f,0),V(size.x+.10f,.83f,size.z+.10f),Color.Lerp(color,earth,.10f));
+            var dressing=ClayArt.Group(t,"Island dressing",Vector3.zero);ClayDressing.Island(dressing,size,color,s.World,rng);dressing.gameObject.AddComponent<ClayDecorBatch>().Make();
             if(moving){var m=t.gameObject.AddComponent<PlatformMotion>();m.Origin=pos;m.Axis=Vector3.right;m.Span=.85f;m.Speed=1.1f+(float)rng.NextDouble()*.4f;}
             return t;
         }
@@ -137,8 +144,8 @@ namespace Claytopia
             switch(world)
             {
                 case 0: case 7:
-                    ClayArt.Part(root,"Tree trunk",PrimitiveType.Capsule,V(0,.68f,0),V(.5f,.95f,.5f),earth);
-                    for(int i=0;i<3;i++)ClayArt.Part(root,"Leaf clay",PrimitiveType.Sphere,V((i-1)*.4f,1.4f+(i==1 ? .35f:0),0),V(1.2f,h*.8f,1.2f),Color.Lerp(c,Color.yellow,.20f+i*.05f));
+                    ClayDressing.Tree(root,c,rng,true);
+                    ClayDressing.Mushroom(ClayArt.Group(root,"Forest mushroom",V(.48f,0,-.56f)),new Color(.75f,.29f,.20f),.70f);
                     break;
                 case 1: case 2: case 9:
                     for(int i=0;i<3;i++)ClayArt.Part(root,"Mineral",PrimitiveType.Capsule,V((i-1)*.32f,.65f,0),V(.38f,h*.52f,.38f),Color.Lerp(c,world==1?new Color(1,.35f,.06f):Color.white,.55f)).transform.localRotation=Quaternion.Euler(0,0,(i-1)*20);
@@ -162,6 +169,7 @@ namespace Claytopia
                     for(int i=0;i<3;i++)ClayArt.Part(root,"Cloud puff",PrimitiveType.Sphere,V((i-1)*.4f,.5f,0),V(1,.85f,1),Color.white);
                     break;
             }
+            root.gameObject.AddComponent<ClayDecorBatch>().Make();
         }
     }
 }
